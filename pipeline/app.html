@@ -63,6 +63,11 @@
 <body>
 <main>
   <h1>Clipping</h1>
+  <section id="offline" class="err" hidden>
+    The clipping app isn't running, so this page can't do anything. Double-click
+    <strong>Clipping App.bat</strong> (Windows) or <strong>Clipping App.command</strong> (Mac)
+    in the project folder and use the page it opens (http://127.0.0.1:8765).
+  </section>
 
   <section>
     <h2>1. Video</h2>
@@ -142,6 +147,10 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
+// Opened as a file, or the server was closed: every request fails ("Failed to fetch")
+// and YouTube refuses embeds without a web address (Error 153).
+const offline = () => { $("#offline").hidden = false; };
+if (location.protocol === "file:") offline();
 let mode = "peaks", player = null, playerReady = false, since = 0, polling = null;
 let shownClips = new Set();
 
@@ -224,6 +233,7 @@ function loadPlayer(id) {
 $("#load").onclick = async () => {
   const url = $("#url").value.trim();
   if (!url) return;
+  if (location.protocol === "file:") return offline();
   const id = ytId(url);
   if (id) loadPlayer(id);
   $("#info").textContent = "Loading video info…";
@@ -259,6 +269,7 @@ $("#load").onclick = async () => {
     }
   } catch (e) {
     $("#info").innerHTML = "";
+    if (e instanceof TypeError) { offline(); return; }  // network error: no server
     $("#info").append(Object.assign(document.createElement("span"), { className: "err", textContent: e.message }));
   }
 };
@@ -269,8 +280,9 @@ $("#start").onclick = async () => {
   $("#startErr").textContent = "";
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value,
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
-  const r = await fetch("/api/start", { method: "POST", body: JSON.stringify(body) });
-  const d = await r.json();
+  let d;
+  try { d = await (await fetch("/api/start", { method: "POST", body: JSON.stringify(body) })).json(); }
+  catch { offline(); return; }
   if (d.error) { $("#startErr").textContent = d.error; return; }
   since = 0;
   shownClips = new Set();
@@ -303,7 +315,8 @@ async function poll() {
   clearTimeout(polling);
   let d;
   try { d = await (await fetch("/api/status?since=" + since)).json(); }
-  catch { polling = setTimeout(poll, 3000); return; }
+  catch { offline(); polling = setTimeout(poll, 3000); return; }
+  $("#offline").hidden = true;
   since = d.next;
   if (d.lines.length) {
     const log = $("#log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -321,8 +334,11 @@ async function poll() {
   showClips(d.clips);
   if (running) polling = setTimeout(poll, 1500);
 }
-fetch("/api/config").then((r) => r.json()).then((c) => { $("#speakers").value = c.caption_speakers; });
-poll();
+if (location.protocol !== "file:") {
+  fetch("/api/config").then((r) => r.json()).then((c) => { $("#speakers").value = c.caption_speakers; })
+    .catch(offline);
+  poll();
+}
 </script>
 </body>
 </html>
