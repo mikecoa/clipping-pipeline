@@ -1,0 +1,251 @@
+"""Burned-in, word-by-word captions (the "short-form" style).
+
+Uses the word timestamps WhisperX already produced during transcription, so
+no second speech-to-text pass is needed:
+
+  1. words inside the clip are shifted so the clip starts at 0s
+  2. grouped into chunks of N words (CAPTION_WORDS, default 3)
+  3. each word gets its own subtitle event that shows the whole chunk with the
+     spoken word highlighted
+  4. written as an .ass subtitle file and burned in with ffmpeg (libass),
+     scaling the video to 1080x1920 at the same time
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from .common import env
+
+W, H = 1080, 1920  # final output size for Shorts / TikTok / Reels
+
+
+@dataclass
+class Word:
+    text: str
+    start: float
+    end: float
+
+
+def words_in_range(transcription_words, clip_start: float, clip_end: float) -> list[Word]:
+    """Pick words overlapping the clip and make their times clip-relative.
+
+    `transcription_words` are ClipsAI Word objects (text, start_time, end_time).
+    Words WhisperX could not align (no timestamps) are attached to the previous word.
+    """
+    out: list[Word] = []
+    for w in transcription_words:
+        text = (w.text or "").strip()
+        if not text:
+            continue
+        s, e = w.start_time, w.end_time
+        if s is None or e is None:
+            if out:
+                out[-1].text += " " + text
+            continue
+        s, e = float(s), float(e)
+        if e <= clip_start or s >= clip_end:
+            continue
+        out.append(Word(text, max(0.0, s - clip_start), min(clip_end, e) - clip_start))
+    return out
+
+
+def _ts(t: float) -> str:
+    """ASS timestamp H:MM:SS.cc"""
+    cs = max(0, round(t * 100))
+    h, cs = divmod(cs, 360000)
+    m, cs = divmod(cs, 6000)
+    s, cs = divmod(cs, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _esc(text: str) -> str:
+    return text.replace("\\", "").replace("{", "(").replace("}", ")")
+
+
+def _ass_color(hex_rgb: str) -> str:
+    """'#FFD700' -> ASS '&H0000D7FF' (ASS is BGR)."""
+    h = hex_rgb.lstrip("#")
+    r, g, b = h[0:2], h[2:4], h[4:6]
+    return f"&H00{b}{g}{r}".upper()
+
+
+def build_ass(words: list[Word], path: Path) -> Path:
+    per_chunk = int(env("CAPTION_WORDS", "3"))
+    upper = env("CAPTION_UPPERCASE", "1") == "1"
+    font = env("CAPTION_FONT", "Arial Black")
+    size = int(env("CAPTION_SIZE", "88"))
+    base = _ass_color(env("CAPTION_COLOR", "#FFFFFF"))
+    hi = _ass_color(env("CAPTION_HIGHLIGHT", "#FFD700"))
+    # Vertical position: distance from the bottom edge. ~30% up keeps it clear of
+    # the TikTok/Reels caption & button overlays.
+    margin_v = int(env("CAPTION_MARGIN_V", "560"))
+
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,{font},{size},{base},{base},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,2,60,60,{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = []
+    chunks = [words[i:i + per_chunk] for i in range(0, len(words), per_chunk)]
+    for ci, chunk in enumerate(chunks):
+        texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
+        next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
+        for wi, w in enumerate(chunk):
+            start = w.start
+            # Hold each frame until the next word starts (no flicker in small gaps).
+            if wi + 1 < len(chunk):
+                end = chunk[wi + 1].start
+            elif next_start is not None and next_start - w.end < 0.6:
+                end = next_start
+            else:
+                end = w.end + 0.15
+            if end <= start:
+                end = start + 0.05
+            parts = [
+                f"{{\\c{hi}}}{t}{{\\c{base}}}" if j == wi else t
+                for j, t in enumerate(texts)
+            ]
+            lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{' '.join(parts)}")
+
+    path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+_FFMPEG_CANDIDATES = [
+    "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",  # Apple Silicon Homebrew
+    "/usr/local/opt/ffmpeg-full/bin/ffmpeg",     # Intel Homebrew
+    "ffmpeg",
+]
+_ffmpeg_cache: str | None = None
+
+
+def _has_subtitles_filter(binary: str) -> bool:
+    try:
+        r = subprocess.run([binary, "-hide_banner", "-filters"],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(line.split()[1:2] == ["subtitles"] for line in r.stdout.splitlines())
+
+
+def find_ffmpeg() -> str:
+    """An ffmpeg that can burn subtitles. Homebrew's plain `ffmpeg` is built
+    without libass, so prefer `ffmpeg-full` (brew install ffmpeg-full)."""
+    global _ffmpeg_cache
+    if _ffmpeg_cache:
+        return _ffmpeg_cache
+    candidates = [env("FFMPEG_BIN")] if env("FFMPEG_BIN") else _FFMPEG_CANDIDATES
+    for c in candidates:
+        if _has_subtitles_filter(c):
+            _ffmpeg_cache = c
+            return c
+    raise SystemExit(
+        "No ffmpeg with subtitle support (libass) found, so captions can't be burned in.\n"
+        "  Fix: brew install ffmpeg-full   (or set FFMPEG_BIN=/path/to/ffmpeg)\n"
+        "  Or set CAPTIONS=0 in .env to skip captions.")
+
+
+_encoder_cache: list[str] | None = None
+
+
+def encoder_args() -> list[str]:
+    """Video encoder for the final render.
+
+    VIDEO_ENCODER=auto (default) uses the NVIDIA GPU encoder (NVENC) when an
+    NVIDIA driver is present and ffmpeg supports it, else libx264 on the CPU.
+    """
+    global _encoder_cache
+    if _encoder_cache is not None:
+        return _encoder_cache
+    choice = env("VIDEO_ENCODER", "auto")
+    if choice == "auto":
+        choice = "libx264"
+        if shutil.which("nvidia-smi"):
+            r = subprocess.run([find_ffmpeg(), "-hide_banner", "-encoders"],
+                               capture_output=True, text=True)
+            if "h264_nvenc" in r.stdout:
+                choice = "h264_nvenc"
+    if choice == "h264_nvenc":
+        _encoder_cache = ["-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq",
+                          "-rc", "vbr", "-cq", "21", "-b:v", "0"]
+    else:
+        _encoder_cache = ["-c:v", choice, "-preset", "medium", "-crf", "20"]
+    return _encoder_cache
+
+
+def _box(spec: str) -> tuple[str, str, str, str]:
+    """'x,y,w,h' in 1920x1080 pixels -> ffmpeg crop expressions that scale to
+    the real input size (so the same setting works for 720p or 4K sources)."""
+    x, y, w, h = (float(v) for v in spec.split(","))
+    return (f"iw*{w}/1920", f"ih*{h}/1080", f"iw*{x}/1920", f"ih*{y}/1080")
+
+
+def layout_filter(layout: str) -> str:
+    """ffmpeg filter graph from input [0:v] to a 1080x1920 stream labelled [v].
+
+    layouts:
+      track  - input is already 9:16 (ClipsAI face tracking); just scale/pad
+      center - centre crop of a 16:9 source
+      split  - gameplay on top, facecam (FACECAM_BOX) on the bottom
+    """
+    if layout == "split":
+        top = int(env("SPLIT_TOP_HEIGHT", "1200"))
+        bottom = H - top
+        cw, ch, cx, cy = _box(env("FACECAM_BOX", "1500,740,420,280"))
+        return (
+            "[0:v]split=2[g][c];"
+            # gameplay: centre crop to the top panel's shape, full source height
+            f"[g]crop=w='min(iw,ih*{W}/{top})':h=ih,scale={W}:{top},setsar=1[gt];"
+            # facecam: crop the box, then fill the bottom panel
+            f"[c]crop=w={cw}:h={ch}:x={cx}:y={cy},"
+            f"scale={W}:{bottom}:force_original_aspect_ratio=increase,"
+            f"crop={W}:{bottom},setsar=1[cb];"
+            "[gt][cb]vstack=inputs=2[v]"
+        )
+    if layout == "center":
+        return f"[0:v]crop=w='min(iw,ih*9/16)':h=ih,scale={W}:{H},setsar=1[v]"
+    return (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
+            f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1[v]")
+
+
+def render(video_in: Path, video_out: Path, layout: str, ass_file: Path | None = None) -> Path:
+    """Lay out to 1080x1920 and (optionally) burn subtitles, in one ffmpeg pass."""
+    graph = layout_filter(layout)
+    if ass_file is not None:
+        # Run inside the .ass folder and pass a bare filename: the subtitles filter
+        # chokes on spaces/colons in paths (e.g. "Application Support").
+        graph = graph.removesuffix("[v]") + f"[pre];[pre]subtitles={ass_file.name}[v]"
+    cwd = ass_file.parent if ass_file is not None else video_out.parent
+    cmd = [find_ffmpeg(), "-y", "-loglevel", "error", "-i", str(video_in.resolve()),
+           "-filter_complex", graph, "-map", "[v]", "-map", "0:a?",
+           *encoder_args(),
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+           "-movflags", "+faststart", str(video_out.resolve())]
+    subprocess.run(cmd, check=True, cwd=cwd)
+    return video_out
+
+
+def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track") -> Path:
+    return render(video_in, video_out, layout, ass_file)
+
+
+def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
+                 video_out: Path, layout: str = "track") -> Path:
+    # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
+    # look early/late, e.g. when the trim landed slightly off the timestamp.
+    shift = float(env("CAPTION_OFFSET", "0"))
+    words = words_in_range(transcription_words, clip_start - shift, clip_end - shift)
+    ass = build_ass(words, video_out.with_suffix(".ass"))
+    return burn(video_in, ass, video_out, layout)

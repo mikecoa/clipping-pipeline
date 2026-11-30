@@ -1,0 +1,154 @@
+# Clipping pipeline: yt-dlp → ClipsAI → Postiz
+
+```
+YouTube URL
+   │  yt-dlp  (pipeline/fetch.py)
+   │    whole video, or --peaks N: only the N "Most replayed" moments
+   ▼
+work/<id>/source.mp4 + manifest.json
+   │  ClipsAI (pipeline/clip.py)
+   │    WhisperX transcript → ClipFinder topic segments → pick the one nearest the peak
+   │    → MediaEditor.trim
+   │  layout + captions (pipeline/captions.py)
+   │    split (gameplay + facecam) | track (ClipsAI face tracking) | center
+   │    WhisperX word timings → .ass subtitles → one ffmpeg pass → 1080x1920
+   ▼
+work/<id>/clips/clip_XX_final.mp4
+   │  export (pipeline/export.py)
+   ▼
+Desktop/Clipping/<Channel>/<YYYY-MM-DD> <Video title>/<time> - <caption>.mp4 + .txt
+Desktop/Clipping/clips.csv      ← assign each clip to one of your accounts
+   │  Postiz API (pipeline/publish.py --sheet)
+   ▼
+Drafts / scheduled posts on the right account's YouTube, TikTok and Instagram
+```
+
+Each stage can be re-run on its own and nothing is redone: downloads are tracked
+in `work/downloaded.txt`, clips in each `manifest.json`, posts in `clips.csv`.
+
+## Setup — Windows (NVIDIA GPU, recommended)
+
+In PowerShell, in the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup_windows.ps1
+```
+
+It installs Python 3.11, Git, FFmpeg (full build, which includes caption support)
+and Deno with winget. It then creates `.venv`, installs the CUDA 12.8 build of
+PyTorch (needed for RTX 50-series cards), the pipeline packages and Windows'
+libmagic, copies `.env.example` to `.env`, and runs the checks. If winget just
+installed Python or FFmpeg, close PowerShell, open a new one and run it again
+so the new PATH is picked up.
+
+Then fill in `.env` (see **Settings** below) and check everything:
+
+```powershell
+.venv\Scripts\python -m pipeline.doctor --gpu
+```
+
+On Windows, use `.venv\Scripts\python` wherever the commands below say `python`.
+
+### Windows troubleshooting
+- **`CUDA GPU (PyTorch)` FAIL**: a CPU-only torch got installed. Re-run the
+  cu128 step from `setup_windows.ps1`, and update the NVIDIA driver.
+- **`Whisper on GPU` FAIL** (CTranslate2, the engine behind faster-whisper, may lag behind
+  brand-new GPUs): set `CLIPSAI_DEVICE=cpu` in `.env`. The Ryzen 9800X3D runs
+  Whisper `small`/`medium` on CPU at a usable speed; layout, captions and NVENC
+  encoding still use the GPU.
+- **Out of GPU memory**: lower `WHISPER_BATCH_SIZE` to 8 or 4.
+- **"close it in Excel"**: Excel locks `clips.csv` while it's open; close it, run again.
+
+## Setup — macOS
+
+```bash
+brew install python@3.11 ffmpeg ffmpeg-full libmagic deno
+```
+
+`ffmpeg-full` is for captions: Homebrew's plain `ffmpeg` is built without libass.
+The caption step finds `ffmpeg-full` by itself.
+
+```bash
+python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
+.venv/bin/python -m pipeline.doctor
+```
+
+On a Mac without an NVIDIA GPU, everything runs on the CPU: fine for `--peaks`,
+slow for whole multi-hour streams.
+
+## Settings (`.env`)
+- `PYANNOTE_AUTH_TOKEN`: Hugging Face token (huggingface.co/settings/tokens, "read").
+  Also speeds up model downloads. For `LAYOUT=track`, first accept the terms of
+  `pyannote/speaker-diarization-community-1` on Hugging Face.
+- `TRANSCRIBE_LANG`: `id`, `en`, … or blank to auto-detect.
+- `LAYOUT`: `split` for streams with a facecam (set `FACECAM_BOX` to where the
+  facecam sits on a 1920x1080 frame), `track` for podcasts/interviews, `center`.
+- `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU.
+- `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.
+- `CLIPPING_DIR`: where the library goes (default: your Desktop/Clipping; on
+  Windows the real Desktop is found even when OneDrive has moved it).
+- `POSTIZ_API_KEY`: Postiz → Settings → Developers. Only needed for publishing.
+
+## Run
+
+Most-replayed moments only (fast; one clip per moment):
+
+```bash
+python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --peaks 3 --skip-publish
+```
+
+Whole video (best on the GPU machine):
+
+```bash
+python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --top 5 --skip-publish
+```
+
+Re-export everything already processed to the Desktop library:
+
+```bash
+python -m pipeline.export --all
+```
+
+## Managing several clipping accounts
+
+1. In Postiz, connect every account's YouTube/TikTok/Instagram channels, then list their ids:
+   ```bash
+   python -m pipeline.publish --list-integrations
+   ```
+2. Edit `Desktop/Clipping/accounts.json` (created on first export): one entry per
+   account with its Postiz integration ids, e.g.
+   `{"GamingClips": {"postiz_integration_ids": ["id1", "id2", "id3"]}}`.
+3. Open `Desktop/Clipping/clips.csv` in Excel or Numbers. For each clip, set
+   **account** (several: `GamingClips;FunnyMoments`), adjust the **caption** if you
+   like, or set **status** to `skip`. Save it as CSV and close it.
+4. Publish (drafts first, so you can check them in Postiz):
+   ```bash
+   python -m pipeline.publish --sheet --mode draft
+   ```
+   Add `--account GamingClips` to publish one account only. Use `--mode schedule`
+   with `--every-hours 6` to space posts out. Each row's status changes to
+   `drafted` / `scheduled` / `posted`, so nothing is posted twice.
+
+## Gotchas
+- **ClipsAI is unmaintained** (last commit Jan 2024). `pipeline/compat.py`
+  patches it at runtime for pyannote 4, multilingual clip finding and newer
+  Whisper models; nothing in `.venv` is edited.
+- Import warnings about torchcodec/FFmpeg versions and duplicate `AVF...` classes
+  are harmless: the pipeline never uses torchcodec to read audio.
+- "Most replayed" data only exists on videos with enough views, in ~100 slices
+  (a 4-hour video's slices are ~2.4 minutes long).
+- **TikTok**: until TikTok audits your Postiz app, direct posts can only be `SELF_ONLY`.
+- **Self-hosted Postiz**: media must be reachable over public HTTPS for TikTok/Instagram,
+  and you register your own developer app per platform.
+- Postiz API is rate limited (~30–90 requests/hour); each clip is one `/posts` call
+  covering all of its account's channels.
+- **Rights**: only clip content you have permission to use (creator clipping
+  programs, your own content, licensed material). Reposting others' videos gets
+  channels struck or demonetized.

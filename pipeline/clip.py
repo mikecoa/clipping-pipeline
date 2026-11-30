@@ -1,0 +1,198 @@
+"""Stage 2 — ClipsAI: find the best segments, trim them, lay out to 9:16, caption.
+
+Usage:
+    python -m pipeline.clip work/<video_id> [--top 5]
+
+Produces work/<id>/clips/clip_XX_final.mp4 (1080x1920, burned-in word-by-word
+captions unless CAPTIONS=0) and records each clip (start/end, transcript text,
+suggested caption) in work/<id>/manifest.json.
+
+Layouts (LAYOUT in .env):
+  split  - gameplay on top, facecam (FACECAM_BOX) below. For streams/gaming.
+  track  - ClipsAI face/speaker tracking (needs PYANNOTE_AUTH_TOKEN). For podcasts.
+  center - plain centre crop.
+
+Clip choice: ClipFinder splits the transcript into topic segments. If the
+manifest has a `peak_center` (set when fetching "Most replayed" sections), the
+segment closest to that moment wins; otherwise segments are kept in timeline
+order. If no segment fits CLIP_MIN/MAX_SECONDS, a window snapped to sentence
+boundaries around the peak is used instead.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+from pathlib import Path
+
+from clipsai import AudioVideoFile, ClipFinder, MediaEditor, Transcriber, resize
+
+from . import compat
+from .captions import add_captions, find_ffmpeg, render
+from .common import env, load_env, read_manifest, write_manifest
+
+compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
+
+
+def _caption_from_text(text: str, limit: int = 90) -> str:
+    """First sentence of the clip, trimmed to `limit` chars (TikTok title max is 90)."""
+    text = re.sub(r"\s+", " ", text).strip()
+    first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+    if len(first) > limit:
+        first = first[: limit - 1].rsplit(" ", 1)[0] + "…"
+    return first
+
+
+def _words_text(transcription, start: float, end: float) -> str:
+    return " ".join(w.text.strip() for w in transcription.words
+                    if w.start_time is not None and start <= w.start_time < end)
+
+
+def _sentence_window(transcription, center: float, min_len: float, max_len: float):
+    """Fallback clip: sentence-aligned window of ~min..max seconds around `center`."""
+    sents = [s for s in transcription.sentences if s.start_time is not None]
+    if not sents:
+        return None
+    target_start = center - (min_len + max_len) / 4
+    first = min(sents, key=lambda s: abs(s.start_time - target_start))
+    start = first.start_time
+    end = start
+    for s in sents:
+        if s.start_time < start:
+            continue
+        if s.end_time - start > max_len:
+            break
+        end = s.end_time
+    if end - start < min_len:  # sentences too long/short: hard window
+        end = start + min_len
+    return float(start), float(end)
+
+
+def pick_clips(transcription, top: int, min_len: float, max_len: float,
+               peak_center: float | None) -> list[dict]:
+    candidates = ClipFinder().find_clips(transcription=transcription)
+    full_text = transcription.text
+    picked = []
+    for c in candidates:
+        start, end = float(c.start_time), float(c.end_time)
+        if min_len <= end - start <= max_len:
+            picked.append({"start": start, "end": end,
+                           "text": full_text[int(c.start_char):int(c.end_char)].strip()})
+    print(f"[clip] ClipFinder returned {len(candidates)} segments, "
+          f"{len(picked)} fit {min_len:g}-{max_len:g}s")
+    if peak_center is not None:
+        picked.sort(key=lambda p: abs((p["start"] + p["end"]) / 2 - peak_center))
+    picked = picked[:top]
+    if not picked and peak_center is not None:
+        win = _sentence_window(transcription, peak_center, min_len, max_len)
+        if win:
+            print("[clip] no ClipFinder segment fits; using sentence window around the peak")
+            picked = [{"start": win[0], "end": win[1],
+                       "text": _words_text(transcription, *win)}]
+    return picked
+
+
+def process(video_dir: Path, top: int) -> list[dict]:
+    video_dir = video_dir.resolve()
+    manifest = read_manifest(video_dir)
+    src = Path(manifest.get("source_file") or video_dir / "source.mp4").resolve()
+    if not src.exists():
+        raise SystemExit(f"No source video at {src}; run pipeline.fetch first")
+
+    min_len = float(env("CLIP_MIN_SECONDS", "20"))
+    max_len = float(env("CLIP_MAX_SECONDS", "75"))
+    layout = env("LAYOUT", "split")
+    lang = env("TRANSCRIBE_LANG") or None   # e.g. "en", "id"; None = autodetect
+    device = env("CLIPSAI_DEVICE") or None  # "cuda" | "cpu" | None (auto)
+    captions_on = env("CAPTIONS", "1") == "1"
+    hf_token = env("PYANNOTE_AUTH_TOKEN", required=True) if layout == "track" else None
+    find_ffmpeg()  # fail now, not after a long transcription
+
+    print(f"[clip] transcribing {src.name} (slow on CPU)…")
+    # ClipsAI defaults to the "tiny" Whisper model without a CUDA GPU, which is too
+    # inaccurate for captions. auto = large-v3 on an NVIDIA GPU, small on CPU.
+    import torch
+    on_gpu = torch.cuda.is_available() and device != "cpu"
+    model_size = env("WHISPER_MODEL", "auto")
+    if model_size == "auto":
+        model_size = "large-v3" if on_gpu else "small"
+    print(f"[clip] Whisper model: {model_size} on {'GPU' if on_gpu else 'CPU'}")
+    transcription = Transcriber(
+        model_size=model_size,
+        device="cuda" if on_gpu else "cpu",
+        precision="float16" if on_gpu else "int8",
+    ).transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
+                 batch_size=int(env("WHISPER_BATCH_SIZE", "16")))
+
+    picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
+
+    out_dir = video_dir / "clips"
+    out_dir.mkdir(exist_ok=True)
+    editor = MediaEditor()
+    source = AudioVideoFile(str(src))
+    done_ids = {c["index"] for c in manifest.get("clips", [])}
+    results = list(manifest.get("clips", []))
+    offset = float(manifest.get("section_start", 0))  # position inside the original video
+
+    for i, p in enumerate(picked):
+        if i in done_ids:
+            continue
+        start, end = p["start"], p["end"]
+        raw = out_dir / f"clip_{i:02d}_raw.mp4"
+        final = out_dir / f"clip_{i:02d}_final.mp4"
+        print(f"[clip] #{i}: {start:.1f}s → {end:.1f}s ({layout} layout)")
+
+        editor.trim(media_file=source, start_time=start, end_time=end,
+                    trimmed_media_file_path=str(raw))
+
+        layout_in = raw
+        if layout == "track":
+            vertical = out_dir / f"clip_{i:02d}_vertical.mp4"
+            crops = resize(video_file_path=str(raw), pyannote_auth_token=hf_token,
+                           aspect_ratio=(9, 16), device=device)
+            editor.resize_video(
+                original_video_file=AudioVideoFile(str(raw)),
+                resized_video_file_path=str(vertical),
+                width=crops.crop_width,
+                height=crops.crop_height,
+                segments=crops.to_dict()["segments"],
+            )
+            layout_in = vertical
+
+        if captions_on:
+            add_captions(layout_in, transcription.words, start, end, final, layout)
+        else:
+            render(layout_in, final, layout)
+        for tmp in {raw, layout_in}:
+            tmp.unlink(missing_ok=True)
+
+        results.append({
+            "index": i,
+            "file": str(final),
+            "layout": layout,
+            "captions": captions_on,
+            "start": start,
+            "end": end,
+            "start_in_original": offset + start,
+            "end_in_original": offset + end,
+            "text": p["text"],
+            "caption": _caption_from_text(p["text"]),
+            "posted": False,
+        })
+        manifest["clips"] = results
+        write_manifest(video_dir, manifest)  # save after each clip so a crash loses little
+
+    return results
+
+
+def main() -> None:
+    load_env()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("video_dir", type=Path)
+    ap.add_argument("--top", type=int, default=int(env("CLIPS_PER_VIDEO", "5")))
+    a = ap.parse_args()
+    for c in process(a.video_dir, a.top):
+        print(f"  {c['file']}  — {c['caption']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+# Windows + NVIDIA GPU (RTX 50-series needs CUDA 12.8 builds of PyTorch).
+# Use setup_windows.ps1, which installs these in the right order:
+#   1. torch/torchaudio/torchvision from the cu128 index (below)
+#   2. everything else
+#   3. swaps python-magic for python-magic-bin (bundles libmagic for Windows)
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.8.0
+torchaudio==2.8.0
+torchvision==0.23.0
+yt-dlp[default]
+clipsai
+whisperx @ git+https://github.com/m-bain/whisperx.git
+requests
