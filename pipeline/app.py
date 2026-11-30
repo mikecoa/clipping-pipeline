@@ -175,7 +175,8 @@ def video_info(url: str) -> dict:
         info = ydl.extract_info(url, download=False)
     duration = float(info.get("duration") or 0)
     heat = info.get("heatmap") or []
-    peaks = peak_sections(heat, 5, float(env("PEAK_PAD_SECONDS", "30")), duration) if heat else []
+    # the same sections --peaks N downloads (N up to 10), hottest first
+    peaks = peak_sections(heat, 10, float(env("PEAK_PAD_SECONDS", "30")), duration) if heat else []
     return {
         "id": info.get("id"),
         "title": info.get("title"),

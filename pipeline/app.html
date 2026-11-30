@@ -128,6 +128,25 @@
   .range button.icon.small { width: 36px; min-height: 36px; }
   .range-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 
+  .moments { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .moments-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+                  padding: 6px 6px 6px 14px; background: var(--surface-2); }
+  .moments-head h3 { margin: 0; font-size: .9375rem; font-weight: 650; }
+  .moments ol { list-style: none; margin: 0; padding: 0; max-height: 330px; overflow: auto; }
+  .moments li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) 96px auto; align-items: center;
+                gap: 12px; padding: 6px 6px 6px 14px; border-top: 1px solid var(--line); }
+  .moments .rank { font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .moments .when { font-variant-numeric: tabular-nums; }
+  .moments .when small { color: var(--muted); font-size: .8125rem; margin-left: 6px; }
+  .heat { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .heat > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+  .moments li button { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+  .moments li.added button { color: var(--ok); border-color: transparent; background: transparent; }
+  @media (max-width: 520px) {
+    .moments li { grid-template-columns: 2em minmax(0, 1fr) auto; }
+    .moments .heat { grid-column: 2; grid-row: 2; }
+  }
+
   .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: .875rem; font-weight: 500;
           background: var(--bg); font-variant-numeric: tabular-nums; }
@@ -258,6 +277,13 @@
           <p class="hint">Each range becomes exactly one clip. Type times like 1:47:36, or play the
             video above and press the timer button to use its current time. Drag the handle or use
             the arrows to set the order the joined video plays them in.</p>
+          <div class="moments" id="moments" hidden>
+            <div class="moments-head">
+              <h3>Top moments <span class="hint" id="momentsCount"></span></h3>
+              <button id="addAllMoments" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add all</button>
+            </div>
+            <ol id="momentList"></ol>
+          </div>
           <div id="ranges"></div>
           <div class="range-tools">
             <button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button>
@@ -385,6 +411,7 @@ function addRange(start = "", end = "") {
     const len = row.querySelector(".len");
     len.textContent = isNaN(d) ? "" : d > 0 ? `${Math.round(d)} s clip` : "End is before start";
     len.classList.toggle("bad", !isNaN(d) && d <= 0);
+    if (row.isConnected) syncMoments();
   };
   const now = () => playerReady ? fmt(player.getCurrentTime()) : null;
   row.querySelector(".setStart").onclick = () => { const t = now(); if (t) { row.querySelector(".start").value = t; upd(); } };
@@ -436,7 +463,57 @@ $("#ranges").addEventListener("drop", (e) => {
   if (over.classList.contains("drop-before")) over.before(dragRow); else over.after(dragRow);
 });
 
+// --- top moments ("Most replayed"), listed in Pick times ---
+let moments = [];
+const momentKey = (p) => `${fmt(p.start)}-${fmt(p.end)}`;
+const rangeKeys = () => new Set([...document.querySelectorAll("#ranges .range")].map((r) =>
+  `${fmt(toSec(r.querySelector(".start").value || "0"))}-${fmt(toSec(r.querySelector(".end").value || "0"))}`));
+
+function addMoment(p) {
+  if (rangeKeys().has(momentKey(p))) return;  // already in the list
+  const empty = [...document.querySelectorAll("#ranges .range")]
+    .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
+  if (empty) empty.remove();
+  addRange(fmt(p.start), fmt(p.end));
+}
+
+function showMoments(list) {
+  moments = list;
+  $("#moments").hidden = !list.length;
+  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first)` : "";
+  $("#momentList").innerHTML = "";
+  const top = Math.max(...list.map((p) => p.score), 0.01);
+  list.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = momentKey(p);
+    const len = Math.round(p.end - p.start);
+    li.innerHTML = `<span class="rank">${i + 1}</span>
+      <span class="when">${fmt(p.start)}–${fmt(p.end)}<small>${len} s</small></span>
+      <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
+      <button type="button"></button>`;
+    li.querySelector("button").onclick = () => addMoment(p);
+    $("#momentList").append(li);
+  });
+  syncMoments();
+}
+
+function syncMoments() {
+  const have = rangeKeys();
+  let left = 0;
+  document.querySelectorAll("#momentList li").forEach((li) => {
+    const added = have.has(li.dataset.key);
+    li.classList.toggle("added", added);
+    const b = li.querySelector("button");
+    b.textContent = added ? "Added" : "Add";
+    b.disabled = added;
+    if (!added) left++;
+  });
+  $("#addAllMoments").disabled = !left;
+}
+$("#addAllMoments").onclick = () => moments.forEach(addMoment);
+
 function renumber() {
+  syncMoments();
   const rows = [...document.querySelectorAll("#ranges .range")];
   rows.forEach((r, i) => {
     r.querySelector(".num").textContent = i + 1;
@@ -489,6 +566,7 @@ $("#load").onclick = async () => {
   $(".tabs button[data-mode=peaks]").disabled = false;
   $("#info").textContent = "Loading video info…";
   $("#peakChips").innerHTML = "";
+  showMoments([]);
   $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
@@ -514,16 +592,11 @@ $("#load").onclick = async () => {
         c.type = "button";
         c.className = "chip";
         c.textContent = `${p.text} · ${p.score}`;
-        c.onclick = () => {
-          $(".tabs button[data-mode=ranges]").click();
-          const empty = [...document.querySelectorAll("#ranges .range")]
-            .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
-          if (empty) empty.remove();
-          addRange(fmt(p.start), fmt(p.end));
-        };
+        c.onclick = () => { $(".tabs button[data-mode=ranges]").click(); addMoment(p); };
         $("#peakChips").append(c);
       });
     }
+    showMoments(d.has_peaks ? d.peaks : []);
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server
