@@ -117,6 +117,16 @@
   .range .to { color: var(--muted); font-size: .875rem; }
   .range .len { font-size: .875rem; font-variant-numeric: tabular-nums; margin-left: auto; padding-right: 6px; }
   .range .len.bad { color: var(--bad); }
+  .range .order { display: inline-flex; align-items: center; gap: 2px; }
+  .range .num { min-width: 1.6em; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .range .grip { width: 28px; min-height: 44px; padding: 0; border: 0; background: transparent;
+                 color: var(--muted); cursor: grab; touch-action: none; }
+  .range .grip:hover:not(:disabled) { background: transparent; color: var(--text); }
+  .range.dragging { opacity: .45; }
+  .range.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+  .range.drop-after { box-shadow: 0 3px 0 var(--accent); }
+  .range button.icon.small { width: 36px; min-height: 36px; }
+  .range-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 
   .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: .875rem; font-weight: 500;
@@ -190,6 +200,10 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
 </svg>
 
 <header class="top">
@@ -242,9 +256,13 @@
 
         <div class="pane" data-pane="ranges" hidden>
           <p class="hint">Each range becomes exactly one clip. Type times like 1:47:36, or play the
-            video above and press the timer button to use its current time.</p>
+            video above and press the timer button to use its current time. Drag the handle or use
+            the arrows to set the order the joined video plays them in.</p>
           <div id="ranges"></div>
-          <div><button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button></div>
+          <div class="range-tools">
+            <button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button>
+            <button id="sortRanges" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg>Sort by time</button>
+          </div>
         </div>
 
         <div class="pane" data-pane="whole" hidden>
@@ -347,12 +365,18 @@ function addRange(start = "", end = "") {
   const row = document.createElement("div");
   row.className = "range";
   row.innerHTML = `
+    <span class="order">
+      <button class="grip" title="Drag to reorder" aria-label="Drag to reorder" tabindex="-1">${ico("grip")}</button>
+      <span class="num" aria-hidden="true"></span>
+    </span>
     <input type="text" class="time start" placeholder="Start" aria-label="Start time" value="${start}">
     <button class="icon setStart" title="Use the player's current time" aria-label="Set start to the player's current time">${ico("timer")}</button>
     <span class="to">to</span>
     <input type="text" class="time end" placeholder="End" aria-label="End time" value="${end}">
     <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
     <button class="icon preview" title="Play from the start time" aria-label="Play from the start time">${ico("play")}</button>
+    <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
+    <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
     <button class="icon ghost remove" title="Remove this range" aria-label="Remove this range">${ico("x")}</button>
     <span class="muted len"></span>`;
   const upd = () => {
@@ -369,12 +393,64 @@ function addRange(start = "", end = "") {
     const s = row.querySelector(".start").value;
     if (playerReady && s) { player.seekTo(toSec(s), true); player.playVideo(); }
   };
-  row.querySelector(".remove").onclick = () => row.remove();
+  row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
+  row.querySelector(".moveUp").onclick = (e) => {
+    if (row.previousElementSibling) { row.previousElementSibling.before(row); renumber(); }
+    e.currentTarget.focus();
+  };
+  row.querySelector(".moveDown").onclick = (e) => {
+    if (row.nextElementSibling) { row.nextElementSibling.after(row); renumber(); }
+    e.currentTarget.focus();
+  };
+  // drag only from the handle, so selecting text in the time boxes still works
+  const grip = row.querySelector(".grip");
+  grip.onpointerdown = () => { row.draggable = true; };
+  grip.onpointerup = () => { row.draggable = false; };
+  row.addEventListener("dragstart", (e) => { dragRow = row; row.classList.add("dragging");
+                                             e.dataTransfer.effectAllowed = "move"; });
+  row.addEventListener("dragend", () => { row.draggable = false; row.classList.remove("dragging");
+                                          clearDrop(); dragRow = null; renumber(); });
   row.querySelectorAll("input").forEach((i) => i.oninput = upd);
   $("#ranges").appendChild(row);
   upd();
+  renumber();
 }
 $("#addRange").onclick = () => addRange();
+
+let dragRow = null;
+const clearDrop = () => document.querySelectorAll(".range").forEach((r) =>
+  r.classList.remove("drop-before", "drop-after"));
+$("#ranges").addEventListener("dragover", (e) => {
+  if (!dragRow) return;
+  e.preventDefault();
+  const over = e.target.closest(".range");
+  clearDrop();
+  if (!over || over === dragRow) return;
+  const r = over.getBoundingClientRect();
+  over.classList.add(e.clientY < r.top + r.height / 2 ? "drop-before" : "drop-after");
+});
+$("#ranges").addEventListener("drop", (e) => {
+  e.preventDefault();
+  const over = e.target.closest(".range");
+  if (!dragRow || !over || over === dragRow) return;
+  if (over.classList.contains("drop-before")) over.before(dragRow); else over.after(dragRow);
+});
+
+function renumber() {
+  const rows = [...document.querySelectorAll("#ranges .range")];
+  rows.forEach((r, i) => {
+    r.querySelector(".num").textContent = i + 1;
+    r.setAttribute("aria-label", `Range ${i + 1}`);
+    r.querySelector(".moveUp").disabled = i === 0;
+    r.querySelector(".moveDown").disabled = i === rows.length - 1;
+  });
+}
+$("#sortRanges").onclick = () => {
+  const rows = [...document.querySelectorAll("#ranges .range")];
+  const key = (r) => { const s = r.querySelector(".start").value.trim(); return s ? toSec(s) : Infinity; };
+  rows.sort((a, b) => key(a) - key(b)).forEach((r) => $("#ranges").appendChild(r));
+  renumber();
+};
 
 function rangesSpec() {
   return [...document.querySelectorAll("#ranges .range")]

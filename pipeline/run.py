@@ -60,7 +60,8 @@ def main() -> None:
         export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
     if a.combine:
         from .combine import combine
-        combine(video_dirs, a.transition, "" if a.no_title else a.title)
+        # --ranges: join in the order the ranges were given (arranged in the app)
+        combine(video_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges))
 
     if a.skip_publish:
         return

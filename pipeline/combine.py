@@ -21,17 +21,28 @@ from .common import env, load_env, read_manifest
 from .export import _video_id, _video_meta, library_root, safe_name
 
 
-def _pieces(clips: list[dict]) -> list[tuple[str, float, float]]:
-    """(file, trim from start, length) for each clip in video order, without overlaps."""
-    pieces, last_end = [], float("-inf")
-    for c in sorted(clips, key=lambda c: float(c.get("start_in_original", c["start"]))):
+def _pieces(clips: list[dict], keep_order: bool = False) -> list[tuple[str, float, float]]:
+    """(file, trim from start, length) for each clip, without overlaps.
+
+    Clips play in video order, or in the given order with keep_order (Pick times
+    in the app, arranged by hand). A clip that starts inside the one before it
+    has that shared part trimmed, so nothing plays twice back to back."""
+    start_of = lambda c: float(c.get("start_in_original", c["start"]))
+    if not keep_order:
+        clips = sorted(clips, key=start_of)
+    pieces, prev = [], None  # prev = (start, end) of the last clip used
+    for c in clips:
         length = float(c["end"]) - float(c["start"])
-        start = float(c.get("start_in_original", c["start"]))
-        skip = max(0.0, last_end - start)
-        if skip >= length - 0.5:  # entirely inside the previous clip
-            continue
+        start = start_of(c)
+        skip = 0.0
+        if prev and prev[0] <= start < prev[1]:  # carries on from the clip before it
+            skip = prev[1] - start
+            if skip >= length - 0.5:  # entirely inside the previous clip
+                continue
+            prev = (prev[0], start + length)
+        else:
+            prev = (start, start + length)
         pieces.append((c["file"], skip, length - skip))
-        last_end = max(last_end, start + length)
     return pieces
 
 
@@ -120,8 +131,10 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
 
 
 def combine(video_dirs: list[Path], transition: str | None = None,
-            title: str | None = None) -> list[Path]:
+            title: str | None = None, keep_order: bool = False) -> list[Path]:
     """One combined video per source video (peak sections of the same video join up).
+    keep_order: play clips in the order of video_dirs (hand-arranged ranges)
+    instead of the order they happen in the video.
     transition: "fade" or "cut" (default COMBINE_TRANSITION, else fade).
     title: shown over the first few seconds. None = the YouTube title (unless
     COMBINE_TITLE=0), "" = no title."""
@@ -147,9 +160,10 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         folder = (Path(exported).parent if exported else
                   library_root() / safe_name(channel, 60) / safe_name(f"{date} {video_title}", 100))
         out = folder / (safe_name(f"{date} {video_title}", 80) + " - all clips.mp4")
-        pieces = _pieces(clips)
+        pieces = _pieces(clips, keep_order)
         total = sum(p[2] for p in pieces)
         how = f"{fade:g}s fades" if transition == "fade" else "straight cuts"
+        how += ", your order" if keep_order else ", video order"
         text = title if title is not None else (title_default if env("COMBINE_TITLE", "1") == "1" else "")
         text = text.replace("{title}", video_title)
         if text:
@@ -172,8 +186,10 @@ def main() -> None:
                     help="between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help='text over the start (default: the YouTube title)')
     ap.add_argument("--no-title", action="store_true", help="no title over the start")
+    ap.add_argument("--keep-order", action="store_true",
+                    help="join in the order the folders are given, not video order")
     a = ap.parse_args()
-    combine(a.video_dirs, a.transition, "" if a.no_title else a.title)
+    combine(a.video_dirs, a.transition, "" if a.no_title else a.title, a.keep_order)
 
 
 if __name__ == "__main__":

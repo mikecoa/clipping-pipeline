@@ -126,8 +126,9 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
 `python -m pipeline.app`. It opens a page in your browser where you paste a URL and choose:
 
 - **Most replayed**: one clip from each of the top N moments
-- **Pick times**: exact start–end ranges, typed or marked with ⏱ while the video plays
-  (each range is one clip as is)
+- **Pick times**: exact start–end ranges, typed or marked with the timer button while the
+  video plays (each range is one clip as is). Drag or use the arrows to arrange them: the
+  joined video plays them in that order ("Sort by time" puts them back in video order)
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
@@ -161,8 +162,8 @@ python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --top 5 --skip
 ```
 
 Add `--combine` to any of these to also save `<date> <title> - all clips.mp4` next to
-the clips: every clip in video order, with any part where two clips overlap played
-only once. Clips cross-fade by default (`COMBINE_FADE_SECONDS`, 0.5); add
+the clips: every clip in video order (with `--ranges`, in the order you list the
+ranges), with any part where a clip overlaps the one before it played only once. Clips cross-fade by default (`COMBINE_FADE_SECONDS`, 0.5); add
 `--transition cut` or set `COMBINE_TRANSITION=cut` for straight cuts. The YouTube
 title shows over the first 3 seconds (`COMBINE_TITLE_SECONDS`); use
 `--title "your text"` to change it, or `--no-title` / `COMBINE_TITLE=0` to leave it
