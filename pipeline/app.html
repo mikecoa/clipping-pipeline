@@ -134,6 +134,7 @@
   .range button.icon { width: 40px; min-height: 40px; }
   .range button.icon.small { width: 34px; min-height: 40px; }
   .range .len { min-width: 0; }
+  .range input.clip-title { flex: 1 1 100%; min-height: 40px; padding: 7px 12px; font-size: .9375rem; }
   .range button.join { display: none; }
   body.joining .range button.join { display: inline-flex; }
   .range button.join[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -429,7 +430,9 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
     <button class="icon ghost remove" title="Remove this range" aria-label="Remove this range">${ico("x")}</button>
-    <span class="muted len"></span>`;
+    <span class="muted len"></span>
+    <input type="text" class="clip-title" maxlength="120" aria-label="Title for this clip"
+           placeholder="Title for this clip (optional), shown for the first 3 s">`;
   const upd = () => {
     const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
     const d = s && e ? toSec(e) - toSec(s) : NaN;
@@ -580,10 +583,12 @@ function rangeItems() {
     const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
       ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
     return { spec: s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "",
-             join: r.querySelector(".join").getAttribute("aria-pressed") === "true" };
+             join: r.querySelector(".join").getAttribute("aria-pressed") === "true",
+             title: r.querySelector(".clip-title").value.trim() };
   }).filter((x) => x.spec);
 }
 function rangesSpec() { return rangeItems().map((x) => x.spec).join(","); }
+function clipTitles() { return rangeItems().map((x) => x.title); }
 function joinNumbers() {
   return rangeItems().map((x, i) => x.join ? i + 1 : 0).filter(Boolean);
 }
@@ -687,6 +692,7 @@ $("#start").onclick = async () => {
   }
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked && !(mode === "ranges" && !joinNumbers().length),
                  join: mode === "ranges" ? joinNumbers() : [],
+                 clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value,
                  show_title: $("#showTitle").checked, title: $("#title").value.trim(),
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };

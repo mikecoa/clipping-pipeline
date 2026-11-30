@@ -134,9 +134,27 @@ def _game_lines(words: list[Word], max_chars: int) -> list[list[Word]]:
     return lines
 
 
-def build_ass(words: list[Word], path: Path, speakers: str = "all") -> Path:
+def title_style() -> str:
+    """ASS style for a title: bold text in a dark box over the gameplay."""
+    font = env("TITLE_FONT", env("CAPTION_FONT", "Arial Black"))
+    size = int(env("TITLE_SIZE", "72"))
+    return (f"Style: Title,{font},{size},&H00FFFFFF,&H00FFFFFF,&H33000000,&H33000000,"
+            "-1,0,0,0,100,100,0,0,3,24,0,5,90,90,0,1")
+
+
+def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) -> str:
+    """The title shown from `start` for `seconds` (TITLE_SECONDS, default 3),
+    centred on the gameplay half of the frame (TITLE_POS_Y), fading in and out."""
+    seconds = float(env("TITLE_SECONDS", "3")) if seconds is None else seconds
+    y = int(env("TITLE_POS_Y", "480"))
+    return (f"Dialogue: 2,{_ts(start)},{_ts(start + seconds)},Title,,0,0,0,,"
+            f"{{\\pos({W // 2},{y})\\fad(300,400)}}{_esc(' '.join(text.split()))}")
+
+
+def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "") -> Path:
     """speakers: all = everyone in the main style | streamer = only the streamer |
-    split = streamer in the main style, other voices as subtitles at the top."""
+    split = streamer in the main style, other voices as subtitles at the top.
+    title: shown over the first few seconds (a Pick times title)."""
     others = [w for w in words if not w.streamer] if speakers == "split" else []
     if speakers in ("streamer", "split"):
         words = [w for w in words if w.streamer]
@@ -165,6 +183,7 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{font},{size},{base},{base},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,2,60,60,{margin_v},1
 Style: Game,{game_font},{game_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,0,-1,0,0,100,100,0,0,3,10,0,8,80,80,{game_margin},1
+{title_style()}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -197,6 +216,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         text = _esc(" ".join(w.text for w in line))
         lines.append(f"Dialogue: 1,{_ts(line[0].start)},{_ts(line[-1].end + 0.3)},Game,,0,0,0,,{text}")
 
+    if title.strip():
+        lines.append(title_dialogue(title))
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -328,10 +349,10 @@ def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track",
 
 def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
                  video_out: Path, layout: str = "track", is_streamer=None,
-                 speakers: str = "all", facecam_box: str | None = None) -> Path:
+                 speakers: str = "all", facecam_box: str | None = None, title: str = "") -> Path:
     # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
     words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer)
-    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all")
+    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all", title)
     return burn(video_in, ass, video_out, layout, facecam_box)

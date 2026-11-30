@@ -9,9 +9,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import datetime, timedelta, timezone
 
-from .common import env, load_env
+from .common import env, load_env, read_manifest, write_manifest
 
 
 def main() -> None:
@@ -37,6 +38,10 @@ def main() -> None:
     ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
     ap.add_argument("--join", help="with --ranges --combine: only join these ranges, by number "
                                    "(e.g. 1,3,4); the others are still saved as their own clips")
+    ap.add_argument("--clip-titles",
+                    help='with --ranges: a JSON list with a title for each range, shown over that '
+                         'clip\'s first seconds and used as its name, e.g. \'["Hell nah", ""]\' '
+                         '("" = no title)')
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
@@ -49,6 +54,12 @@ def main() -> None:
         slots = [d for u in a.urls for d in fetch_ranges(u, ranges, keep_gaps=True)]
         video_dirs = [d for d in slots if d]
         join_dirs = [d for i, d in enumerate(slots) if d and i % len(ranges) + 1 in join]
+        titles = _titles(a.clip_titles, len(ranges))
+        for i, d in enumerate(slots):
+            if d:  # stored in the section's manifest; clip.py burns it in
+                m = read_manifest(d)
+                m["clip_title"] = titles[i % len(ranges)]
+                write_manifest(d, m)
         top = 1
     elif a.peaks:
         video_dirs = [d for u in a.urls for d in fetch_peaks(u, a.peaks, a.pad)]
@@ -78,6 +89,20 @@ def main() -> None:
     for d in video_dirs:
         publish(d, a.mode, start, gap)
         start += gap * top  # next video's clips continue after this one's
+
+
+def _titles(spec: str | None, count: int) -> list[str]:
+    """--clip-titles JSON -> one title per range ('' where none was given)."""
+    if not spec:
+        return [""] * count
+    try:
+        titles = json.loads(spec)
+    except json.JSONDecodeError:
+        raise SystemExit('--clip-titles takes a JSON list, e.g. \'["First title", ""]\'')
+    if not isinstance(titles, list):
+        raise SystemExit("--clip-titles takes a JSON list of titles")
+    titles = [" ".join(str(t or "").split())[:120] for t in titles]
+    return (titles + [""] * count)[:count]
 
 
 def _numbers(spec: str, count: int) -> set[int]:

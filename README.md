@@ -138,7 +138,8 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   the best sentence-bounded clip nearest the peak, like Most replayed. The button
   works on any range; off means the range is clipped exactly. When joining, the link
   button on each range chooses whether it goes in the joined video; every range is
-  saved as its own clip either way
+  saved as its own clip either way. Type a title under a range to show it over that clip's first
+  3 seconds (`TITLE_SECONDS`) and name the clip with it
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
@@ -168,6 +169,8 @@ python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --ranges 1:47:
 Add `@` and a time to let the AI pick the best part of a range near that point
 (`@` alone uses the middle): `--ranges 1:46:40-1:52:32@1:48:23`.
 With `--combine`, `--join 1,3` puts only ranges 1 and 3 in the joined video.
+`--clip-titles '["Hell nah, man!", ""]'` gives each range a title over its first 3 seconds
+("" = none); the clip is named after it.
 
 Whole video (best on the GPU machine):
 

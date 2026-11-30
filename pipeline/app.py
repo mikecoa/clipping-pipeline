@@ -326,9 +326,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": f"Unknown mode {mode!r}"}, 400)
         except (ValueError, SystemExit) as e:
             return self._json({"error": str(e)}, 400)
+        titles = [" ".join(str(t or "").split())[:120] for t in req.get("clip_titles") or []]
+        if mode == "ranges" and any(titles):
+            args += ["--clip-titles", json.dumps(titles[:sections], ensure_ascii=False)]
         if req.get("combine"):
             args.append("--combine")
-            join = [int(n) for n in req.get("join") or [] if str(n).isdigit()]
+            join =[int(n) for n in req.get("join") or [] if str(n).isdigit()]
             if mode == "ranges" and join and len(join) < sections:
                 args += ["--join", ",".join(map(str, join))]
             if req.get("transition") in ("fade", "cut"):

@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .captions import H, W, _esc, _ts, encoder_args, find_ffmpeg
+from .captions import H, W, encoder_args, find_ffmpeg, title_dialogue, title_style
 from .common import env, load_env, read_manifest
 from .export import _video_id, _video_meta, library_root, safe_name
 
@@ -35,7 +35,9 @@ def _pieces(clips: list[dict], keep_order: bool = False) -> list[tuple[str, floa
         length = float(c["end"]) - float(c["start"])
         start = start_of(c)
         skip = 0.0
-        if prev and prev[0] <= start < prev[1]:  # carries on from the clip before it
+        # carries on from the clip before it; a clip with its own title (Pick times)
+        # plays whole, since trimming its start would cut the title off
+        if prev and prev[0] <= start < prev[1] and not c.get("title_overlay"):
             skip = prev[1] - start
             if skip >= length - 0.5:  # entirely inside the previous clip
                 continue
@@ -58,13 +60,9 @@ def _probe(file: str) -> tuple[float, str]:
     return float(info.get("duration", 0)), info.get("r_frame_rate", "30/1")
 
 
-def _title_ass(title: str, path: Path, seconds: float) -> Path:
-    """A title card over the gameplay (top half) for the first `seconds`,
-    in a dark box, fading in and out."""
-    font = env("TITLE_FONT", env("CAPTION_FONT", "Arial Black"))
-    size = int(env("TITLE_SIZE", "72"))
-    y = int(env("TITLE_POS_Y", "480"))  # centre of the gameplay half of the 1080x1920 frame
-    text = _esc(" ".join(title.split()))
+def _title_ass(title: str, path: Path, seconds: float, start: float = 0.0) -> Path:
+    """The joined video's title over the gameplay for `seconds` from `start`,
+    in a dark box, fading in and out (same look as a clip's own title)."""
     path.write_text(f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -74,21 +72,21 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Title,{font},{size},&H00FFFFFF,&H00FFFFFF,&H33000000,&H33000000,-1,0,0,0,100,100,0,0,3,24,0,5,90,90,0,1
+{title_style()}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,{_ts(0)},{_ts(seconds)},Title,,0,0,0,,{{\\pos({W // 2},{y})\\fad(300,400)}}{text}
+{title_dialogue(title, start, seconds)}
 """, encoding="utf-8")
     return path
 
 
 def join(pieces: list[tuple[str, float, float]], out: Path,
          transition: str = "fade", fade: float = 0.5, title: str = "",
-         title_seconds: float = 3.0) -> None:
+         title_seconds: float = 3.0, title_start: float = 0.0) -> None:
     """Concatenate the pieces. transition="fade" cross-fades picture and sound
     for `fade` seconds between clips; "cut" butts them straight together.
-    A non-empty `title` is shown over the start for `title_seconds`."""
+    A non-empty `title` is shown from `title_start` for `title_seconds`."""
     inputs, graph = [], []
     fps = _probe(pieces[0][0])[1]
     lengths = []
@@ -118,7 +116,7 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
     with tempfile.TemporaryDirectory() as work:
         if title.strip():
             # bare filename + cwd: the subtitles filter chokes on spaces/colons in paths
-            _title_ass(title, Path(work) / "title.ass", title_seconds)
+            _title_ass(title, Path(work) / "title.ass", title_seconds, title_start)
             graph.append("[vj]subtitles=title.ass[v]")
         else:
             graph.append("[vj]null[v]")
@@ -168,8 +166,13 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         text = text.replace("{title}", video_title)
         if text:
             how += f', title "{text}"'
+        # the first clip may already show its own title (Pick times): show the
+        # joined video's title after that one instead of on top of it
+        first = next((c for c in clips if c["file"] == pieces[0][0]), {})
+        title_start = float(env("TITLE_SECONDS", "3")) if first.get("title_overlay") else 0.0
         print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
-        join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")))
+        join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")),
+             title_start)
         try:
             print(f"[combine] {out.relative_to(library_root())}", flush=True)
         except ValueError:

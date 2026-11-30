@@ -31,7 +31,7 @@ from clipsai.filesys.json_file import JSONFile
 from clipsai.transcribe.transcription import Transcription
 
 from . import bilingual, compat, facecam, speakers
-from .captions import DEFAULT_FACECAM_BOX, add_captions, clean_text, find_ffmpeg, render
+from .captions import DEFAULT_FACECAM_BOX, add_captions, build_ass, clean_text, find_ffmpeg, render
 from .common import env, load_env, read_manifest, write_manifest
 
 compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
@@ -203,9 +203,12 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     out_dir.mkdir(exist_ok=True)
     editor = MediaEditor()
     source = AudioVideoFile(str(src))
-    # clips made with another caption mode are rendered again
+    # title typed for this range in Pick times (run.py --titles), shown over the first seconds
+    clip_title = " ".join(str(manifest.get("clip_title") or "").split())
+    # clips made with another caption mode or title are rendered again
     results = [c for c in manifest.get("clips", [])
-               if c.get("caption_speakers", "all") == speakers_mode or not captions_on]
+               if (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
+               and c.get("title_overlay", "") == clip_title]
     done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
 
@@ -242,7 +245,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             box = clip_box or facecam_box
         if captions_on:
             add_captions(layout_in, transcription.words, start, end, final, layout,
-                         is_streamer, speakers_mode, box)
+                         is_streamer, speakers_mode, box, clip_title)
+        elif clip_title:
+            render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", clip_title),
+                   facecam_box=box)
         else:
             render(layout_in, final, layout, facecam_box=box)
         for tmp in {raw, layout_in}:
@@ -266,7 +272,9 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "end_in_original": offset + end,
             "caption_speakers": speakers_mode,
             "text": clean_text(p["text"]),
-            "caption": _caption_from_text(title_text),
+            # your title names the clip (file name, post caption); else the streamer's words
+            "caption": clip_title or _caption_from_text(title_text),
+            "title_overlay": clip_title,
             "posted": False,
         })
         manifest["clips"] = results
