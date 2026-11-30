@@ -152,6 +152,7 @@ const $ = (s) => document.querySelector(s);
 const offline = () => { $("#offline").hidden = false; };
 if (location.protocol === "file:") offline();
 let mode = "peaks", player = null, playerReady = false, since = 0, polling = null;
+let hasPeaks = null;  // from Load: false = this video has no "Most replayed" data
 let shownClips = new Set();
 
 function fmt(sec) {
@@ -236,6 +237,8 @@ $("#load").onclick = async () => {
   if (location.protocol === "file:") return offline();
   const id = ytId(url);
   if (id) loadPlayer(id);
+  hasPeaks = null;
+  $(".tabs button[data-mode=peaks]").disabled = false;
   $("#info").textContent = "Loading video info…";
   $("#peakChips").innerHTML = "";
   try {
@@ -246,8 +249,11 @@ $("#load").onclick = async () => {
     const strong = document.createElement("strong");
     strong.textContent = d.title;
     $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
+    hasPeaks = d.has_peaks;
+    $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
     if (!d.has_peaks) {
       $("#info").append(" · no 'Most replayed' data, use Pick times or Whole video");
+      if (mode === "peaks") $(".tabs button[data-mode=ranges]").click();
     } else {
       const label = document.createElement("span");
       label.className = "muted";
@@ -278,6 +284,10 @@ $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load")
 // --- start / cancel / progress ---
 $("#start").onclick = async () => {
   $("#startErr").textContent = "";
+  if (mode === "peaks" && hasPeaks === false) {
+    $("#startErr").textContent = "This video has no 'Most replayed' data: use Pick times or Whole video.";
+    return;
+  }
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value,
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   let d;

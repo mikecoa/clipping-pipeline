@@ -190,7 +190,8 @@ def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
     heatmap = info.get("heatmap")
     if not heatmap:
         raise SystemExit("This video has no 'Most replayed' data (new or low-view videos "
-                         "often don't). Run without --peaks to process the whole video.")
+                         "often don't). Pick the times yourself (app: Pick times, CLI: --ranges) "
+                         "or process the whole video (app: Whole video, CLI: no --peaks).")
     sections = peak_sections(heatmap, n, pad, float(info["duration"]))
     dirs: list[Path] = []
     for k, sec in enumerate(sections, 1):
