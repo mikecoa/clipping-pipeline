@@ -6,153 +6,311 @@
 <title>Clipping</title>
 <style>
   :root {
-    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
-    --accent: #e4572e; --accent-text: #ffffff; --ok: #2e8b57; --bad: #c0392b; --chip: #f0efeb;
+    color-scheme: light;
+    --bg: #f4f3f0; --surface: #ffffff; --surface-2: #eeede9; --text: #1b1b19; --muted: #5d5d58;
+    --line: #dfded8; --line-strong: #c9c8c1;
+    --accent: #c63f17; --accent-hover: #ad3511; --on-accent: #ffffff; --accent-soft: #fbe9e3;
+    --ok: #237a4b; --bad: #b3261e; --bad-soft: #fce8e6;
+    --radius: 14px; --radius-sm: 10px; --ease: cubic-bezier(.16, 1, .3, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #9a9993; --line: #33332f;
-      --accent: #f06a43; --accent-text: #ffffff; --ok: #4fbf7f; --bad: #e5675a; --chip: #2a2a27;
+      color-scheme: dark;
+      --bg: #121211; --surface: #1b1b19; --surface-2: #262623; --text: #edece7; --muted: #a6a59e;
+      --line: #2f2f2b; --line-strong: #44443f;
+      --accent: #ff7a50; --accent-hover: #ff9373; --on-accent: #1c0b04; --accent-soft: #3a1f15;
+      --ok: #5cc98a; --bad: #ff8a7e; --bad-soft: #3a1c19;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 22px; margin: 0 0 16px; }
-  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600;
-       text-transform: uppercase; letter-spacing: .04em; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-            padding: 18px; margin-bottom: 16px; }
-  input, select, textarea, button { font: inherit; color: inherit; }
-  input[type=text], input[type=number], select { background: var(--bg); border: 1px solid var(--line);
-         border-radius: 8px; padding: 9px 11px; }
-  input[type=text] { width: 100%; }
-  input.time { width: 110px; font-variant-numeric: tabular-nums; }
-  button { border: 1px solid var(--line); background: var(--chip); border-radius: 8px;
-           padding: 9px 14px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent);
-                   font-weight: 600; }
-  button:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .grow { flex: 1; min-width: 220px; }
+  body { margin: 0; background: var(--bg); color: var(--text); caret-color: var(--accent);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+  * { scrollbar-color: var(--line-strong) transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+             white-space: nowrap; }
+  svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+          stroke-linecap: round; stroke-linejoin: round; }
+
+  /* layout */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+         max-width: 1180px; margin: 0 auto; padding: 20px 16px 4px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent);
+                color: var(--on-accent); display: grid; place-items: center; }
+  h1 { font-size: 1.25rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 64px; }
+  .layout { display: grid; gap: 16px; }
+  @media (min-width: 960px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+    .side { position: sticky; top: 16px; }
+  }
+  .stack { display: grid; gap: 16px; min-width: 0; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 20px; min-width: 0; }
+  h2 { font-size: 1.0625rem; line-height: 1.3; margin: 0 0 14px; font-weight: 650; }
+  p { margin: 0; }
   .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: .875rem; }
   .err { color: var(--bad); white-space: pre-wrap; }
-  .video-meta { margin: 12px 0 0; }
-  .player-wrap { margin-top: 12px; aspect-ratio: 16/9; max-width: 640px; background: #000;
-                 border-radius: 8px; overflow: hidden; }
-  .player-wrap iframe, #player { width: 100%; height: 100%; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
-  .tabs button[aria-pressed=true] { background: var(--text); color: var(--panel); border-color: var(--text); }
-  .pane[hidden] { display: none; }
-  .range { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-  .chip { background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
-          padding: 4px 10px; font-size: 13px; cursor: pointer; }
-  .bar { height: 10px; background: var(--chip); border-radius: 999px; overflow: hidden; margin: 10px 0; }
-  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
-  .stage { font-weight: 600; }
-  pre#log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
-            max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
-  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-  .clip video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 8px; }
-  .clip p { margin: 6px 0 0; font-size: 13px; word-break: break-word; }
-  details summary { cursor: pointer; color: var(--muted); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row.end { align-items: flex-end; }
+  .row.end .hint { flex: 1; min-width: 200px; padding-bottom: 11px; }
+  .grow { flex: 1; min-width: 220px; }
+
+  /* controls */
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input[type=text], input[type=number], select {
+    min-height: 44px; background: var(--bg); border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm); padding: 9px 12px;
+    transition: border-color .15s var(--ease); }
+  input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--muted); }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
+  input[type=text] { width: 100%; }
+  input[type=number] { width: 88px; font-variant-numeric: tabular-nums; }
+  input.time { width: 112px; font-variant-numeric: tabular-nums; }
+  input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+  label.field { display: grid; gap: 6px; font-size: .875rem; font-weight: 600; }
+  label.field > :is(input, select) { font-weight: 400; font-size: 1rem; }
+  label.check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+           min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong);
+           background: var(--surface); border-radius: var(--radius-sm); cursor: pointer;
+           font-weight: 550; white-space: nowrap;
+           transition: background-color .15s var(--ease), border-color .15s var(--ease),
+                       transform .1s var(--ease); }
+  button:hover:not(:disabled) { background: var(--surface-2); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+                   font-weight: 650; padding: 0 22px; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.icon { width: 44px; padding: 0; }
+  button.ghost { background: transparent; }
+
+  /* video */
+  .video-meta { margin-top: 12px; }
+  .video-meta strong { font-weight: 650; color: var(--text); }
+  .player-wrap { margin-top: 14px; aspect-ratio: 16/9; background: #000; border-radius: var(--radius-sm);
+                 overflow: hidden; }
+  .player-wrap iframe, #player { width: 100%; height: 100%; display: block; }
+
+  /* mode switch */
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 16px;
+          background: var(--surface-2); border-radius: 12px; }
+  .tabs button { border: 0; background: transparent; min-height: 40px; color: var(--muted); }
+  .tabs button:hover:not(:disabled) { background: transparent; color: var(--text); }
+  .tabs button[aria-pressed=true] { background: var(--surface); color: var(--text);
+                                    box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+  .tabs button:disabled { text-decoration: line-through; }
+  .pane { display: grid; gap: 12px; }
+
+  .range { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px;
+           border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .range + .range { margin-top: 8px; }
+  .range .to { color: var(--muted); font-size: .875rem; }
+  .range .len { font-size: .875rem; font-variant-numeric: tabular-nums; margin-left: auto; padding-right: 6px; }
+  .range .len.bad { color: var(--bad); }
+
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: .875rem; font-weight: 500;
+          background: var(--bg); font-variant-numeric: tabular-nums; }
+  .chip:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+
+  /* options */
+  .options { display: grid; gap: 14px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .options select { max-width: 340px; }
+  .sub { display: grid; gap: 10px; margin: 4px 0 0 28px; padding: 14px; border-radius: 12px;
+         background: var(--bg); border: 1px solid var(--line); }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 20px; }
+
+  /* progress */
+  .status { display: flex; gap: 10px; align-items: center; }
+  .stage { font-weight: 650; font-size: 1.0625rem; line-height: 1.35; }
+  .meter { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; }
+  .bar { flex: 1; height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: inherit;
+               transition: width .5s var(--ease), background-color .2s; }
+  .pct { font-size: .875rem; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 4ch;
+         text-align: right; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
+  #progress[data-state=running] .status-dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  #progress[data-state=done] .status-dot, #progress[data-state=done] .bar > div { background: var(--ok); }
+  #progress[data-state=failed] .status-dot, #progress[data-state=failed] .bar > div,
+  #progress[data-state=cancelled] .bar > div { background: var(--bad); }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #jobErr:not(:empty) { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
+                        background: var(--bad-soft); font-size: .875rem; }
+  details { margin-top: 12px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .875rem; min-height: 32px;
+                    display: flex; align-items: center; gap: 6px; }
+  pre#log { margin: 8px 0 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm);
+            padding: 10px; max-height: 320px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace;
+            white-space: pre-wrap; word-break: break-word; }
+
+  /* clips */
+  .clips-section { margin-top: 16px; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+  .clip { margin: 0; min-width: 0; }
+  .clip video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 12px; display: block; }
+  .clip figcaption { margin-top: 8px; font-size: .875rem; line-height: 1.4; word-break: break-word; }
+  .clip.joined video { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .clip .tag { display: block; font-size: .75rem; font-weight: 650; color: var(--accent); }
+  .empty { grid-column: 1 / -1; padding: 28px 16px; text-align: center; border: 1px dashed var(--line-strong);
+           border-radius: 12px; color: var(--muted); }
+  .offline { border-color: var(--bad); background: var(--bad-soft); margin-bottom: 16px; }
+
+  @media (max-width: 520px) {
+    .top { padding-top: 14px; }
+    section { padding: 16px; }
+    .sub { margin-left: 0; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+    .tabs button { padding: 0 6px; font-size: .875rem; white-space: normal; line-height: 1.2; }
+    .range .len { margin-left: 0; width: 100%; }
+    #openFolder .label { display: none; }
+    #openFolder { width: 44px; padding: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg class="i"><use href="#i-scissors"/></svg></span>
+    <h1>Clipping</h1>
+  </div>
+  <button id="openFolder" class="ghost" aria-label="Open Clipping folder">
+    <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open Clipping folder</span>
+  </button>
+</header>
+
 <main>
-  <h1>Clipping</h1>
-  <section id="offline" class="err" hidden>
-    The clipping app isn't running, so this page can't do anything. Double-click
-    <strong>Clipping App.bat</strong> (Windows) or <strong>Clipping App.command</strong> (Mac)
-    in the project folder and use the page it opens (http://127.0.0.1:8765).
+  <section id="offline" class="offline" role="alert" hidden>
+    <p><strong>The clipping app isn't running</strong>, so this page can't do anything yet.
+    Double-click <strong>Clipping App.bat</strong> (Windows) or <strong>Clipping App.command</strong> (Mac)
+    in the project folder, then use the page it opens at http://127.0.0.1:8765.</p>
   </section>
 
-  <section>
-    <h2>1. Video</h2>
-    <div class="row">
-      <input type="text" id="url" class="grow" placeholder="https://www.youtube.com/watch?v=…">
-      <button id="load">Load</button>
-    </div>
-    <div id="info" class="video-meta muted"></div>
-    <div class="player-wrap" id="playerWrap" hidden><div id="player"></div></div>
-  </section>
+  <div class="layout">
+    <div class="stack">
+      <section aria-labelledby="h-video">
+        <h2 id="h-video">Video</h2>
+        <div class="row">
+          <label for="url" class="sr-only">YouTube link</label>
+          <input type="text" id="url" class="grow" placeholder="Paste a YouTube link"
+                 autocomplete="off" spellcheck="false">
+          <button id="load">Load</button>
+        </div>
+        <div id="info" class="video-meta muted" aria-live="polite"></div>
+        <div class="player-wrap" id="playerWrap" hidden><div id="player"></div></div>
+      </section>
 
-  <section>
-    <h2>2. What to clip</h2>
-    <div class="tabs" role="group">
-      <button data-mode="peaks" aria-pressed="true">Most replayed</button>
-      <button data-mode="ranges" aria-pressed="false">Pick times</button>
-      <button data-mode="whole" aria-pressed="false">Whole video</button>
+      <section aria-labelledby="h-what">
+        <h2 id="h-what">What to clip</h2>
+        <div class="tabs" role="group" aria-label="What to clip">
+          <button data-mode="peaks" aria-pressed="true">Most replayed</button>
+          <button data-mode="ranges" aria-pressed="false">Pick times</button>
+          <button data-mode="whole" aria-pressed="false">Whole video</button>
+        </div>
+
+        <div class="pane" data-pane="peaks">
+          <div class="row end">
+            <label class="field">Number of clips
+              <input type="number" id="peaks" min="1" max="10" value="3"></label>
+            <p class="hint">One clip from each of the video's top "Most replayed" moments.</p>
+          </div>
+          <div id="peakChips" class="chips"></div>
+        </div>
+
+        <div class="pane" data-pane="ranges" hidden>
+          <p class="hint">Each range becomes exactly one clip. Type times like 1:47:36, or play the
+            video above and press the timer button to use its current time.</p>
+          <div id="ranges"></div>
+          <div><button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button></div>
+        </div>
+
+        <div class="pane" data-pane="whole" hidden>
+          <div class="row end">
+            <label class="field">Number of clips
+              <input type="number" id="top" min="1" max="20" value="5"></label>
+            <p class="hint">Transcribes the whole video, then picks the best segments. Slow for multi-hour streams.</p>
+          </div>
+        </div>
+
+        <div class="options">
+          <label class="field">Captions
+            <select id="speakers">
+              <option value="all">Everyone who talks</option>
+              <option value="streamer">Streamer only</option>
+              <option value="split">Streamer, with game lines as subtitles</option>
+            </select>
+          </label>
+
+          <div>
+            <label class="check"><input type="checkbox" id="combine"> Also join the clips into one video</label>
+            <div class="sub" id="combineOpts" hidden>
+              <label class="field">Between clips
+                <select id="transition">
+                  <option value="fade">Fade</option>
+                  <option value="cut">Straight cut</option>
+                </select>
+              </label>
+              <label class="check"><input type="checkbox" id="showTitle" checked> Show a title for the first 3 seconds</label>
+              <label for="title" class="sr-only">Title text</label>
+              <input type="text" id="title" placeholder="The YouTube title (type to change it)">
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="start"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Start clipping</button>
+          <button id="cancel" disabled><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Cancel</button>
+          <span id="startErr" class="err" role="alert"></span>
+        </div>
+      </section>
     </div>
 
-    <div class="pane" data-pane="peaks">
-      <div class="row">
-        <label>Number of clips <input type="number" id="peaks" min="1" max="10" value="3" style="width:80px"></label>
-        <span class="muted">One clip from each of the top "Most replayed" moments.</span>
-      </div>
-      <div id="peakChips" class="chips"></div>
-    </div>
+    <aside class="side">
+      <section id="progress" data-state="idle" aria-labelledby="h-progress">
+        <h2 id="h-progress">Progress</h2>
+        <div class="status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="stage" id="stage" aria-live="polite">Idle</span>
+        </div>
+        <div class="meter">
+          <div class="bar" id="bar" role="progressbar" aria-label="Progress" aria-valuemin="0"
+               aria-valuemax="100" aria-valuenow="0"><div id="barFill"></div></div>
+          <span class="pct" id="pct">0%</span>
+        </div>
+        <p class="hint" id="elapsed"></p>
+        <div id="jobErr" class="err"></div>
+        <details id="logBox"><summary>Log</summary><pre id="log"></pre></details>
+      </section>
+    </aside>
+  </div>
 
-    <div class="pane" data-pane="ranges" hidden>
-      <p class="muted" style="margin-top:0">Each range becomes exactly one clip. Type times like
-        1:47:36, or play the video above and use the ⏱ buttons.</p>
-      <div id="ranges"></div>
-      <button id="addRange">+ Add range</button>
-    </div>
-
-    <div class="pane" data-pane="whole" hidden>
-      <div class="row">
-        <label>Number of clips <input type="number" id="top" min="1" max="20" value="5" style="width:80px"></label>
-        <span class="muted">Downloads and transcribes the whole video, then picks the best segments.
-          Slow for multi-hour streams.</span>
-      </div>
-    </div>
-
-    <div class="row" style="margin-top:16px">
-      <label>Captions
-        <select id="speakers">
-          <option value="all">Everyone who talks</option>
-          <option value="streamer">Streamer only</option>
-          <option value="split">Streamer + game as subtitles</option>
-        </select>
-      </label>
-      <label><input type="checkbox" id="combine"> Also join the clips into one video</label>
-      <label>with
-        <select id="transition" disabled>
-          <option value="fade">fades between clips</option>
-          <option value="cut">straight cuts</option>
-        </select>
-      </label>
-    </div>
-    <div class="row" id="titleRow" style="margin-top:8px">
-      <label><input type="checkbox" id="showTitle" checked disabled> Title over the first 3 s</label>
-      <input type="text" id="title" placeholder="the YouTube title" style="flex:1;min-width:240px" disabled>
-    </div>
-
-    <div class="row" style="margin-top:16px">
-      <button class="primary" id="start">Start clipping</button>
-      <button id="cancel" disabled>Cancel</button>
-      <span id="startErr" class="err"></span>
-    </div>
-  </section>
-
-  <section>
-    <h2>3. Progress</h2>
-    <div class="row"><span class="stage" id="stage">Idle</span>
-      <span class="muted" id="elapsed"></span></div>
-    <div class="bar"><div id="barFill"></div></div>
-    <div id="jobErr" class="err"></div>
-    <details id="logBox"><summary>Log</summary><pre id="log"></pre></details>
-  </section>
-
-  <section>
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <h2 style="margin:0">4. Clips</h2>
-      <button id="openFolder">Open Clipping folder</button>
-    </div>
-    <div id="clips" class="clips"><span class="muted">Finished clips show up here.</span></div>
+  <section class="clips-section" aria-labelledby="h-clips">
+    <h2 id="h-clips">Clips</h2>
+    <div id="clips" class="clips"><p class="empty">Finished clips play here as soon as each one is
+      rendered. They're also saved in your Clipping folder.</p></div>
   </section>
 </main>
 
@@ -165,6 +323,7 @@ if (location.protocol === "file:") offline();
 let mode = "peaks", player = null, playerReady = false, since = 0, polling = null;
 let hasPeaks = null;  // from Load: false = this video has no "Most replayed" data
 let shownClips = new Set();
+const ico = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 function fmt(sec) {
   sec = Math.max(0, Math.floor(sec));
@@ -188,18 +347,20 @@ function addRange(start = "", end = "") {
   const row = document.createElement("div");
   row.className = "range";
   row.innerHTML = `
-    <input type="text" class="time start" placeholder="start" value="${start}">
-    <button title="Use the player's current time" class="setStart">⏱</button>
-    <span>to</span>
-    <input type="text" class="time end" placeholder="end" value="${end}">
-    <button title="Use the player's current time" class="setEnd">⏱</button>
-    <button class="preview" title="Play from start">▶</button>
-    <button class="remove" title="Remove">✕</button>
+    <input type="text" class="time start" placeholder="Start" aria-label="Start time" value="${start}">
+    <button class="icon setStart" title="Use the player's current time" aria-label="Set start to the player's current time">${ico("timer")}</button>
+    <span class="to">to</span>
+    <input type="text" class="time end" placeholder="End" aria-label="End time" value="${end}">
+    <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
+    <button class="icon preview" title="Play from the start time" aria-label="Play from the start time">${ico("play")}</button>
+    <button class="icon ghost remove" title="Remove this range" aria-label="Remove this range">${ico("x")}</button>
     <span class="muted len"></span>`;
   const upd = () => {
     const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
     const d = s && e ? toSec(e) - toSec(s) : NaN;
-    row.querySelector(".len").textContent = isNaN(d) ? "" : d > 0 ? `${Math.round(d)}s` : "end is before start";
+    const len = row.querySelector(".len");
+    len.textContent = isNaN(d) ? "" : d > 0 ? `${Math.round(d)} s clip` : "End is before start";
+    len.classList.toggle("bad", !isNaN(d) && d <= 0);
   };
   const now = () => playerReady ? fmt(player.getCurrentTime()) : null;
   row.querySelector(".setStart").onclick = () => { const t = now(); if (t) { row.querySelector(".start").value = t; upd(); } };
@@ -252,6 +413,7 @@ $("#load").onclick = async () => {
   $(".tabs button[data-mode=peaks]").disabled = false;
   $("#info").textContent = "Loading video info…";
   $("#peakChips").innerHTML = "";
+  $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
     const d = await r.json();
@@ -264,15 +426,16 @@ $("#load").onclick = async () => {
     hasPeaks = d.has_peaks;
     $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
     if (!d.has_peaks) {
-      $("#info").append(" · no 'Most replayed' data, use Pick times or Whole video");
+      $("#info").append(" · no 'Most replayed' data, so use Pick times or Whole video");
       if (mode === "peaks") $(".tabs button[data-mode=ranges]").click();
     } else {
       const label = document.createElement("span");
-      label.className = "muted";
-      label.textContent = "Top moments (click to add as a range):";
+      label.className = "hint";
+      label.textContent = "Top moments (click one to clip it as a range):";
       $("#peakChips").append(label);
       d.peaks.forEach((p) => {
-        const c = document.createElement("span");
+        const c = document.createElement("button");
+        c.type = "button";
         c.className = "chip";
         c.textContent = `${p.text} · ${p.score}`;
         c.onclick = () => {
@@ -289,19 +452,20 @@ $("#load").onclick = async () => {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server
     $("#info").append(Object.assign(document.createElement("span"), { className: "err", textContent: e.message }));
+  } finally {
+    $("#load").disabled = false;
   }
 };
 $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load").click(); });
 
 // --- start / cancel / progress ---
 function syncCombine() {
-  const on = $("#combine").checked;
-  $("#transition").disabled = !on;
-  $("#showTitle").disabled = !on;
-  $("#title").disabled = !on || !$("#showTitle").checked;
+  $("#combineOpts").hidden = !$("#combine").checked;
+  $("#title").disabled = !$("#showTitle").checked;
 }
 $("#combine").onchange = syncCombine;
 $("#showTitle").onchange = syncCombine;
+syncCombine();
 
 $("#start").onclick = async () => {
   $("#startErr").textContent = "";
@@ -320,7 +484,7 @@ $("#start").onclick = async () => {
   since = 0;
   shownClips = new Set();
   $("#log").textContent = "";
-  $("#clips").innerHTML = "";
+  $("#clips").innerHTML = '<p class="empty">Working on it. Clips appear here as each one finishes.</p>';
   poll();
 };
 $("#cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
@@ -332,15 +496,18 @@ function showClips(list) {
   list.forEach((rel) => {
     if (shownClips.has(rel)) return;
     shownClips.add(rel);
-    const div = document.createElement("div");
-    div.className = "clip";
+    const name = rel.split(/[\\/]/).pop().replace(/\.mp4$/, "");
+    const joined = / - all clips$/.test(name);
+    const fig = document.createElement("figure");
+    fig.className = "clip" + (joined ? " joined" : "");
     const v = document.createElement("video");
     v.controls = true; v.preload = "metadata";
     v.src = "/media/" + rel.split(/[\\/]/).map(encodeURIComponent).join("/");
-    const p = document.createElement("p");
-    p.textContent = rel.split(/[\\/]/).pop().replace(/\.mp4$/, "");
-    div.append(v, p);
-    $("#clips").append(div);
+    const cap = document.createElement("figcaption");
+    if (joined) cap.append(Object.assign(document.createElement("span"), { className: "tag", textContent: "All clips joined" }));
+    cap.append(joined ? name.replace(/ - all clips$/, "") : name);
+    fig.append(v, cap);
+    if (joined) $("#clips").prepend(fig); else $("#clips").append(fig);
   });
 }
 
@@ -357,9 +524,12 @@ async function poll() {
     if (atEnd) log.scrollTop = log.scrollHeight;
   }
   const running = d.state === "running";
+  $("#progress").dataset.state = d.state;
   $("#stage").textContent = d.state === "idle" ? "Idle" : d.stage;
-  $("#elapsed").textContent = d.elapsed ? `${Math.floor(d.elapsed / 60)}m ${d.elapsed % 60}s` : "";
+  $("#elapsed").textContent = d.elapsed ? `${Math.floor(d.elapsed / 60)} min ${d.elapsed % 60} s elapsed` : "";
   $("#barFill").style.width = d.percent + "%";
+  $("#bar").setAttribute("aria-valuenow", d.percent);
+  $("#pct").textContent = d.percent + "%";
   $("#jobErr").textContent = d.state === "failed" ? d.error : "";
   if (d.state === "failed") $("#logBox").open = true;
   $("#start").disabled = running;
