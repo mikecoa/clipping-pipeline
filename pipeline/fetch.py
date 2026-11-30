@@ -122,19 +122,31 @@ def parse_time(text: str) -> float:
     return secs
 
 
-def parse_ranges(spec: str) -> list[tuple[float, float]]:
-    """'1:47:36-1:48:30, 2:03:00-2:04:10' -> [(6456.0, 6510.0), (7380.0, 7450.0)]"""
+def parse_ranges(spec: str) -> list[tuple[float, float, float | None]]:
+    """'1:47:36-1:48:30, 1:46:40-1:52:32@1:48:23' ->
+    [(6456.0, 6510.0, None), (6400.0, 6752.0, 6503.0)]
+
+    start-end is clipped exactly. start-end@peak lets the AI pick the best
+    sentence-bounded clip in that range, closest to the peak (like Most replayed);
+    a bare @ uses the middle of the range."""
     ranges = []
     for item in re.split(r"[,;\n]+", spec):
         if not item.strip():
             continue
-        start, sep, end = item.partition("-")
+        start, sep, rest = item.partition("-")
         if not sep:
             raise SystemExit(f"Bad time range {item.strip()!r}: use start-end, e.g. 1:47:36-1:48:30")
-        s, e = parse_time(start), parse_time(end)
+        end, at, peak = rest.partition("@")
+        try:
+            s, e = parse_time(start), parse_time(end)
+            p = (parse_time(peak) if peak.strip() else (s + e) / 2) if at else None
+        except ValueError:
+            raise SystemExit(f"Bad time range {item.strip()!r}: times look like 1:47:36")
         if e <= s:
             raise SystemExit(f"Bad time range {item.strip()!r}: end is before start")
-        ranges.append((s, e))
+        if p is not None and not s <= p <= e:
+            raise SystemExit(f"Bad time range {item.strip()!r}: the peak is outside the range")
+        ranges.append((s, e, p))
     return ranges
 
 
@@ -208,23 +220,27 @@ def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
     return dirs
 
 
-def fetch_ranges(url: str, ranges: list[tuple[float, float]]) -> list[Path]:
-    """Download hand-picked start-end ranges of one video; each becomes one clip as is."""
+def fetch_ranges(url: str, ranges: list[tuple[float, float, float | None]]) -> list[Path]:
+    """Download hand-picked start-end ranges of one video. Each becomes one clip:
+    the range as is, or (with a peak) the best part the AI finds near the peak."""
     WORK.mkdir(parents=True, exist_ok=True)
     opts = _section_opts()
     with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
         info = ydl.extract_info(url, download=False)
     duration = float(info.get("duration") or 0)
     dirs: list[Path] = []
-    for k, (start, end) in enumerate(ranges, 1):
+    for k, (start, end, peak) in enumerate(ranges, 1):
         if duration:
             end = min(end, duration)
-        print(f"[fetch] range {k}: {_hms(start)}–{_hms(end)}")
-        # named by the times, so editing one range doesn't reuse another's download
-        name = f"{info['id']}_{int(start)}-{int(end)}"
+        how = f", AI picks the best part near {_hms(peak)}" if peak is not None else ""
+        print(f"[fetch] range {k}: {_hms(start)}–{_hms(end)}{how}")
+        # named by the times (and mode), so editing one range doesn't reuse another's download
+        name = f"{info['id']}_{int(start)}-{int(end)}" + (f"_ai{int(peak)}" if peak is not None else "")
+        extra = ({"exact_clip": True} if peak is None else  # clip.py keeps the whole section
+                 {"peak_center": peak - start})             # ClipFinder, nearest the peak
         d = _download_section(url, info, opts, WORK / name, f"range {k}", start, end, {
-            "source_url": f"{info.get('webpage_url')}&t={int(start)}s",
-            "exact_clip": True,  # clip.py uses the whole section, no ClipFinder
+            "source_url": f"{info.get('webpage_url')}&t={int(peak if peak is not None else start)}s",
+            **extra,
         })
         if d:
             dirs.append(d)

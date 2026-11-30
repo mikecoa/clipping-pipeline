@@ -132,8 +132,11 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   The video's top "Most replayed" moments are listed there too; Add puts in a window
   centred on the peak and as wide as it (where replays stay above half the peak),
   between `MOMENT_MIN_SECONDS` (15) and `MOMENT_SECONDS` (60). YouTube splits every
-  video into 100 replay blocks, so this is precise on short videos; on long streams
-  (2+ min blocks) peaks are always wide and you get the 60 s maximum
+  video into 100 replay blocks, so that is only precise on short videos. When a peak
+  is wider than 60 s (long streams, where blocks are minutes long) the moment is added
+  with the AI button on: the whole replayed section is downloaded and the AI picks
+  the best sentence-bounded clip nearest the peak, like Most replayed. The button
+  works on any range; off means the range is clipped exactly
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
@@ -159,6 +162,9 @@ Exact time ranges you choose (one clip each, no AI pick):
 ```bash
 python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --ranges 1:47:30-1:48:30,2:03:00-2:04:10 --skip-publish
 ```
+
+Add `@` and a time to let the AI pick the best part of a range near that point
+(`@` alone uses the middle): `--ranges 1:46:40-1:52:32@1:48:23`.
 
 Whole video (best on the GPU machine):
 

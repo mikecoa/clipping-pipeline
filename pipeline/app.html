@@ -79,7 +79,7 @@
   input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
   input[type=text] { width: 100%; }
   input[type=number] { width: 88px; font-variant-numeric: tabular-nums; }
-  input.time { width: 92px; font-variant-numeric: tabular-nums; }
+  input.time { width: 84px; font-variant-numeric: tabular-nums; }
   input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   label.field { display: grid; gap: 6px; font-size: .875rem; font-weight: 600; }
   label.field > :is(input, select) { font-weight: 400; font-size: 1rem; }
@@ -134,6 +134,8 @@
   .range button.icon { width: 40px; min-height: 40px; }
   .range button.icon.small { width: 34px; min-height: 40px; }
   .range .len { min-width: 0; }
+  .range button.ai[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .moments .ai-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--accent); }
   .range-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 
   .moments { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -230,6 +232,7 @@
   <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3l4.6-1.7z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
 </svg>
 
@@ -302,7 +305,8 @@
         <div class="pane" data-pane="ranges" hidden>
           <p class="hint">Each range becomes exactly one clip. Type times like 1:47:36, or play the
             video above and press the timer button to use its current time. Drag the handle or use
-            the arrows to set the order the joined video plays them in.</p>
+            the arrows to set the order the joined video plays them in. With the sparkle button on,
+            the AI picks the best part of a range instead of clipping all of it.</p>
           <div class="moments" id="moments" hidden>
             <div class="moments-head">
               <h3>Top moments <span class="hint" id="momentsCount"></span></h3>
@@ -395,9 +399,12 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
 });
 
 // --- time ranges ---
-function addRange(start = "", end = "") {
+// ai: let the AI pick the best sentence-bounded clip inside the range, nearest
+// `peak` (default: the middle), like Most replayed does. Off = clip it exactly.
+function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
   const row = document.createElement("div");
   row.className = "range";
+  row.dataset.peak = peak ?? "";
   row.innerHTML = `
     <span class="order">
       <button class="grip" title="Drag to reorder" aria-label="Drag to reorder" tabindex="-1">${ico("grip")}</button>
@@ -405,9 +412,11 @@ function addRange(start = "", end = "") {
     </span>
     <input type="text" class="time start" placeholder="Start" aria-label="Start time" value="${start}">
     <button class="icon setStart" title="Use the player's current time" aria-label="Set start to the player's current time">${ico("timer")}</button>
-    <span class="to">to</span>
+    <span class="to" aria-hidden="true">–</span>
     <input type="text" class="time end" placeholder="End" aria-label="End time" value="${end}">
     <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
+    <button class="icon ai" aria-pressed="${ai}" title="Let the AI pick the best part of this range"
+            aria-label="Let the AI pick the best part of this range">${ico("ai")}</button>
     <button class="icon preview" title="Play from the start time" aria-label="Play from the start time">${ico("play")}</button>
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
@@ -417,7 +426,9 @@ function addRange(start = "", end = "") {
     const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
     const d = s && e ? toSec(e) - toSec(s) : NaN;
     const len = row.querySelector(".len");
-    len.textContent = isNaN(d) ? "" : d > 0 ? `${Math.round(d)} s` : "End is before start";
+    const ai = row.querySelector(".ai").getAttribute("aria-pressed") === "true";
+    len.textContent = isNaN(d) ? "" : d <= 0 ? "End is before start" : `${Math.round(d)} s`;
+    len.title = ai ? "The AI picks the best part of this range, nearest the peak" : "";
     len.classList.toggle("bad", !isNaN(d) && d <= 0);
     if (row.isConnected) syncMoments();
   };
@@ -426,7 +437,14 @@ function addRange(start = "", end = "") {
   row.querySelector(".setEnd").onclick = () => { const t = now(); if (t) { row.querySelector(".end").value = t; upd(); } };
   row.querySelector(".preview").onclick = () => {
     const s = row.querySelector(".start").value;
-    if (playerReady && s) { player.seekTo(toSec(s), true); player.playVideo(); }
+    const from = row.dataset.peak && row.querySelector(".ai").getAttribute("aria-pressed") === "true"
+      ? Math.max(toSec(s), +row.dataset.peak - 10) : toSec(s);  // AI: play around the peak
+    if (playerReady && s) { player.seekTo(from, true); player.playVideo(); }
+  };
+  row.querySelector(".ai").onclick = (e) => {
+    const b = e.currentTarget;
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+    upd();
   };
   row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
   row.querySelector(".moveUp").onclick = (e) => {
@@ -483,13 +501,13 @@ function addMoment(p) {
   const empty = [...document.querySelectorAll("#ranges .range")]
     .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
   if (empty) empty.remove();
-  addRange(fmt(p.clip_start), fmt(p.clip_end));
+  addRange(fmt(p.clip_start), fmt(p.clip_end), { ai: p.ai, peak: p.ai ? p.peak : null });
 }
 
 function showMoments(list) {
   moments = list;
   $("#moments").hidden = !list.length;
-  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first, each as long as its peak)` : "";
+  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first)` : "";
   $("#momentList").innerHTML = "";
   const top = Math.max(...list.map((p) => p.score), 0.01);
   list.forEach((p, i) => {
@@ -497,7 +515,7 @@ function showMoments(list) {
     li.dataset.key = momentKey(p);
     const len = Math.round(p.clip_end - p.clip_start);
     li.innerHTML = `<span class="rank">${i + 1}</span>
-      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small></span>
+      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}</span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
       <button type="button"></button>`;
     li.querySelector("button").onclick = () => addMoment(p);
@@ -540,8 +558,14 @@ $("#sortRanges").onclick = () => {
 
 function rangesSpec() {
   return [...document.querySelectorAll("#ranges .range")]
-    .map((r) => [r.querySelector(".start").value.trim(), r.querySelector(".end").value.trim()])
-    .filter(([s, e]) => s && e).map(([s, e]) => `${s}-${e}`).join(",");
+    .map((r) => {
+      const s = r.querySelector(".start").value.trim(), e = r.querySelector(".end").value.trim();
+      const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
+      const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
+        ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
+      return s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "";
+    })
+    .filter(Boolean).join(",");
 }
 
 // --- video info + YouTube player ---

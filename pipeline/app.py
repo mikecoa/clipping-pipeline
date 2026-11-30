@@ -185,7 +185,7 @@ def video_info(url: str) -> dict:
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
         "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
-                   "score": round(p["value"], 2), **_moment(heat, p["peak"], duration)} for p in peaks],
+                   "score": round(p["value"], 2), **_moment(heat, p["peak"], duration, p)} for p in peaks],
     }
 
 
@@ -214,20 +214,27 @@ def peak_width(heat: list[dict], peak: float) -> tuple[float, float]:
     return cross(-1), cross(1)
 
 
-def _moment(heat: list[dict], peak: float, duration: float) -> dict:
-    """The window Pick times adds for a moment: as wide as the peak (half-height
-    width), at least MOMENT_MIN_SECONDS (15) and at most MOMENT_SECONDS (60),
-    centred on the peak and kept inside the video."""
+def _moment(heat: list[dict], peak: float, duration: float, section: dict) -> dict:
+    """What Pick times adds for a moment.
+
+    Sharp peak (short videos): an exact window as wide as the peak (half-height
+    width), MOMENT_MIN_SECONDS (15) to MOMENT_SECONDS (60), centred on it.
+    Peak wider than that (long streams, where each heatmap bin is minutes long):
+    the whole replayed section with ai=True, so the AI picks the best
+    sentence-bounded clip nearest the peak, like Most replayed does."""
     shortest = float(env("MOMENT_MIN_SECONDS", "15"))
     longest = float(env("MOMENT_SECONDS", "60"))
     left, right = peak_width(heat, peak)
     centre = (left + right) / 2
+    if right - left > longest:
+        return {"peak": round(peak, 1), "peak_width": round(right - left), "ai": True,
+                "clip_start": round(section["start"]), "clip_end": round(section["end"])}
     length = min(longest, max(shortest, right - left))
     start = max(0.0, centre - length / 2)
     end = start + length
     if duration and end > duration:
         end, start = duration, max(0.0, duration - length)
-    return {"peak": round(centre, 1), "peak_width": round(right - left),
+    return {"peak": round(centre, 1), "peak_width": round(right - left), "ai": False,
             "clip_start": round(start), "clip_end": round(end)}
 
 
