@@ -32,6 +32,7 @@ from .common import WORK, env, load_env, read_manifest, write_manifest
 SHEET_COLUMNS = [
     "clip_id", "account", "status", "caption", "channel", "video_title", "video_date",
     "start_in_video", "duration_s", "file", "source_url", "posted_at", "postiz_post_ids",
+    "auto_caption",  # what export last wrote as the caption (to tell your edits apart)
 ]
 EDITABLE = {"account", "status", "caption", "posted_at", "postiz_post_ids"}
 
@@ -185,7 +186,14 @@ def export(video_dir: Path) -> list[dict]:
         })
         for k in EDITABLE:  # keep what you've typed in the sheet
             row.setdefault(k, "")
-        row["caption"] = row["caption"] or c["caption"]
+        # The caption follows the clip (its title, or the streamer's words) unless you
+        # edited it: auto_caption remembers what export last wrote, so an edit shows
+        # up as a difference. Older rows without it take the clip's explicit title.
+        auto = row.get("auto_caption")
+        edited = row["caption"] and (row["caption"] != auto if auto else not c.get("title_overlay"))
+        if not edited:
+            row["caption"] = c["caption"]
+        row["auto_caption"] = c["caption"]
         row["status"] = row["status"] or "ready"
         rows[clip_id] = row
         c["exported_file"] = str(dest)
