@@ -489,7 +489,7 @@ function addMoment(p) {
 function showMoments(list) {
   moments = list;
   $("#moments").hidden = !list.length;
-  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first · ${Math.round(list[0].clip_end - list[0].clip_start)} s around each peak)` : "";
+  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first, each as long as its peak)` : "";
   $("#momentList").innerHTML = "";
   const top = Math.max(...list.map((p) => p.score), 0.01);
   list.forEach((p, i) => {
@@ -497,7 +497,7 @@ function showMoments(list) {
     li.dataset.key = momentKey(p);
     const len = Math.round(p.clip_end - p.clip_start);
     li.innerHTML = `<span class="rank">${i + 1}</span>
-      <span class="when" title="Peak at ${fmt(p.peak)}, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small></span>
+      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small></span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
       <button type="button"></button>`;
     li.querySelector("button").onclick = () => addMoment(p);

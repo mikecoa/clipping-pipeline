@@ -129,8 +129,11 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
 - **Pick times**: exact start–end ranges, typed or marked with the timer button while the
   video plays (each range is one clip as is). Drag or use the arrows to arrange them: the
   joined video plays them in that order ("Sort by time" puts them back in video order).
-  The video's top "Most replayed" moments are listed there too; Add puts in 60 seconds
-  centred on the moment's peak (`MOMENT_SECONDS`)
+  The video's top "Most replayed" moments are listed there too; Add puts in a window
+  centred on the peak and as wide as it (where replays stay above half the peak),
+  between `MOMENT_MIN_SECONDS` (15) and `MOMENT_SECONDS` (60). YouTube splits every
+  video into 100 replay blocks, so this is precise on short videos; on long streams
+  (2+ min blocks) peaks are always wide and you get the 60 s maximum
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the

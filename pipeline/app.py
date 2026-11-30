@@ -185,19 +185,50 @@ def video_info(url: str) -> dict:
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
         "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
-                   "score": round(p["value"], 2), **_moment(p["peak"], duration)} for p in peaks],
+                   "score": round(p["value"], 2), **_moment(heat, p["peak"], duration)} for p in peaks],
     }
 
 
-def _moment(peak: float, duration: float) -> dict:
-    """A MOMENT_SECONDS (default 60) window centred on the hottest point, kept
-    inside the video. Pick times adds this instead of the whole multi-minute section."""
-    length = float(env("MOMENT_SECONDS", "60"))
-    start = max(0.0, peak - length / 2)
+def peak_width(heat: list[dict], peak: float) -> tuple[float, float]:
+    """(left, right) where the replay curve around `peak` is above half the
+    peak's height, interpolated between bin centres. YouTube always gives 100
+    bins, so this is precise on short videos (a 10-min video has 6 s bins) and
+    coarse on long streams (a 4 h stream has 2.4 min bins)."""
+    bins = sorted(heat, key=lambda b: b["start_time"])
+    mid = [(b["start_time"] + b["end_time"]) / 2 for b in bins]
+    val = [float(b["value"]) for b in bins]
+    k = next((i for i, b in enumerate(bins) if b["start_time"] <= peak <= b["end_time"]),
+             min(range(len(bins)), key=lambda i: abs(mid[i] - peak)))
+    half = val[k] / 2
+
+    def cross(step: int) -> float:
+        i = k
+        while 0 <= i + step < len(bins) and val[i + step] > half:
+            i += step
+        j = i + step
+        if not 0 <= j < len(bins):  # still hot at the edge of the video
+            return bins[i]["start_time"] if step < 0 else bins[i]["end_time"]
+        t = (val[i] - half) / (val[i] - val[j]) if val[i] != val[j] else 0.5
+        return mid[i] + t * (mid[j] - mid[i])
+
+    return cross(-1), cross(1)
+
+
+def _moment(heat: list[dict], peak: float, duration: float) -> dict:
+    """The window Pick times adds for a moment: as wide as the peak (half-height
+    width), at least MOMENT_MIN_SECONDS (15) and at most MOMENT_SECONDS (60),
+    centred on the peak and kept inside the video."""
+    shortest = float(env("MOMENT_MIN_SECONDS", "15"))
+    longest = float(env("MOMENT_SECONDS", "60"))
+    left, right = peak_width(heat, peak)
+    centre = (left + right) / 2
+    length = min(longest, max(shortest, right - left))
+    start = max(0.0, centre - length / 2)
     end = start + length
     if duration and end > duration:
         end, start = duration, max(0.0, duration - length)
-    return {"peak": round(peak, 1), "clip_start": round(start), "clip_end": round(end)}
+    return {"peak": round(centre, 1), "peak_width": round(right - left),
+            "clip_start": round(start), "clip_end": round(end)}
 
 
 def open_folder(path: Path) -> None:
