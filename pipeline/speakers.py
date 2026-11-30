@@ -4,14 +4,16 @@ Streams have one mixed audio track, so who said what is worked out per sentence
 of the transcript from two signals:
 
 1. Language of the sentence's text. With TRANSCRIBE_PROMPT, Whisper writes each
-   line in the language it was spoken, so in an Indonesian stream of an English
-   game, an Indonesian sentence is the streamer and an English one is usually
-   the game. (Built in for Indonesian/English: see _STOPWORDS.)
+   line in the language it was spoken, so a sentence in the streamer's language
+   (TRANSCRIBE_LANG) is the streamer and one in the game's (GAME_LANG, default
+   en) is the game unless the voice says otherwise. (Word lists for
+   Indonesian/English: _STOPWORDS.)
 2. Voice. Speaker diarization (pyannote, PYANNOTE_MODEL) splits the audio into
    turns, and each turn is compared with a saved voice-print of the streamer,
-   per channel: <Clipping folder>/voices/<Channel>.json. This keeps the
-   streamer's own English lines ("I need my money, bro") and decides when the
-   text says nothing (same language, or too few words).
+   per channel: <Clipping folder>/voices/<Channel>.json. A game-language
+   sentence scoring VOICE_MATCH_OTHER_LANG or more is his ("Hell nah!", "I need
+   my money, bro"); the voice also decides when the text says nothing (same
+   language, or too few words).
 
 The voice-print is made the first time a channel is seen: the voice that recurs
 in the most sections of the run (with --peaks 3 the streamer is in all three,
@@ -175,8 +177,11 @@ def _enroll(vf: Path, dirs: list[Path]) -> None:
     print(f"[speakers] saved the streamer's voice for this channel ({method}): {vf}")
 
 
-def _text_language(text: str, langs: tuple[str, str]) -> str | None:
-    """Which of two languages a sentence is in, by common words; None if unclear."""
+def text_language(text: str, langs: tuple[str, str]) -> str | None:
+    """Which of two languages a sentence is in, by common words; None if unclear
+    (or a language without a word list)."""
+    if not all(lang in _STOPWORDS for lang in langs):
+        return None
     words = re.findall(r"[\w']+", text.lower())
     score = {lang: sum(w in _STOPWORDS[lang] for w in words) for lang in langs}
     a, b = langs
@@ -207,8 +212,12 @@ def streamer_test(video_dir: Path, transcription):
             yes, no = (yes + o, no) if match else (yes, no + o)
         return None if yes == no == 0 else yes > no
 
+    # His lines in the game's language (shouted "Hell nah!") score lower than his
+    # normal voice (0.3-0.55 vs 0.6+); game voices score around 0.0-0.15.
+    other_th = float(env("VOICE_MATCH_OTHER_LANG", "0.35"))
     main = env("TRANSCRIBE_LANG") or ""
-    langs = (main, "en") if main in _STOPWORDS and main != "en" else None
+    game = env("GAME_LANG") or "en"
+    langs = (main, game) if main and main != game else None
 
     sentences = []  # (start, end, is_streamer)
     # get_sentence_info: ClipsAI's .sentences property builds its objects wrongly
@@ -216,12 +225,13 @@ def streamer_test(video_dir: Path, transcription):
         if s.get("start_time") is None or s.get("end_time") is None:
             continue
         start, end = float(s["start_time"]), float(s["end_time"])
-        lang = _text_language(s["sentence"], langs) if langs else None
+        lang = text_language(s["sentence"], langs) if langs else None
         voiced = voice_says(start, end)
         if lang == main:
             verdict = True
-        elif lang is not None:  # the other language: game, unless clearly his voice
-            verdict = voiced is True and _strong_match(data, voice, start, end, th)
+        elif lang is not None:  # the game's language: game, unless it's his voice
+            score = _voice_score(data, voice, start, end)
+            verdict = voiced is True if score is None else score >= other_th
         else:
             verdict = True if voiced is None else voiced
         sentences.append((start, end, verdict))
@@ -239,13 +249,15 @@ def streamer_test(video_dir: Path, transcription):
     return is_streamer
 
 
-def _strong_match(data: dict, voice, start: float, end: float, th: float) -> bool:
-    """True when most of start..end is covered by turns whose own embedding
-    matches the voice-print (cluster labels alone aren't enough: they can merge
-    the streamer with a game character)."""
-    covered = 0.0
+def _voice_score(data: dict, voice, start: float, end: float) -> float | None:
+    """Voice-print similarity over start..end, averaged over the turns that have
+    their own embedding (weighted by overlap); None if there are none. Turns are
+    used rather than cluster labels, which can merge the streamer with a game
+    character."""
+    total = weight = 0.0
     for s, e, _, emb in data["turns"]:
         o = min(end, e) - max(start, s)
-        if o > 0 and emb and float(_unit(emb) @ voice) >= th:
-            covered += o
-    return covered >= 0.5 * (end - start)
+        if o > 0 and emb:
+            total += o * float(_unit(emb) @ voice)
+            weight += o
+    return total / weight if weight else None

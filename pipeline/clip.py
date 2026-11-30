@@ -30,7 +30,7 @@ from clipsai import AudioVideoFile, ClipFinder, MediaEditor, Transcriber, resize
 from clipsai.filesys.json_file import JSONFile
 from clipsai.transcribe.transcription import Transcription
 
-from . import compat, speakers
+from . import bilingual, compat, speakers
 from .captions import add_captions, clean_text, find_ffmpeg, render
 from .common import env, load_env, read_manifest, write_manifest
 
@@ -110,7 +110,12 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     # game cutscenes in an Indonesian stream). A prompt in the stream's mixed style
     # makes it keep each language as spoken.
     prompt = env("TRANSCRIBE_PROMPT") or None
+    # the game's language, when it differs from the streamer's (see bilingual.py)
+    game = env("GAME_LANG") or None
+    if game == lang or not lang:
+        game = None
     tag = model_size + (f" prompt={hashlib.sha1(prompt.encode()).hexdigest()[:8]}" if prompt else "")
+    tag += f" game={game} whisper-times+fill" if game else ""
     model_file = cache.with_suffix(".model")
     cached = model_file.read_text().strip() if model_file.exists() else "unknown"
     if cache.exists() and cached == tag:
@@ -126,11 +131,15 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
         device="cuda" if on_gpu else "cpu",
         precision="float16" if on_gpu else "int8",
     )
-    if prompt:
-        pipe = transcriber._model  # WhisperX pipeline
-        pipe.options = dataclasses.replace(pipe.options, initial_prompt=prompt)
-    transcription = transcriber.transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
-                                           batch_size=int(env("WHISPER_BATCH_SIZE", "16")))
+    batch_size = int(env("WHISPER_BATCH_SIZE", "16"))
+    if game:  # streamer and game in different languages: see bilingual.py
+        transcription = bilingual.transcribe(transcriber, str(src), lang, game, batch_size)
+    else:
+        if prompt:
+            pipe = transcriber._model  # WhisperX pipeline
+            pipe.options = dataclasses.replace(pipe.options, initial_prompt=prompt)
+        transcription = transcriber.transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
+                                               batch_size=batch_size)
     transcription.store_as_json_file(str(cache))
     model_file.write_text(tag)
     return transcription
