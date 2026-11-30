@@ -25,7 +25,7 @@
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
             padding: 18px; margin-bottom: 16px; }
   input, select, textarea, button { font: inherit; color: inherit; }
-  input[type=text], input[type=number] { background: var(--bg); border: 1px solid var(--line);
+  input[type=text], input[type=number], select { background: var(--bg); border: 1px solid var(--line);
          border-radius: 8px; padding: 9px 11px; }
   input[type=text] { width: 100%; }
   input.time { width: 110px; font-variant-numeric: tabular-nums; }
@@ -103,6 +103,16 @@
         <span class="muted">Downloads and transcribes the whole video, then picks the best segments.
           Slow for multi-hour streams.</span>
       </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <label>Captions
+        <select id="speakers">
+          <option value="all">Everyone who talks</option>
+          <option value="streamer">Streamer only</option>
+          <option value="split">Streamer + game as subtitles</option>
+        </select>
+      </label>
     </div>
 
     <div class="row" style="margin-top:16px">
@@ -257,7 +267,7 @@ $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load")
 // --- start / cancel / progress ---
 $("#start").onclick = async () => {
   $("#startErr").textContent = "";
-  const body = { url: $("#url").value.trim(), mode,
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value,
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   const r = await fetch("/api/start", { method: "POST", body: JSON.stringify(body) });
   const d = await r.json();
@@ -311,6 +321,7 @@ async function poll() {
   showClips(d.clips);
   if (running) polling = setTimeout(poll, 1500);
 }
+fetch("/api/config").then((r) => r.json()).then((c) => { $("#speakers").value = c.caption_speakers; });
 poll();
 </script>
 </body>

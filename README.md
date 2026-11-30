@@ -96,6 +96,14 @@ Changing the model re-transcribes the next time a video is processed.
 - `TRANSCRIBE_PROMPT`: a line written the way the stream talks, mixing its
   languages (see `.env.example`). It makes Whisper keep English lines English and
   Indonesian lines Indonesian. Changing it re-transcribes.
+- `CAPTION_SPEAKERS`: `all` (everyone), `streamer` (only the streamer's voice) or
+  `split` (streamer word-by-word at the seam, game dialogue as small subtitles at
+  the top). Also a choice in the app. The streamer is recognised by the language
+  of each sentence plus a voice-print saved per channel in
+  `Desktop/Clipping/voices/` (made from the voice that recurs across a run's
+  sections; delete the file to relearn). Needs `PYANNOTE_AUTH_TOKEN` and the
+  accepted terms of `pyannote/speaker-diarization-community-1`. Rare misses: a
+  game line Whisper translated into Indonesian counts as the streamer.
 - `LAYOUT`: `split` for streams with a facecam (set `FACECAM_BOX` to where the
   facecam sits on a 1920x1080 frame), `track` for podcasts/interviews, `center`.
 - `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU (on a Mac,

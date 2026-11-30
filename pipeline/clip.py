@@ -30,7 +30,7 @@ from clipsai import AudioVideoFile, ClipFinder, MediaEditor, Transcriber, resize
 from clipsai.filesys.json_file import JSONFile
 from clipsai.transcribe.transcription import Transcription
 
-from . import compat
+from . import compat, speakers
 from .captions import add_captions, clean_text, find_ffmpeg, render
 from .common import env, load_env, read_manifest, write_manifest
 
@@ -159,6 +159,13 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
     transcription = _transcribe(src, video_dir / "transcript.json", lang, device)
 
+    # all | streamer (only the streamer's voice) | split (game voices as separate subtitles)
+    speakers_mode = env("CAPTION_SPEAKERS", "all")
+    is_streamer = None
+    if captions_on and speakers_mode != "all":
+        speakers.prepare([video_dir])  # no-op when run.py already did all sections
+        is_streamer = speakers.streamer_test(video_dir, transcription)
+
     if manifest.get("exact_clip"):  # hand-picked range (fetch --ranges): keep all of it
         dur = float(manifest["duration"])
         picked = [{"start": 0.0, "end": dur, "text": _words_text(transcription, 0.0, dur)}]
@@ -169,8 +176,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     out_dir.mkdir(exist_ok=True)
     editor = MediaEditor()
     source = AudioVideoFile(str(src))
-    done_ids = {c["index"] for c in manifest.get("clips", [])}
-    results = list(manifest.get("clips", []))
+    # clips made with another caption mode are rendered again
+    results = [c for c in manifest.get("clips", [])
+               if c.get("caption_speakers", "all") == speakers_mode or not captions_on]
+    done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
 
     for i, p in enumerate(picked):
@@ -199,11 +208,19 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             layout_in = vertical
 
         if captions_on:
-            add_captions(layout_in, transcription.words, start, end, final, layout)
+            add_captions(layout_in, transcription.words, start, end, final, layout,
+                         is_streamer, speakers_mode)
         else:
             render(layout_in, final, layout)
         for tmp in {raw, layout_in}:
             tmp.unlink(missing_ok=True)
+
+        # title from the streamer's own words, not a game character's line
+        title_text = clean_text(p["text"])
+        if is_streamer:
+            own = " ".join(w.text.strip() for w in transcription.words if w.start_time is not None
+                           and start <= w.start_time < end and is_streamer(w.start_time, w.end_time))
+            title_text = clean_text(own) or title_text
 
         results.append({
             "index": i,
@@ -214,8 +231,9 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "end": end,
             "start_in_original": offset + start,
             "end_in_original": offset + end,
+            "caption_speakers": speakers_mode,
             "text": clean_text(p["text"]),
-            "caption": _caption_from_text(clean_text(p["text"])),
+            "caption": _caption_from_text(title_text),
             "posted": False,
         })
         manifest["clips"] = results

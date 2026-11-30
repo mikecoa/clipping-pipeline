@@ -50,15 +50,16 @@ class Job:
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, args: list[str], sections: int, mode: str) -> None:
+    def start(self, args: list[str], sections: int, mode: str, settings: dict[str, str]) -> None:
         cmd = [sys.executable, "-u", "-m", "pipeline.run", *args, "--skip-publish"]
         kwargs: dict = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True  # so cancel can kill ffmpeg children too
+        # settings override .env for this job (load_env never overwrites the environment)
         environ = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
-                   "HF_HUB_DISABLE_SYMLINKS_WARNING": "1"}
+                   "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", **settings}
         with self.lock:
             self.lines = [f"$ {' '.join(cmd[2:])}"]
             self.sections, self.mode = sections, mode
@@ -123,6 +124,8 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
             stage = f"Downloading {m.group(1)} {m.group(2)} of {sections}"
         elif ln.startswith("[fetch] ") and mode == "whole":
             downloads = 1
+        elif ln.startswith("[speakers] finding voices"):
+            stage = "Telling the streamer's voice apart from the game"
         elif ln.startswith("[clip] transcribing") or ln.startswith("[clip] reusing saved"):
             transcribes += 1
             stage = f"Transcribing section {transcribes} of {sections}"
@@ -211,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif u.path == "/api/config":
+            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all")})
         elif u.path == "/api/status":
             self._json(JOB.status(int(q.get("since", ["0"])[0])))
         elif u.path == "/api/info":
@@ -264,7 +269,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": f"Unknown mode {mode!r}"}, 400)
         except (ValueError, SystemExit) as e:
             return self._json({"error": str(e)}, 400)
-        JOB.start(args, sections, mode)
+        settings = {}
+        if req.get("speakers") in ("all", "streamer", "split"):
+            settings["CAPTION_SPEAKERS"] = req["speakers"]
+        JOB.start(args, sections, mode, settings)
         self._json({"ok": True})
 
     def _media(self, rel: str) -> None:

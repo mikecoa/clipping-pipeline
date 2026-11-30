@@ -28,13 +28,16 @@ class Word:
     text: str
     start: float
     end: float
+    streamer: bool = True  # False: game/video voice (see speakers.py)
 
 
-def words_in_range(transcription_words, clip_start: float, clip_end: float) -> list[Word]:
+def words_in_range(transcription_words, clip_start: float, clip_end: float,
+                   is_streamer=None) -> list[Word]:
     """Pick words overlapping the clip and make their times clip-relative.
 
     `transcription_words` are ClipsAI Word objects (text, start_time, end_time).
     Words WhisperX could not align (no timestamps) are attached to the previous word.
+    `is_streamer(start, end)` (section times) marks who said each word.
     """
     out: list[Word] = []
     for w in transcription_words:
@@ -49,7 +52,8 @@ def words_in_range(transcription_words, clip_start: float, clip_end: float) -> l
         s, e = float(s), float(e)
         if e <= clip_start or s >= clip_end:
             continue
-        out.append(Word(text, max(0.0, s - clip_start), min(clip_end, e) - clip_start))
+        out.append(Word(text, max(0.0, s - clip_start), min(clip_end, e) - clip_start,
+                        is_streamer(s, e) if is_streamer else True))
     return drop_repeats(out)
 
 
@@ -78,11 +82,12 @@ def clean_text(text: str) -> str:
 
 def _chunks(words: list[Word], per_chunk: int, max_chars: int) -> list[list[Word]]:
     """Group words for on-screen captions: at most `per_chunk` words and
-    `max_chars` characters, so long words don't wrap onto 2-3 lines."""
+    `max_chars` characters, so long words don't wrap onto 2-3 lines. A pause
+    (e.g. where game dialogue was left out) starts a new group."""
     chunks, cur = [], []
     for w in words:
         width = sum(len(x.text) + 1 for x in cur) + len(w.text)
-        if cur and (len(cur) >= per_chunk or width > max_chars):
+        if cur and (len(cur) >= per_chunk or width > max_chars or w.start - cur[-1].end > 1.0):
             chunks.append(cur)
             cur = []
         cur.append(w)
@@ -111,7 +116,30 @@ def _ass_color(hex_rgb: str) -> str:
     return f"&H00{b}{g}{r}".upper()
 
 
-def build_ass(words: list[Word], path: Path) -> Path:
+def _game_lines(words: list[Word], max_chars: int) -> list[list[Word]]:
+    """Group other voices' words into subtitle lines: break on a pause, at the end
+    of a sentence, or when the line gets too long."""
+    lines, cur = [], []
+    for w in words:
+        if cur and (w.start - cur[-1].end > 0.8
+                    or sum(len(x.text) + 1 for x in cur) + len(w.text) > max_chars):
+            lines.append(cur)
+            cur = []
+        cur.append(w)
+        if w.text.endswith((".", "?", "!")) and sum(len(x.text) + 1 for x in cur) > max_chars // 2:
+            lines.append(cur)
+            cur = []
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def build_ass(words: list[Word], path: Path, speakers: str = "all") -> Path:
+    """speakers: all = everyone in the main style | streamer = only the streamer |
+    split = streamer in the main style, other voices as subtitles at the top."""
+    others = [w for w in words if not w.streamer] if speakers == "split" else []
+    if speakers in ("streamer", "split"):
+        words = [w for w in words if w.streamer]
     per_chunk = int(env("CAPTION_WORDS", "3"))
     upper = env("CAPTION_UPPERCASE", "1") == "1"
     font = env("CAPTION_FONT", "Arial Black")
@@ -121,6 +149,10 @@ def build_ass(words: list[Word], path: Path) -> Path:
     # Vertical position: distance from the bottom edge. ~30% up keeps it clear of
     # the TikTok/Reels caption & button overlays.
     margin_v = int(env("CAPTION_MARGIN_V", "560"))
+    # other voices (split mode): smaller italic lines in a dark box, top of the frame
+    game_font = env("CAPTION_GAME_FONT", "Arial")
+    game_size = int(env("CAPTION_GAME_SIZE", "50"))
+    game_margin = int(env("CAPTION_GAME_MARGIN_V", "200"))  # pixels down from the top
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -132,6 +164,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,{font},{size},{base},{base},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,2,60,60,{margin_v},1
+Style: Game,{game_font},{game_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,0,-1,0,0,100,100,0,0,3,10,0,8,80,80,{game_margin},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -144,8 +177,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for wi, w in enumerate(chunk):
             start = w.start
             # Hold each frame until the next word starts (no flicker in small gaps).
-            if wi + 1 < len(chunk):
+            if wi + 1 < len(chunk) and chunk[wi + 1].start - w.end < 0.6:
                 end = chunk[wi + 1].start
+            elif wi + 1 < len(chunk):
+                end = w.end + 0.15
             elif next_start is not None and next_start - w.end < 0.6:
                 end = next_start
             else:
@@ -157,6 +192,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 for j, t in enumerate(texts)
             ]
             lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{' '.join(parts)}")
+
+    for line in _game_lines(others, int(env("CAPTION_GAME_MAX_CHARS", "40"))):
+        text = _esc(" ".join(w.text for w in line))
+        lines.append(f"Dialogue: 1,{_ts(line[0].start)},{_ts(line[-1].end + 0.3)},Game,,0,0,0,,{text}")
 
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -282,10 +321,11 @@ def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track")
 
 
 def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
-                 video_out: Path, layout: str = "track") -> Path:
+                 video_out: Path, layout: str = "track", is_streamer=None,
+                 speakers: str = "all") -> Path:
     # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
-    words = words_in_range(transcription_words, clip_start - shift, clip_end - shift)
-    ass = build_ass(words, video_out.with_suffix(".ass"))
+    words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer)
+    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all")
     return burn(video_in, ass, video_out, layout)
