@@ -166,6 +166,12 @@
   .heat { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
   .heat > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
   .moments li button { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+  .earlier { display: flex; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+             background: var(--accent-soft); border: 1px solid var(--accent); font-size: .875rem; }
+  .earlier svg.i { color: var(--accent); margin-top: 1px; }
+  .earlier ul { margin: 6px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
+  .earlier li { font-variant-numeric: tabular-nums; }
+  .moments .done-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--muted); }
   .moments li.added button { color: var(--ok); border-color: transparent; background: transparent; }
   @media (max-width: 520px) {
     .moments li { grid-template-columns: 2em minmax(0, 1fr) auto; }
@@ -247,6 +253,7 @@
   <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3l4.6-1.7z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
@@ -281,6 +288,13 @@
           <button id="load">Load</button>
         </div>
         <div id="info" class="video-meta muted" aria-live="polite"></div>
+        <div id="earlier" class="earlier" role="status" hidden>
+          <svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>
+          <div>
+            <strong id="earlierHead"></strong>
+            <ul id="earlierList"></ul>
+          </div>
+        </div>
         <div class="player-wrap" id="playerWrap" hidden><div id="player"></div></div>
       </section>
 
@@ -598,6 +612,27 @@ function addMoment(p) {
   addRange(fmt(p.clip_start), fmt(p.clip_end), { ai: p.ai, peak: p.ai ? p.peak : null });
 }
 
+// clips of this video already in the Clipping library (files that still exist)
+let earlier = { clips: [], joined: [] };
+function clippedBefore(p) {
+  const s = p.ai ? p.start : p.clip_start, e = p.ai ? p.end : p.clip_end;
+  return earlier.clips.some((c) => c.start < e && c.start + c.duration > s);
+}
+function showEarlier(info) {
+  earlier = info;
+  const n = info.clips.length, j = info.joined.length;
+  $("#earlier").hidden = !n && !j;
+  if (!n && !j) return;
+  const parts = [n && `${n} clip${n > 1 ? "s" : ""}`, j && `${j} joined video${j > 1 ? "s" : ""}`].filter(Boolean);
+  $("#earlierHead").textContent = `You've already clipped this video: ${parts.join(" and ")} in your Clipping folder.`;
+  $("#earlierList").innerHTML = "";
+  info.clips.forEach((c) => {
+    const li = document.createElement("li");
+    li.textContent = `${fmt(c.start)} (${Math.round(c.duration)} s): ${c.caption}`;
+    $("#earlierList").append(li);
+  });
+}
+
 function showMoments(list) {
   moments = list;
   $("#moments").hidden = !list.length;
@@ -609,7 +644,7 @@ function showMoments(list) {
     li.dataset.key = momentKey(p);
     const len = Math.round(p.clip_end - p.clip_start);
     li.innerHTML = `<span class="rank">${i + 1}</span>
-      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}</span>
+      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}${clippedBefore(p) ? '<span class="done-tag" title="A clip you already have overlaps this moment">Clipped before</span>' : ""}</span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
       <button type="button"></button>`;
     li.querySelector("button").onclick = () => addMoment(p);
@@ -718,6 +753,8 @@ $("#load").onclick = async () => {
   $(".tabs button[data-mode=peaks]").disabled = false;
   $("#info").textContent = "Loading video info…";
   $("#peakChips").innerHTML = "";
+  earlier = { clips: [], joined: [] };
+  $("#earlier").hidden = true;
   showMoments([]);
   $("#load").disabled = true;
   try {
@@ -730,6 +767,7 @@ $("#load").onclick = async () => {
     $("#title").value = d.title;  // default title for the joined video; edit to change it
     $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
     hasPeaks = d.has_peaks;
+    showEarlier(d.earlier || { clips: [], joined: [] });
     $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
     if (!d.has_peaks) {
       $("#info").append(" · no 'Most replayed' data, so use Pick times or Whole video");
@@ -787,6 +825,7 @@ $("#start").onclick = async () => {
   catch { offline(); return; }
   if (d.error) { $("#startErr").textContent = d.error; return; }
   since = 0;
+  watching = true;
   shownClips = new Set();
   $("#log").textContent = "";
   $("#clips").innerHTML = '<p class="empty">Working on it. Clips appear here as each one finishes.</p>';
@@ -816,12 +855,20 @@ function showClips(list) {
   });
 }
 
+let watching = false;  // true once this page started a job (or found one running)
 async function poll() {
   clearTimeout(polling);
   let d;
   try { d = await (await fetch("/api/status?since=" + since)).json(); }
   catch { offline(); polling = setTimeout(poll, 3000); return; }
   $("#offline").hidden = true;
+  // A fresh page starts empty: it shows a job only if you start it here, or if
+  // one is still running (e.g. you reopened the page mid-job). A finished job
+  // from earlier is not shown.
+  if (!watching) {
+    if (d.state !== "running") { $("#start").disabled = false; $("#cancel").disabled = true; return; }
+    watching = true;
+  }
   since = d.next;
   if (d.lines.length) {
     const log = $("#log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;

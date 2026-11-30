@@ -166,6 +166,26 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
 JOB = Job()
 
 
+def earlier_clips(video_id: str) -> dict:
+    """Clips of this video already in the Clipping library, from clips.csv, counting
+    only files that still exist (deleted clips don't count), plus joined videos."""
+    from .export import read_sheet
+
+    root = library_root()
+    clips, folders = [], set()
+    for row in read_sheet(root / "clips.csv"):
+        vid, _, at = (row.get("clip_id") or "").partition("@")
+        path = root / (row.get("file") or "")
+        if vid != video_id or not row.get("file") or not path.is_file():
+            continue
+        folders.add(path.parent)
+        clips.append({"start": int(at or 0), "duration": float(row.get("duration_s") or 0),
+                      "caption": row.get("caption") or path.stem, "file": row["file"]})
+    clips.sort(key=lambda c: c["start"])
+    joined = sorted(str(f.relative_to(root)) for d in folders for f in d.glob("* - all clips.mp4"))
+    return {"clips": clips, "joined": joined}
+
+
 def video_info(url: str) -> dict:
     """Title, length and 'Most replayed' peaks, for the form (no download)."""
     import yt_dlp
@@ -184,6 +204,7 @@ def video_info(url: str) -> dict:
         "duration": duration,
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
+        "earlier": earlier_clips(info.get("id") or ""),
         "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
                    "score": round(p["value"], 2), **_moment(heat, p["peak"], duration, p)} for p in peaks],
     }
