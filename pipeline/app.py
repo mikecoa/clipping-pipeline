@@ -117,7 +117,7 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     transcribe 1, render + export 2.
     """
     downloads = transcribes = renders = exports = 0
-    model, clips, stage, error = "", [], "Starting…", ""
+    model, clips, stage, error, combined = "", [], "Starting…", "", ""
     for ln in lines:
         if m := re.match(r"\[fetch\] (peak|range) (\d+)", ln):
             downloads = int(m.group(2))
@@ -139,6 +139,10 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
             exports = transcribes
             if ln.endswith(".mp4"):
                 clips.append(ln.removeprefix("[export] ").strip())
+        elif ln.startswith("[combine] joining"):
+            stage = "Joining the clips into one video"
+        elif ln.startswith("[combine] ") and ln.endswith(".mp4"):
+            combined = ln.removeprefix("[combine] ").strip()
         elif ln.startswith("ERROR") or re.match(r"\w+(Error|Exception): ", ln):
             error = ln
     if transcribes:
@@ -148,6 +152,9 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     pct = 100 if state == "done" else min(99, round(100 * done / (sections * 4)))
     if state == "done":
         stage = f"Done — {len(clips)} clip(s) in your Clipping folder"
+        if combined:
+            stage += ", plus one video of them all"
+            clips = [combined, *clips]
     elif state == "cancelled":
         stage = "Cancelled"
     elif state == "failed":
@@ -269,6 +276,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": f"Unknown mode {mode!r}"}, 400)
         except (ValueError, SystemExit) as e:
             return self._json({"error": str(e)}, 400)
+        if req.get("combine"):
+            args.append("--combine")
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]

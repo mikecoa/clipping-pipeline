@@ -130,6 +130,9 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   (each range is one clip as is)
 - **Whole video**: the N best segments of the full video
 
+Tick **Also join the clips into one video** to get one more file of all the
+clips back to back, in the order they happen in the stream.
+
 It shows each stage, a progress bar and the log, and plays the finished clips.
 It never publishes; use `pipeline.publish` for that. The page is only reachable
 from this computer (127.0.0.1:8765).
@@ -152,6 +155,14 @@ Whole video (best on the GPU machine):
 
 ```bash
 python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --top 5 --skip-publish
+```
+
+Add `--combine` to any of these to also save `<date> <title> - all clips.mp4` next to
+the clips: every clip in video order, with any part where two clips overlap played
+only once. To join clips you already made:
+
+```bash
+python -m pipeline.combine work/VIDEO_ID            # or work/VIDEO_ID_peak1 work/VIDEO_ID_peak2 ...
 ```
 
 Re-export everything already processed to the Desktop library:

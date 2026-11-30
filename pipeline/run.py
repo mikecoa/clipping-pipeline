@@ -4,6 +4,7 @@ Usage:
     python -m pipeline.run URL [URL ...] [--max 3] [--top 5] [--mode draft]
     python -m pipeline.run URL --peaks 3 --skip-publish   # only the 3 most-replayed moments
     python -m pipeline.run URL --ranges 1:47:36-1:48:30 --skip-publish   # exactly these times
+    python -m pipeline.run URL --peaks 5 --combine --skip-publish   # + one video of all clips
 """
 from __future__ import annotations
 
@@ -28,6 +29,8 @@ def main() -> None:
     ap.add_argument("--pad", type=float, default=float(env("PEAK_PAD_SECONDS", "30")))
     ap.add_argument("--ranges",
                     help="clip exactly these start-end ranges, e.g. 1:47:36-1:48:30,2:03:00-2:04:10")
+    ap.add_argument("--combine", action="store_true",
+                    help="also join each video's clips into one video (in time order)")
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
@@ -51,6 +54,9 @@ def main() -> None:
     for d in video_dirs:
         process(d, top)
         export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
+    if a.combine:
+        from .combine import combine
+        combine(video_dirs)
 
     if a.skip_publish:
         return
