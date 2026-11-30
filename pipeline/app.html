@@ -134,6 +134,9 @@
   .range button.icon { width: 40px; min-height: 40px; }
   .range button.icon.small { width: 34px; min-height: 40px; }
   .range .len { min-width: 0; }
+  .range button.join { display: none; }
+  body.joining .range button.join { display: inline-flex; }
+  .range button.join[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .range button.ai[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .moments .ai-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--accent); }
   .range-tools { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -233,6 +236,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3l4.6-1.7z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
 </svg>
 
@@ -341,6 +345,7 @@
           <div>
             <label class="check"><input type="checkbox" id="combine"> Also join the clips into one video</label>
             <div class="sub" id="combineOpts" hidden>
+              <p class="hint" id="joinCount"></p>
               <label class="field">Between clips
                 <select id="transition">
                   <option value="fade">Fade</option>
@@ -396,6 +401,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
   document.querySelectorAll(".pane").forEach((p) => p.hidden = p.dataset.pane !== mode);
   if (mode === "ranges" && !$("#ranges").children.length) addRange();
+  syncJoinCount();
 });
 
 // --- time ranges ---
@@ -417,6 +423,8 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
     <button class="icon ai" aria-pressed="${ai}" title="Let the AI pick the best part of this range"
             aria-label="Let the AI pick the best part of this range">${ico("ai")}</button>
+    <button class="icon join" aria-pressed="true" title="In the joined video (click to keep it as its own clip only)"
+            aria-label="Include this range in the joined video">${ico("link")}</button>
     <button class="icon preview" title="Play from the start time" aria-label="Play from the start time">${ico("play")}</button>
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
@@ -445,6 +453,13 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     const b = e.currentTarget;
     b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
     upd();
+  };
+  row.querySelector(".join").onclick = (e) => {
+    const b = e.currentTarget, on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", on);
+    b.title = on ? "In the joined video (click to keep it as its own clip only)"
+                 : "Own clip only (click to add it to the joined video)";
+    syncJoinCount();
   };
   row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
   row.querySelector(".moveUp").onclick = (e) => {
@@ -541,6 +556,7 @@ $("#addAllMoments").onclick = () => moments.forEach(addMoment);
 
 function renumber() {
   syncMoments();
+  syncJoinCount();
   const rows = [...document.querySelectorAll("#ranges .range")];
   rows.forEach((r, i) => {
     r.querySelector(".num").textContent = i + 1;
@@ -556,16 +572,28 @@ $("#sortRanges").onclick = () => {
   renumber();
 };
 
-function rangesSpec() {
-  return [...document.querySelectorAll("#ranges .range")]
-    .map((r) => {
-      const s = r.querySelector(".start").value.trim(), e = r.querySelector(".end").value.trim();
-      const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
-      const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
-        ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
-      return s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "";
-    })
-    .filter(Boolean).join(",");
+// one entry per filled-in range, in list order (= the range numbers the pipeline sees)
+function rangeItems() {
+  return [...document.querySelectorAll("#ranges .range")].map((r) => {
+    const s = r.querySelector(".start").value.trim(), e = r.querySelector(".end").value.trim();
+    const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
+    const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
+      ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
+    return { spec: s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "",
+             join: r.querySelector(".join").getAttribute("aria-pressed") === "true" };
+  }).filter((x) => x.spec);
+}
+function rangesSpec() { return rangeItems().map((x) => x.spec).join(","); }
+function joinNumbers() {
+  return rangeItems().map((x, i) => x.join ? i + 1 : 0).filter(Boolean);
+}
+function syncJoinCount() {
+  const el = $("#joinCount");
+  if (!el) return;
+  const items = rangeItems(), n = items.filter((x) => x.join).length;
+  el.textContent = mode === "ranges" && items.length
+    ? `${n} of ${items.length} ranges go in the joined video; use the link button on a range to change it. Every range is also saved as its own clip.`
+    : "";
 }
 
 // --- video info + YouTube player ---
@@ -643,6 +671,8 @@ $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load")
 // --- start / cancel / progress ---
 function syncCombine() {
   $("#combineOpts").hidden = !$("#combine").checked;
+  document.body.classList.toggle("joining", $("#combine").checked);
+  syncJoinCount();
   $("#title").disabled = !$("#showTitle").checked;
 }
 $("#combine").onchange = syncCombine;
@@ -655,7 +685,8 @@ $("#start").onclick = async () => {
     $("#startErr").textContent = "This video has no 'Most replayed' data: use Pick times or Whole video.";
     return;
   }
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked,
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked && !(mode === "ranges" && !joinNumbers().length),
+                 join: mode === "ranges" ? joinNumbers() : [],
                  transition: $("#transition").value,
                  show_title: $("#showTitle").checked, title: $("#title").value.trim(),
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };

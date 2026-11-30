@@ -328,6 +328,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e)}, 400)
         if req.get("combine"):
             args.append("--combine")
+            join = [int(n) for n in req.get("join") or [] if str(n).isdigit()]
+            if mode == "ranges" and join and len(join) < sections:
+                args += ["--join", ",".join(map(str, join))]
             if req.get("transition") in ("fade", "cut"):
                 args += ["--transition", req["transition"]]
             if req.get("show_title") is False:

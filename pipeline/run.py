@@ -35,6 +35,8 @@ def main() -> None:
                     help="with --combine: between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help="with --combine: text over the start (default: the YouTube title)")
     ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
+    ap.add_argument("--join", help="with --ranges --combine: only join these ranges, by number "
+                                   "(e.g. 1,3,4); the others are still saved as their own clips")
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
@@ -43,13 +45,18 @@ def main() -> None:
 
     if a.ranges:
         ranges = parse_ranges(a.ranges)  # bad input fails here, before any download
-        video_dirs = [d for u in a.urls for d in fetch_ranges(u, ranges)]
+        join = _numbers(a.join, len(ranges)) if a.join else set(range(1, len(ranges) + 1))
+        slots = [d for u in a.urls for d in fetch_ranges(u, ranges, keep_gaps=True)]
+        video_dirs = [d for d in slots if d]
+        join_dirs = [d for i, d in enumerate(slots) if d and i % len(ranges) + 1 in join]
         top = 1
     elif a.peaks:
         video_dirs = [d for u in a.urls for d in fetch_peaks(u, a.peaks, a.pad)]
+        join_dirs = video_dirs
         top = a.top or 1
     else:
         video_dirs = fetch(a.urls, a.max, a.after)
+        join_dirs = video_dirs
         top = a.top or int(env("CLIPS_PER_VIDEO", "5"))
     from .export import export
     if env("CAPTION_SPEAKERS", "all") != "all" and env("CAPTIONS", "1") == "1":
@@ -61,7 +68,7 @@ def main() -> None:
     if a.combine:
         from .combine import combine
         # --ranges: join in the order the ranges were given (arranged in the app)
-        combine(video_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges))
+        combine(join_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges))
 
     if a.skip_publish:
         return
@@ -71,6 +78,17 @@ def main() -> None:
     for d in video_dirs:
         publish(d, a.mode, start, gap)
         start += gap * top  # next video's clips continue after this one's
+
+
+def _numbers(spec: str, count: int) -> set[int]:
+    """'1,3,4' -> {1, 3, 4}; each must be a range number from 1 to count."""
+    try:
+        nums = {int(x) for x in spec.replace(" ", "").split(",") if x}
+    except ValueError:
+        raise SystemExit(f"--join takes range numbers like 1,3,4, not {spec!r}")
+    if bad := sorted(n for n in nums if not 1 <= n <= count):
+        raise SystemExit(f"--join: there is no range {bad[0]} (there are {count})")
+    return nums
 
 
 if __name__ == "__main__":

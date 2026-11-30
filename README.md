@@ -136,7 +136,9 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   is wider than 60 s (long streams, where blocks are minutes long) the moment is added
   with the AI button on: the whole replayed section is downloaded and the AI picks
   the best sentence-bounded clip nearest the peak, like Most replayed. The button
-  works on any range; off means the range is clipped exactly
+  works on any range; off means the range is clipped exactly. When joining, the link
+  button on each range chooses whether it goes in the joined video; every range is
+  saved as its own clip either way
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
@@ -165,6 +167,7 @@ python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --ranges 1:47:
 
 Add `@` and a time to let the AI pick the best part of a range near that point
 (`@` alone uses the middle): `--ranges 1:46:40-1:52:32@1:48:23`.
+With `--combine`, `--join 1,3` puts only ranges 1 and 3 in the joined video.
 
 Whole video (best on the GPU machine):
 

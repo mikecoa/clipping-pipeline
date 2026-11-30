@@ -220,9 +220,12 @@ def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
     return dirs
 
 
-def fetch_ranges(url: str, ranges: list[tuple[float, float, float | None]]) -> list[Path]:
+def fetch_ranges(url: str, ranges: list[tuple[float, float, float | None]],
+                 keep_gaps: bool = False) -> list[Path | None]:
     """Download hand-picked start-end ranges of one video. Each becomes one clip:
-    the range as is, or (with a peak) the best part the AI finds near the peak."""
+    the range as is, or (with a peak) the best part the AI finds near the peak.
+    keep_gaps: one entry per range, None where a download failed (so callers can
+    tell which range is which)."""
     WORK.mkdir(parents=True, exist_ok=True)
     opts = _section_opts()
     with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
@@ -242,7 +245,7 @@ def fetch_ranges(url: str, ranges: list[tuple[float, float, float | None]]) -> l
             "source_url": f"{info.get('webpage_url')}&t={int(peak if peak is not None else start)}s",
             **extra,
         })
-        if d:
+        if d or keep_gaps:
             dirs.append(d)
     return dirs
 
