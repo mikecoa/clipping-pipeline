@@ -224,6 +224,37 @@
   .clip .tag { display: block; font-size: .75rem; font-weight: 650; color: var(--accent); }
   .empty { grid-column: 1 / -1; padding: 28px 16px; text-align: center; border: 1px dashed var(--line-strong);
            border-radius: 12px; color: var(--muted); }
+  .publish-section { margin-top: 16px; }
+  .setup { padding: 12px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line);
+           font-size: .9375rem; margin-bottom: 12px; }
+  .setup ol { margin: 8px 0 0; padding-left: 20px; }
+  .setup code { font-size: .875em; }
+  .pub-accounts { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+  .pub-accounts summary { color: var(--text); font-weight: 650; font-size: .9375rem; }
+  .acct { padding: 10px 0; border-top: 1px solid var(--line); }
+  .acct:first-of-type { border-top: 0; }
+  .acct-head { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .acct-head button { margin-left: auto; }
+  .acct .chans { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .acct .chans label.check { min-height: 36px; font-size: .875rem; }
+  .pub-video { margin: 0 0 14px; }
+  .pub-video h3 { font-size: .9375rem; margin: 0 0 6px; }
+  .pub-video h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .pub-row { display: grid; grid-template-columns: 28px 74px minmax(0, 1fr) 170px 96px 36px; gap: 8px;
+             align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+  .pub-row .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; }
+  .pub-row input[type=text], .pub-row select { min-height: 38px; padding: 6px 10px; font-size: .9375rem; }
+  .badge { justify-self: start; font-size: .75rem; font-weight: 650; padding: 3px 8px; border-radius: 999px;
+           background: var(--surface-2); color: var(--muted); }
+  .badge.drafted, .badge.scheduled, .badge.posted { background: var(--accent-soft); color: var(--accent); }
+  .pub-row a.play { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+                    color: var(--text); border: 1px solid var(--line-strong); }
+  .pub-row.locked input[type=text], .pub-row.locked select { opacity: .6; }
+  .pub-actions { align-items: flex-end; }
+  @media (max-width: 760px) {
+    .pub-row { grid-template-columns: 28px 64px minmax(0, 1fr) 36px; }
+    .pub-row select, .pub-row .badge { grid-column: 3; }
+  }
   .offline { border-color: var(--bad); background: var(--bad-soft); margin-bottom: 16px; }
 
   @media (max-width: 520px) {
@@ -406,6 +437,53 @@
     <h2 id="h-clips">Clips</h2>
     <div id="clips" class="clips"><p class="empty">Finished clips play here as soon as each one is
       rendered. They're also saved in your Clipping folder.</p></div>
+  </section>
+
+  <section class="publish-section" aria-labelledby="h-publish">
+    <div class="section-head">
+      <h2 id="h-publish">Publish to Postiz</h2>
+      <button id="pubRefresh" class="ghost">Refresh</button>
+    </div>
+    <div id="pubSetup" class="setup" hidden>
+      <p><strong>Postiz isn't set up yet.</strong> To publish from here:</p>
+      <ol>
+        <li>In Postiz (postiz.com), connect the YouTube, TikTok and Instagram channels you post clips to.</li>
+        <li>Copy your API key from Postiz → Settings → Developers.</li>
+        <li>Paste it into the project's <code>.env</code> file as <code>POSTIZ_API_KEY=...</code>, save, and
+          restart the app (close its window, then double-click Clipping App again).</li>
+      </ol>
+    </div>
+    <p id="pubError" class="err"></p>
+
+    <details id="pubAccounts" class="pub-accounts" hidden>
+      <summary>Accounts <span class="hint" id="accountsCount"></span></summary>
+      <p class="hint">An account is a set of channels that post the same clips (for example one YouTube,
+        one TikTok and one Instagram). Pick one per clip below.</p>
+      <div id="accountList"></div>
+      <div class="row" style="margin-top:10px">
+        <label for="newAccount" class="sr-only">New account name</label>
+        <input type="text" id="newAccount" placeholder="New account name, e.g. WindahClips" style="flex:1;min-width:200px">
+        <button id="addAccount"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add account</button>
+        <button id="saveAccounts" class="primary">Save accounts</button>
+        <span id="accountsMsg" class="hint"></span>
+      </div>
+    </details>
+
+    <div id="pubClips"><p class="empty">Loading your clips…</p></div>
+
+    <div class="actions pub-actions">
+      <label class="field">Send as
+        <select id="pubMode">
+          <option value="draft">Drafts: you approve each one in Postiz</option>
+          <option value="schedule">Scheduled: Postiz posts them automatically</option>
+        </select>
+      </label>
+      <label class="field" id="everyWrap" hidden>One every … hours (first in 1 hour)
+        <input type="number" id="pubEvery" min="0.25" max="168" step="0.5" value="6">
+      </label>
+      <button class="primary" id="pubSend" disabled>Send to Postiz</button>
+      <span id="pubErr" class="err" role="alert"></span>
+    </div>
   </section>
 </main>
 
@@ -888,7 +966,194 @@ async function poll() {
   $("#cancel").disabled = !running;
   showClips(d.clips);
   if (running) polling = setTimeout(poll, 1500);
+  else if (watching) loadPublish();  // a job just finished: new clips or new post statuses
 }
+// --- Publish to Postiz -------------------------------------------------------
+const PLATFORM = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram",
+                   "instagram-standalone": "Instagram" };
+let pub = { configured: false, channels: [], accounts: {}, clips: [] };
+
+async function loadPublish() {
+  $("#pubError").textContent = "";
+  let d;
+  try { d = await (await fetch("/api/publish-info")).json(); }
+  catch { return; }  // the offline banner already explains
+  if (d.error && !d.clips) { $("#pubError").textContent = d.error; return; }
+  pub = d;
+  $("#pubSetup").hidden = d.configured;
+  if (d.error) $("#pubError").textContent = d.error;
+  $("#pubAccounts").hidden = !d.configured;
+  renderAccounts();
+  renderPubClips();
+}
+
+function renderAccounts() {
+  const names = Object.keys(pub.accounts);
+  $("#accountsCount").textContent = `(${names.length})`;
+  if (!names.length) $("#pubAccounts").open = true;
+  const chans = pub.channels.filter((c) => c.supported && !c.disabled);
+  $("#accountList").innerHTML = names.length ? "" : '<p class="hint">No accounts yet: add one below.</p>';
+  names.forEach((name) => {
+    const div = document.createElement("div");
+    div.className = "acct";
+    const head = document.createElement("div");
+    head.className = "acct-head";
+    head.append(name);
+    const rm = Object.assign(document.createElement("button"), { className: "ghost", textContent: "Remove" });
+    rm.onclick = () => { delete pub.accounts[name]; renderAccounts(); renderPubClips(); };
+    head.append(rm);
+    const list = document.createElement("div");
+    list.className = "chans";
+    if (!chans.length) list.innerHTML = '<span class="hint">No YouTube, TikTok or Instagram channels are connected in Postiz.</span>';
+    chans.forEach((c) => {
+      const lab = document.createElement("label");
+      lab.className = "check";
+      const cb = Object.assign(document.createElement("input"), { type: "checkbox", value: c.id,
+                                                                  checked: pub.accounts[name].includes(c.id) });
+      cb.onchange = () => {
+        const ids = new Set(pub.accounts[name]);
+        if (cb.checked) ids.add(c.id); else ids.delete(c.id);
+        pub.accounts[name] = [...ids];
+      };
+      lab.append(cb, ` ${PLATFORM[c.platform] || c.platform} · ${c.name || c.id}`);
+      list.append(lab);
+    });
+    div.append(head, list);
+    $("#accountList").append(div);
+  });
+}
+$("#addAccount").onclick = () => {
+  const name = $("#newAccount").value.trim().replace(/\s+/g, " ");
+  if (!name || name.includes(";") || name.startsWith("_") || name in pub.accounts) return;
+  pub.accounts[name] = [];
+  $("#newAccount").value = "";
+  renderAccounts();
+  renderPubClips();
+};
+$("#saveAccounts").onclick = async () => {
+  $("#accountsMsg").textContent = "";
+  try {
+    const d = await (await fetch("/api/accounts", { method: "POST",
+      body: JSON.stringify({ accounts: pub.accounts }) })).json();
+    if (d.error) throw new Error(d.error);
+    pub.accounts = d.accounts;
+    $("#accountsMsg").textContent = "Saved.";
+    renderAccounts();
+    renderPubClips();
+  } catch (e) { $("#accountsMsg").textContent = e.message; }
+};
+
+const LOCKED = new Set(["drafted", "scheduled", "posted"]);
+function renderPubClips() {
+  const box = $("#pubClips");
+  if (!pub.clips.length) {
+    box.innerHTML = '<p class="empty">No clips in your Clipping folder yet. Clip a video above and it shows up here.</p>';
+    syncSend();
+    return;
+  }
+  box.innerHTML = "";
+  const groups = new Map();
+  pub.clips.forEach((c) => {
+    const k = `${c.video_date} ${c.video_title}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  });
+  const names = Object.keys(pub.accounts);
+  groups.forEach((clips) => {
+    const g = document.createElement("div");
+    g.className = "pub-video";
+    const h = document.createElement("h3");
+    h.append(clips[0].video_title || "Untitled");
+    h.append(Object.assign(document.createElement("small"), { textContent: `${clips[0].channel} · ${clips[0].video_date}` }));
+    g.append(h);
+    clips.sort((a, b) => +a.clip_id.split("@")[1] - +b.clip_id.split("@")[1]).forEach((c) => {
+      const locked = LOCKED.has((c.status || "").toLowerCase());
+      const row = document.createElement("div");
+      row.className = "pub-row" + (locked ? " locked" : "");
+      row.dataset.id = c.clip_id;
+      const tick = Object.assign(document.createElement("input"), { type: "checkbox", className: "pick",
+        disabled: locked, title: locked ? `Already ${c.status}` : "Send this clip" });
+      tick.setAttribute("aria-label", `Send ${c.caption}`);
+      tick.onchange = syncSend;
+      const when = Object.assign(document.createElement("span"), { className: "when", textContent: c.start_in_video });
+      const cap = Object.assign(document.createElement("input"), { type: "text", className: "cap", value: c.caption,
+        disabled: locked, maxLength: 150 });
+      cap.setAttribute("aria-label", "Post caption");
+      cap.onchange = () => saveClip(c, { caption: cap.value });
+      const acct = document.createElement("select");
+      acct.className = "acct-pick";
+      acct.disabled = locked;
+      acct.setAttribute("aria-label", "Account");
+      acct.append(new Option(names.length ? "Choose account" : "Add an account first", ""));
+      names.forEach((n) => acct.append(new Option(n, n)));
+      const current = (c.account || "").split(";")[0].trim();
+      if (current && !names.includes(current)) acct.append(new Option(`${current} (not in accounts)`, current));
+      acct.value = current;
+      acct.onchange = () => { saveClip(c, { account: acct.value }); syncSend(); };
+      const badge = Object.assign(document.createElement("span"), {
+        className: `badge ${(c.status || "").toLowerCase()}`, textContent: c.status || "ready",
+        title: c.posted_at ? `Sent for ${c.posted_at}` : "" });
+      const play = Object.assign(document.createElement("a"), { className: "play", target: "_blank",
+        href: "/media/" + c.file.split(/[\\/]/).map(encodeURIComponent).join("/"), title: "Watch this clip" });
+      play.innerHTML = ico("play");
+      play.setAttribute("aria-label", `Watch ${c.caption}`);
+      row.append(tick, when, cap, acct, badge, play);
+      g.append(row);
+    });
+    box.append(g);
+  });
+  syncSend();
+}
+
+async function saveClip(c, change) {
+  $("#pubErr").textContent = "";
+  try {
+    const d = await (await fetch("/api/clips", { method: "POST",
+      body: JSON.stringify({ updates: [{ clip_id: c.clip_id, ...change }] }) })).json();
+    if (d.error) throw new Error(d.error);
+    Object.assign(c, change);
+  } catch (e) { $("#pubErr").textContent = e.message; }
+}
+
+function pickedRows() {
+  return [...document.querySelectorAll("#pubClips .pub-row")].filter((r) => r.querySelector(".pick").checked);
+}
+function syncSend() {
+  const n = pickedRows().length;
+  $("#pubSend").textContent = n ? `Send ${n} clip${n > 1 ? "s" : ""} to Postiz` : "Send to Postiz";
+  $("#pubSend").disabled = !n || !pub.configured;
+  $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
+}
+$("#pubMode").onchange = syncSend;
+$("#pubRefresh").onclick = loadPublish;
+
+$("#pubSend").onclick = async () => {
+  $("#pubErr").textContent = "";
+  const rows = pickedRows();
+  const noAcct = rows.filter((r) => !r.querySelector(".acct-pick").value);
+  if (noAcct.length) { $("#pubErr").textContent = `Choose an account for ${noAcct.length} ticked clip(s).`; return; }
+  const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
+  if (mode === "schedule" && !confirm(`Schedule ${rows.length} clip(s)? Postiz will post them automatically, ` +
+                                      `one every ${every} hour(s), starting in about an hour.`)) return;
+  const ids = rows.map((r) => r.dataset.id);
+  // each ticked clip is saved as "ready" with its caption and account first
+  const updates = rows.map((r) => ({ clip_id: r.dataset.id, caption: r.querySelector(".cap").value,
+                                     account: r.querySelector(".acct-pick").value, status: "ready" }));
+  try {
+    let d = await (await fetch("/api/clips", { method: "POST", body: JSON.stringify({ updates }) })).json();
+    if (d.error) throw new Error(d.error);
+    d = await (await fetch("/api/publish", { method: "POST",
+      body: JSON.stringify({ clip_ids: ids, mode, every_hours: every }) })).json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) { $("#pubErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message; return; }
+  since = 0;
+  watching = true;
+  shownClips = new Set();
+  $("#log").textContent = "";
+  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  poll();
+};
+
 if (location.protocol !== "file:") {
   fetch("/api/config").then((r) => r.json()).then((c) => {
     $("#speakers").value = c.caption_speakers;
@@ -896,6 +1161,7 @@ if (location.protocol !== "file:") {
   })
     .catch(offline);
   poll();
+  loadPublish();
 }
 </script>
 </body>

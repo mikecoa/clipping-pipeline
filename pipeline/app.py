@@ -50,8 +50,11 @@ class Job:
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, args: list[str], sections: int, mode: str, settings: dict[str, str]) -> None:
-        cmd = [sys.executable, "-u", "-m", "pipeline.run", *args, "--skip-publish"]
+    def start(self, args: list[str], sections: int, mode: str, settings: dict[str, str],
+              module: str = "pipeline.run") -> None:
+        # clipping jobs never publish; publishing is its own job (module pipeline.publish)
+        extra = ["--skip-publish"] if module == "pipeline.run" else []
+        cmd = [sys.executable, "-u", "-m", module, *args, *extra]
         kwargs: dict = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -109,6 +112,24 @@ class Job:
             }
 
 
+def publish_progress(lines: list[str], total: int, state: str) -> dict:
+    """Progress of a publish job: one '[publish] <clip_id> -> …' (or '…; skipped') line per clip."""
+    sent = sum(bool(re.match(r"\[publish\] \S+@\d+ -> ", ln)) for ln in lines)
+    skipped = sum(ln.startswith("[publish] ") and ln.endswith("skipped") for ln in lines)
+    error = next((ln for ln in reversed(lines) if ln.startswith(("Postiz ", "Can't update"))
+                  or re.match(r"\w+(Error|Exception): ", ln)), "")
+    stage = f"Sending clip {min(total, sent + skipped + 1)} of {total} to Postiz"
+    if state == "done":
+        stage = f"Done: {sent} clip(s) sent to Postiz" + (f", {skipped} skipped (see log)" if skipped else "")
+    elif state == "cancelled":
+        stage = "Cancelled"
+    elif state == "failed":
+        stage = "Failed, see the log below"
+        error = error or (lines[-1] if lines else "")
+    pct = 100 if state == "done" else min(99, round(100 * (sent + skipped) / max(1, total)))
+    return {"stage": stage, "percent": pct, "model": "", "clips": [], "error": error}
+
+
 def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     """Turn the pipeline's log into a stage label, a 0-100 bar and the clips so far.
 
@@ -116,6 +137,8 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     [clip] transcribing -> [clip] #N (render) -> [export]. Weights: download 1,
     transcribe 1, render + export 2.
     """
+    if mode == "publish":
+        return publish_progress(lines, sections, state)
     downloads = transcribes = renders = exports = 0
     model, clips, stage, error, combined = "", [], "Starting…", "", ""
     for ln in lines:
@@ -184,6 +207,75 @@ def earlier_clips(video_id: str) -> dict:
     clips.sort(key=lambda c: c["start"])
     joined = sorted(str(f.relative_to(root)) for d in folders for f in d.glob("* - all clips.mp4"))
     return {"clips": clips, "joined": joined}
+
+
+# --- Publish (Postiz) ----------------------------------------------------------
+
+def postiz_channels() -> dict:
+    """Connected Postiz channels (a read-only API call; nothing is posted)."""
+    if not env("POSTIZ_API_KEY"):
+        return {"configured": False, "channels": []}
+    from .publish import SUPPORTED, Postiz
+    try:
+        items = Postiz().integrations()
+    except SystemExit as e:  # Postiz returned an error (bad key, rate limit)
+        return {"configured": True, "channels": [], "error": str(e)}
+    except Exception as e:  # noqa: BLE001  network
+        return {"configured": True, "channels": [], "error": f"Can't reach Postiz: {e!s:.200}"}
+    return {"configured": True, "channels": [
+        {"id": i.get("id"), "platform": i.get("identifier"), "name": i.get("name") or i.get("profile"),
+         "disabled": bool(i.get("disabled")), "supported": i.get("identifier") in SUPPORTED}
+        for i in items]}
+
+
+def _accounts_file() -> Path:
+    from .export import ensure_library
+    return ensure_library() / "accounts.json"
+
+
+def load_accounts() -> dict[str, list[str]]:
+    data = json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
+    return {k: list(v.get("postiz_integration_ids", [])) for k, v in data.items()
+            if not k.startswith("_") and k != "ExampleAccount"}
+
+
+def save_accounts(accounts: dict[str, list[str]]) -> None:
+    path = _accounts_file()
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    keep = {k: v for k, v in data.items() if k.startswith("_")}  # the how-to note
+    for name, ids in accounts.items():
+        name = " ".join(str(name).split())
+        if name and not name.startswith("_") and ";" not in name:
+            keep[name] = {"postiz_integration_ids": [str(i) for i in ids]}
+    path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def library_clips() -> list[dict]:
+    """clips.csv rows whose file still exists, newest video first."""
+    from .export import read_sheet
+    root = library_root()
+    rows = [r for r in read_sheet(root / "clips.csv") if r.get("file") and (root / r["file"]).is_file()]
+    rows.sort(key=lambda r: (r.get("video_date", ""), r.get("video_title", ""),
+                             -int((r.get("clip_id") or "@0").partition("@")[2] or 0)), reverse=True)
+    return [{k: r.get(k, "") for k in ("clip_id", "caption", "account", "status", "channel", "video_title",
+                                        "video_date", "start_in_video", "duration_s", "file", "posted_at")}
+            for r in rows]
+
+
+def update_clips(updates: list[dict]) -> None:
+    """Save caption / account / status edits from the app into clips.csv."""
+    from .export import read_sheet, write_sheet
+    path = library_root() / "clips.csv"
+    rows = read_sheet(path)
+    by_id = {r["clip_id"]: r for r in rows}
+    for u in updates:
+        row = by_id.get(u.get("clip_id"))
+        if not row:
+            continue
+        for k in ("caption", "account", "status"):
+            if k in u:
+                row[k] = " ".join(str(u[k]).split())
+    write_sheet(path, rows)
 
 
 def video_info(url: str) -> dict:
@@ -295,6 +387,11 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/config":
             self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all"),
                         "ai_titles": env("CLIP_TITLES", "") == "ollama"})
+        elif u.path == "/api/publish-info":
+            try:
+                self._json({**postiz_channels(), "accounts": load_accounts(), "clips": library_clips()})
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/status":
             self._json(JOB.status(int(q.get("since", ["0"])[0])))
         elif u.path == "/api/info":
@@ -314,6 +411,20 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/cancel":
             JOB.cancel()
             self._json({"ok": True})
+        elif u.path == "/api/accounts":
+            try:
+                save_accounts(self._body().get("accounts") or {})
+                self._json({"ok": True, "accounts": load_accounts()})
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/clips":
+            try:
+                update_clips(self._body().get("updates") or [])
+                self._json({"ok": True})
+            except (Exception, SystemExit) as e:  # SystemExit: clips.csv is open in Excel
+                self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/publish":
+            self._publish(self._body())
         elif u.path == "/api/suggest-titles":
             req = self._body()
             try:
@@ -328,6 +439,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
         else:
             self.send_error(404)
+
+    def _publish(self, req: dict) -> None:
+        """Send the ticked clips to Postiz as drafts (or scheduled posts)."""
+        if JOB.running:
+            return self._json({"error": "A job is already running."}, 409)
+        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+", str(i))]
+        if not ids:
+            return self._json({"error": "Tick at least one clip."}, 400)
+        mode = req.get("mode")
+        if mode not in ("draft", "schedule"):  # posting immediately stays a CLI-only choice
+            return self._json({"error": "Choose drafts or scheduled."}, 400)
+        try:
+            every = min(168.0, max(0.25, float(req.get("every_hours") or 6)))
+        except ValueError:
+            every = 6.0
+        args = ["--sheet", "--mode", mode, "--every-hours", f"{every:g}", "--clip-ids", ",".join(ids)]
+        JOB.start(args, len(ids), "publish", {}, module="pipeline.publish")
+        self._json({"ok": True})
 
     def _start(self, req: dict) -> None:
         if JOB.running:

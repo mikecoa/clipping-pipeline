@@ -128,7 +128,8 @@ def publish(video_dir: Path, mode: str, start: datetime, every: timedelta) -> No
         when += every
 
 
-def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: str | None = None) -> None:
+def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: str | None = None,
+                  clip_ids: set[str] | None = None) -> None:
     """Publish from ~/Desktop/Clipping/clips.csv: every row with status "ready" and an
     account goes to that account's Postiz channels (accounts.json). Rows are
     updated with their new status so nothing is posted twice."""
@@ -142,6 +143,12 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
     todo = [r for r in rows if r.get("status", "").strip().lower() == "ready" and r.get("account", "").strip()]
     if only_account:
         todo = [r for r in todo if only_account in [a.strip() for a in r["account"].split(";")]]
+    if clip_ids is not None:  # the app sends the clips you ticked
+        todo = [r for r in todo if r["clip_id"] in clip_ids]
+    missing = [r for r in todo if not (root / r["file"]).is_file()]
+    for r in missing:
+        print(f"[publish] {r['clip_id']}: file not found ({r['file']}); skipped")
+    todo = [r for r in todo if r not in missing]
     if not todo:
         print("[publish] no rows with status 'ready' and an account in clips.csv")
         return
@@ -191,6 +198,7 @@ def main() -> None:
     ap.add_argument("--sheet", action="store_true",
                     help="publish rows marked 'ready' in ~/Desktop/Clipping/clips.csv to their accounts")
     ap.add_argument("--account", help="with --sheet: only this account")
+    ap.add_argument("--clip-ids", help="with --sheet: only these clip_ids (comma-separated)")
     ap.add_argument("--mode", choices=["draft", "schedule", "now"], default=env("POST_MODE", "draft"))
     ap.add_argument("--start", help="ISO time of first post (UTC). Default: 1 hour from now")
     ap.add_argument("--every-hours", type=float, default=float(env("POST_EVERY_HOURS", "6")))
@@ -204,7 +212,8 @@ def main() -> None:
     start = (datetime.fromisoformat(a.start.replace("Z", "+00:00")) if a.start
              else datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(timezone.utc)
     if a.sheet:
-        publish_sheet(a.mode, start, timedelta(hours=a.every_hours), a.account)
+        ids = {i.strip() for i in a.clip_ids.split(",") if i.strip()} if a.clip_ids else None
+        publish_sheet(a.mode, start, timedelta(hours=a.every_hours), a.account, ids)
         return
     if not a.video_dir:
         ap.error("video_dir is required (or use --sheet)")

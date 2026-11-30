@@ -205,6 +205,20 @@ Re-export everything already processed to the Desktop library:
 python -m pipeline.export --all
 ```
 
+## Publishing from the app
+
+The app's **Publish to Postiz** section lists every clip in your Clipping folder, newest
+video first. Once `POSTIZ_API_KEY` is in `.env` (restart the app after adding it):
+
+1. Open **Accounts**, add an account (e.g. `WindahClips`) and tick the Postiz channels
+   it posts to, then **Save accounts** (this writes `accounts.json`).
+2. Tick the clips to send, pick an account for each, and edit the caption if you like
+   (saved to `clips.csv` as you type).
+3. **Send** as **Drafts** (you approve each post in Postiz) or **Scheduled** (Postiz posts
+   one every N hours). Sent clips are marked drafted/scheduled and can't be sent twice.
+   Clips whose file you deleted are skipped. Posting immediately is left to the command
+   line (`--mode now`).
+
 ## Managing several clipping accounts
 
 1. In Postiz, connect every account's YouTube/TikTok/Instagram channels, then list their ids:
