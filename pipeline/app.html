@@ -119,6 +119,12 @@
         </select>
       </label>
       <label><input type="checkbox" id="combine"> Also join the clips into one video</label>
+      <label>with
+        <select id="transition" disabled>
+          <option value="fade">fades between clips</option>
+          <option value="cut">straight cuts</option>
+        </select>
+      </label>
     </div>
 
     <div class="row" style="margin-top:16px">
@@ -283,6 +289,8 @@ $("#load").onclick = async () => {
 $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load").click(); });
 
 // --- start / cancel / progress ---
+$("#combine").onchange = () => { $("#transition").disabled = !$("#combine").checked; };
+
 $("#start").onclick = async () => {
   $("#startErr").textContent = "";
   if (mode === "peaks" && hasPeaks === false) {
@@ -290,6 +298,7 @@ $("#start").onclick = async () => {
     return;
   }
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked,
+                 transition: $("#transition").value,
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   let d;
   try { d = await (await fetch("/api/start", { method: "POST", body: JSON.stringify(body) })).json(); }

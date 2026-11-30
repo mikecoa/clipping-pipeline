@@ -278,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e)}, 400)
         if req.get("combine"):
             args.append("--combine")
+            if req.get("transition") in ("fade", "cut"):
+                args += ["--transition", req["transition"]]
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]

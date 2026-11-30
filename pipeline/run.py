@@ -31,6 +31,8 @@ def main() -> None:
                     help="clip exactly these start-end ranges, e.g. 1:47:36-1:48:30,2:03:00-2:04:10")
     ap.add_argument("--combine", action="store_true",
                     help="also join each video's clips into one video (in time order)")
+    ap.add_argument("--transition", choices=["fade", "cut"],
+                    help="with --combine: between clips (default COMBINE_TRANSITION, else fade)")
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
@@ -56,7 +58,7 @@ def main() -> None:
         export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
     if a.combine:
         from .combine import combine
-        combine(video_dirs)
+        combine(video_dirs, a.transition)
 
     if a.skip_publish:
         return

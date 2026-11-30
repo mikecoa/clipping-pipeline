@@ -11,11 +11,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 from pathlib import Path
 
 from .captions import encoder_args, find_ffmpeg
-from .common import load_env, read_manifest
+from .common import env, load_env, read_manifest
 from .export import _video_id, _video_meta, library_root, safe_name
 
 
@@ -33,15 +34,46 @@ def _pieces(clips: list[dict]) -> list[tuple[str, float, float]]:
     return pieces
 
 
-def join(pieces: list[tuple[str, float, float]], out: Path) -> None:
-    inputs, graph, labels = [], [], ""
+def _probe(file: str) -> tuple[float, str]:
+    """(duration in seconds, frame rate like '60/1') of a rendered clip."""
+    ff = Path(find_ffmpeg())
+    probe = ff.with_name(ff.name.replace("ffmpeg", "ffprobe"))
+    probe = str(probe) if probe.exists() else (shutil.which("ffprobe") or "ffprobe")
+    out = subprocess.run([probe, "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=r_frame_rate:format=duration",
+                          "-of", "default=nw=1", file], capture_output=True, text=True).stdout
+    info = dict(ln.split("=", 1) for ln in out.split() if "=" in ln)
+    return float(info.get("duration", 0)), info.get("r_frame_rate", "30/1")
+
+
+def join(pieces: list[tuple[str, float, float]], out: Path,
+         transition: str = "fade", fade: float = 0.5) -> None:
+    """Concatenate the pieces. transition="fade" cross-fades picture and sound
+    for `fade` seconds between clips; "cut" butts them straight together."""
+    inputs, graph = [], []
+    fps = _probe(pieces[0][0])[1]
+    lengths = []
     for i, (file, skip, _) in enumerate(pieces):
         inputs += ["-i", str(Path(file).resolve())]
-        graph.append(f"[{i}:v]trim=start={skip:.3f},setpts=PTS-STARTPTS,setsar=1[v{i}]")
+        lengths.append(_probe(file)[0] - skip)
+        graph.append(f"[{i}:v]trim=start={skip:.3f},setpts=PTS-STARTPTS,"
+                     f"fps={fps},settb=AVTB,setsar=1,format=yuv420p[v{i}]")
         graph.append(f"[{i}:a]atrim=start={skip:.3f},asetpts=PTS-STARTPTS,"
                      f"aresample=44100,aformat=channel_layouts=stereo[a{i}]")
-        labels += f"[v{i}][a{i}]"
-    graph.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[v][a]")
+    # a fade can't be longer than half the shortest clip
+    fade = min(fade, min(lengths) / 2) if transition == "fade" else 0
+    if fade < 0.05:
+        labels = "".join(f"[v{i}][a{i}]" for i in range(len(pieces)))
+        graph.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[v][a]")
+    else:
+        v, a, t = "[v0]", "[a0]", lengths[0]
+        for i in range(1, len(pieces)):
+            last = i == len(pieces) - 1
+            nv, na = ("[v]", "[a]") if last else (f"[vx{i}]", f"[ax{i}]")
+            graph.append(f"{v}[v{i}]xfade=transition=fade:duration={fade:.3f}:"
+                         f"offset={t - fade:.3f}{nv}")
+            graph.append(f"{a}[a{i}]acrossfade=d={fade:.3f}{na}")
+            v, a, t = nv, na, t - fade + lengths[i]
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.stem + ".part.mp4")
     cmd = [find_ffmpeg(), "-y", "-loglevel", "error", *inputs,
@@ -51,8 +83,11 @@ def join(pieces: list[tuple[str, float, float]], out: Path) -> None:
     tmp.replace(out)
 
 
-def combine(video_dirs: list[Path]) -> list[Path]:
-    """One combined video per source video (peak sections of the same video join up)."""
+def combine(video_dirs: list[Path], transition: str | None = None) -> list[Path]:
+    """One combined video per source video (peak sections of the same video join up).
+    transition: "fade" or "cut" (default COMBINE_TRANSITION, else fade)."""
+    transition = transition or env("COMBINE_TRANSITION", "fade")
+    fade = float(env("COMBINE_FADE_SECONDS", "0.5"))
     groups: dict[str, list[tuple[Path, dict, dict]]] = {}
     for d in video_dirs:
         d = Path(d).resolve()
@@ -74,8 +109,9 @@ def combine(video_dirs: list[Path]) -> list[Path]:
         out = folder / (safe_name(f"{date} {title}", 80) + " - all clips.mp4")
         pieces = _pieces(clips)
         total = sum(p[2] for p in pieces)
-        print(f"[combine] joining {len(pieces)} clips ({total:.0f}s)", flush=True)
-        join(pieces, out)
+        how = f"{fade:g}s fades" if transition == "fade" else "straight cuts"
+        print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
+        join(pieces, out, transition, fade)
         try:
             print(f"[combine] {out.relative_to(library_root())}", flush=True)
         except ValueError:
@@ -88,7 +124,10 @@ def main() -> None:
     load_env()
     ap = argparse.ArgumentParser()
     ap.add_argument("video_dirs", type=Path, nargs="+")
-    combine(ap.parse_args().video_dirs)
+    ap.add_argument("--transition", choices=["fade", "cut"],
+                    help="between clips (default COMBINE_TRANSITION, else fade)")
+    a = ap.parse_args()
+    combine(a.video_dirs, a.transition)
 
 
 if __name__ == "__main__":
