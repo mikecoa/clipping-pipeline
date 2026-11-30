@@ -271,18 +271,22 @@ def _box(spec: str) -> tuple[str, str, str, str]:
     return (f"iw*{w}/1920", f"ih*{h}/1080", f"iw*{x}/1920", f"ih*{y}/1080")
 
 
-def layout_filter(layout: str) -> str:
+DEFAULT_FACECAM_BOX = "1500,740,420,280"
+
+
+def layout_filter(layout: str, facecam_box: str | None = None) -> str:
     """ffmpeg filter graph from input [0:v] to a 1080x1920 stream labelled [v].
 
     layouts:
       track  - input is already 9:16 (ClipsAI face tracking); just scale/pad
       center - centre crop of a 16:9 source
-      split  - gameplay on top, facecam (FACECAM_BOX) on the bottom
+      split  - gameplay on top, facecam (facecam_box, else FACECAM_BOX) on the bottom
     """
     if layout == "split":
         top = int(env("SPLIT_TOP_HEIGHT", "1200"))
         bottom = H - top
-        cw, ch, cx, cy = _box(env("FACECAM_BOX", "1500,740,420,280"))
+        box = facecam_box or env("FACECAM_BOX", DEFAULT_FACECAM_BOX)
+        cw, ch, cx, cy = _box(DEFAULT_FACECAM_BOX if box == "auto" else box)
         return (
             "[0:v]split=2[g][c];"
             # gameplay: centre crop to the top panel's shape, full source height
@@ -299,9 +303,10 @@ def layout_filter(layout: str) -> str:
             f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1[v]")
 
 
-def render(video_in: Path, video_out: Path, layout: str, ass_file: Path | None = None) -> Path:
+def render(video_in: Path, video_out: Path, layout: str, ass_file: Path | None = None,
+           facecam_box: str | None = None) -> Path:
     """Lay out to 1080x1920 and (optionally) burn subtitles, in one ffmpeg pass."""
-    graph = layout_filter(layout)
+    graph = layout_filter(layout, facecam_box)
     if ass_file is not None:
         # Run inside the .ass folder and pass a bare filename: the subtitles filter
         # chokes on spaces/colons in paths (e.g. "Application Support").
@@ -316,16 +321,17 @@ def render(video_in: Path, video_out: Path, layout: str, ass_file: Path | None =
     return video_out
 
 
-def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track") -> Path:
-    return render(video_in, video_out, layout, ass_file)
+def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track",
+         facecam_box: str | None = None) -> Path:
+    return render(video_in, video_out, layout, ass_file, facecam_box)
 
 
 def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
                  video_out: Path, layout: str = "track", is_streamer=None,
-                 speakers: str = "all") -> Path:
+                 speakers: str = "all", facecam_box: str | None = None) -> Path:
     # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
     words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer)
     ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all")
-    return burn(video_in, ass, video_out, layout)
+    return burn(video_in, ass, video_out, layout, facecam_box)

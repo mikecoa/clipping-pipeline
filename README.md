@@ -109,8 +109,10 @@ Changing the model re-transcribes the next time a video is processed.
   accepted terms of `pyannote/speaker-diarization-community-1`. Misses happen: a
   short shouted English line of his can land with the game, and a male game
   voice close to his can land with him.
-- `LAYOUT`: `split` for streams with a facecam (set `FACECAM_BOX` to where the
-  facecam sits on a 1920x1080 frame), `track` for podcasts/interviews, `center`.
+- `LAYOUT`: `split` for streams with a facecam, `track` for podcasts/interviews, `center`.
+- `FACECAM_BOX`: `auto` (finds the camera in each clip: the face that stays in
+  one spot) or a fixed `x,y,w,h` on a 1920x1080 frame. Streamers move their camera
+  between streams and even within one (e.g. a bigger cam during the intro).
 - `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU (on a Mac,
   set `large-v3-turbo` for usable non-English captions).
 - `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.

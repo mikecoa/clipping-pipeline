@@ -30,8 +30,8 @@ from clipsai import AudioVideoFile, ClipFinder, MediaEditor, Transcriber, resize
 from clipsai.filesys.json_file import JSONFile
 from clipsai.transcribe.transcription import Transcription
 
-from . import bilingual, compat, speakers
-from .captions import add_captions, clean_text, find_ffmpeg, render
+from . import bilingual, compat, facecam, speakers
+from .captions import DEFAULT_FACECAM_BOX, add_captions, clean_text, find_ffmpeg, render
 from .common import env, load_env, read_manifest, write_manifest
 
 compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
@@ -145,6 +145,20 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     return transcription
 
 
+def _facecam_box(video_dir: Path, manifest: dict, src: Path) -> str | None:
+    """FACECAM_BOX=auto: find the facecam once per video, saved in the manifest."""
+    if manifest.get("facecam_box"):
+        return manifest["facecam_box"]
+    box, why = facecam.detect(src)
+    if box is None:
+        print(f"[clip] facecam not found ({why}); using {DEFAULT_FACECAM_BOX}")
+        return None
+    print(f"[clip] facecam at {box} ({why})")
+    manifest["facecam_box"] = box
+    write_manifest(video_dir, manifest)
+    return box
+
+
 def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     video_dir = video_dir.resolve()
     manifest = read_manifest(video_dir)
@@ -181,6 +195,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     else:
         picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
 
+    facecam_box = None
+    if layout == "split" and env("FACECAM_BOX", "") == "auto":
+        facecam_box = _facecam_box(video_dir, manifest, src)
+
     out_dir = video_dir / "clips"
     out_dir.mkdir(exist_ok=True)
     editor = MediaEditor()
@@ -216,11 +234,17 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             )
             layout_in = vertical
 
+        box = facecam_box
+        if facecam_box:  # auto: the camera can move within a stream, so check this clip
+            clip_box, why = facecam.detect(src, start, end, samples=20)
+            if clip_box and clip_box != facecam_box:
+                print(f"[clip] #{i}: facecam here at {clip_box} ({why})")
+            box = clip_box or facecam_box
         if captions_on:
             add_captions(layout_in, transcription.words, start, end, final, layout,
-                         is_streamer, speakers_mode)
+                         is_streamer, speakers_mode, box)
         else:
-            render(layout_in, final, layout)
+            render(layout_in, final, layout, facecam_box=box)
         for tmp in {raw, layout_in}:
             tmp.unlink(missing_ok=True)
 
