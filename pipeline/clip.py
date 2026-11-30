@@ -95,12 +95,8 @@ def pick_clips(transcription, top: int, min_len: float, max_len: float,
 
 def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     """Transcribe with WhisperX, or reuse the saved transcript.json (so clips can
-    be re-cut or re-styled without transcribing again)."""
-    if cache.exists():
-        print(f"[clip] reusing saved transcript ({cache.name})")
-        return Transcription(JSONFile(str(cache)))
-
-    print(f"[clip] transcribing {src.name}…")
+    be re-cut or re-styled without transcribing again). The model that made it is
+    saved next to it; changing WHISPER_MODEL transcribes again."""
     # ClipsAI defaults to the "tiny" Whisper model without a CUDA GPU, which is too
     # inaccurate for captions. auto = large-v3 on an NVIDIA GPU, small on CPU.
     import torch
@@ -108,6 +104,15 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     model_size = env("WHISPER_MODEL", "auto")
     if model_size == "auto":
         model_size = "large-v3" if on_gpu else "small"
+    model_file = cache.with_suffix(".model")
+    cached_model = model_file.read_text().strip() if model_file.exists() else "unknown"
+    if cache.exists() and cached_model == model_size:
+        print(f"[clip] reusing saved transcript ({cache.name}, Whisper {model_size})")
+        return Transcription(JSONFile(str(cache)))
+    if cache.exists():
+        print(f"[clip] saved transcript was made with Whisper {cached_model}; redoing with {model_size}")
+
+    print(f"[clip] transcribing {src.name}…")
     print(f"[clip] Whisper model: {model_size} on {'GPU' if on_gpu else 'CPU'}")
     transcription = Transcriber(
         model_size=model_size,
@@ -116,6 +121,7 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     ).transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
                  batch_size=int(env("WHISPER_BATCH_SIZE", "16")))
     transcription.store_as_json_file(str(cache))
+    model_file.write_text(model_size)
     return transcription
 
 
@@ -142,7 +148,11 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
     transcription = _transcribe(src, video_dir / "transcript.json", lang, device)
 
-    picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
+    if manifest.get("exact_clip"):  # hand-picked range (fetch --ranges): keep all of it
+        dur = float(manifest["duration"])
+        picked = [{"start": 0.0, "end": dur, "text": _words_text(transcription, 0.0, dur)}]
+    else:
+        picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
 
     out_dir = video_dir / "clips"
     out_dir.mkdir(exist_ok=True)

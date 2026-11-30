@@ -2,7 +2,7 @@
 
 Usage:
     python -m pipeline.doctor           # quick checks
-    python -m pipeline.doctor --gpu     # also run a tiny Whisper model on the GPU
+    python -m pipeline.doctor --gpu     # also transcribe with a tiny Whisper model on the GPU
 
 Prints one line per check: OK / WARN / FAIL, with the fix for anything wrong.
 """
@@ -28,7 +28,7 @@ def check(name: str, status: str, detail: str = "") -> None:
 def main() -> None:
     load_env()
     ap = argparse.ArgumentParser()
-    ap.add_argument("--gpu", action="store_true", help="load a tiny Whisper model on CUDA as a real test")
+    ap.add_argument("--gpu", action="store_true", help="run a tiny Whisper model on CUDA as a real test")
     a = ap.parse_args()
     win = sys.platform == "win32"
 
@@ -104,12 +104,16 @@ def main() -> None:
 
     if a.gpu:
         try:
+            import numpy as np
             import torch  # loads cuDNN/cuBLAS DLLs that CTranslate2 needs on Windows
             from faster_whisper import WhisperModel
-            WhisperModel("tiny", device="cuda", compute_type="float16")
-            check("Whisper on GPU (tiny model load)", "OK")
+            model = WhisperModel("tiny", device="cuda", compute_type="float16")
+            # loading alone doesn't launch kernels; decode 2 s of silence so cuDNN/cuBLAS really run
+            segments, _ = model.transcribe(np.zeros(32000, dtype=np.float32), language="en", beam_size=1)
+            list(segments)
+            check("Whisper on GPU (tiny model, real inference)", "OK")
         except Exception as e:  # noqa: BLE001
-            check("Whisper on GPU (tiny model load)", "FAIL",
+            check("Whisper on GPU (tiny model, real inference)", "FAIL",
                   f"{e!s:.200} — fallback: set CLIPSAI_DEVICE=cpu in .env "
                   "(see README, Windows troubleshooting)")
 

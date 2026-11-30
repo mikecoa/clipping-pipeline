@@ -221,6 +221,7 @@ def encoder_args() -> list[str]:
                           "-rc", "vbr", "-cq", "21", "-b:v", "0"]
     else:
         _encoder_cache = ["-c:v", choice, "-preset", "medium", "-crf", "20"]
+    print(f"[render] video encoder: {choice}", flush=True)
     return _encoder_cache
 
 
