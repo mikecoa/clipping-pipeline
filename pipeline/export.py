@@ -165,6 +165,10 @@ def export(video_dir: Path) -> list[dict]:
             f"Transcript:\n{c.get('text', '')}\n", encoding="utf-8")
 
         row = rows.get(clip_id, {})
+        old = row.get("file")
+        if old and old != str(dest.relative_to(root)):  # re-rendered under a new name
+            for f in (root / old, (root / old).with_suffix(".txt")):
+                f.unlink(missing_ok=True)
         row.update({
             "clip_id": clip_id,
             "channel": channel,

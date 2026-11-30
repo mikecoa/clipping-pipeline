@@ -25,9 +25,11 @@ import re
 from pathlib import Path
 
 from clipsai import AudioVideoFile, ClipFinder, MediaEditor, Transcriber, resize
+from clipsai.filesys.json_file import JSONFile
+from clipsai.transcribe.transcription import Transcription
 
 from . import compat
-from .captions import add_captions, find_ffmpeg, render
+from .captions import add_captions, clean_text, find_ffmpeg, render
 from .common import env, load_env, read_manifest, write_manifest
 
 compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
@@ -91,23 +93,14 @@ def pick_clips(transcription, top: int, min_len: float, max_len: float,
     return picked
 
 
-def process(video_dir: Path, top: int) -> list[dict]:
-    video_dir = video_dir.resolve()
-    manifest = read_manifest(video_dir)
-    src = Path(manifest.get("source_file") or video_dir / "source.mp4").resolve()
-    if not src.exists():
-        raise SystemExit(f"No source video at {src}; run pipeline.fetch first")
+def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
+    """Transcribe with WhisperX, or reuse the saved transcript.json (so clips can
+    be re-cut or re-styled without transcribing again)."""
+    if cache.exists():
+        print(f"[clip] reusing saved transcript ({cache.name})")
+        return Transcription(JSONFile(str(cache)))
 
-    min_len = float(env("CLIP_MIN_SECONDS", "20"))
-    max_len = float(env("CLIP_MAX_SECONDS", "75"))
-    layout = env("LAYOUT", "split")
-    lang = env("TRANSCRIBE_LANG") or None   # e.g. "en", "id"; None = autodetect
-    device = env("CLIPSAI_DEVICE") or None  # "cuda" | "cpu" | None (auto)
-    captions_on = env("CAPTIONS", "1") == "1"
-    hf_token = env("PYANNOTE_AUTH_TOKEN", required=True) if layout == "track" else None
-    find_ffmpeg()  # fail now, not after a long transcription
-
-    print(f"[clip] transcribing {src.name} (slow on CPU)…")
+    print(f"[clip] transcribing {src.name}…")
     # ClipsAI defaults to the "tiny" Whisper model without a CUDA GPU, which is too
     # inaccurate for captions. auto = large-v3 on an NVIDIA GPU, small on CPU.
     import torch
@@ -122,6 +115,32 @@ def process(video_dir: Path, top: int) -> list[dict]:
         precision="float16" if on_gpu else "int8",
     ).transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
                  batch_size=int(env("WHISPER_BATCH_SIZE", "16")))
+    transcription.store_as_json_file(str(cache))
+    return transcription
+
+
+def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
+    video_dir = video_dir.resolve()
+    manifest = read_manifest(video_dir)
+    if redo:  # re-render: forget finished clips (transcript.json is kept)
+        for c in manifest.get("clips", []):
+            Path(c["file"]).unlink(missing_ok=True)
+        manifest["clips"] = []
+        write_manifest(video_dir, manifest)
+    src = Path(manifest.get("source_file") or video_dir / "source.mp4").resolve()
+    if not src.exists():
+        raise SystemExit(f"No source video at {src}; run pipeline.fetch first")
+
+    min_len = float(env("CLIP_MIN_SECONDS", "20"))
+    max_len = float(env("CLIP_MAX_SECONDS", "75"))
+    layout = env("LAYOUT", "split")
+    lang = env("TRANSCRIBE_LANG") or None   # e.g. "en", "id"; None = autodetect
+    device = env("CLIPSAI_DEVICE") or None  # "cuda" | "cpu" | None (auto)
+    captions_on = env("CAPTIONS", "1") == "1"
+    hf_token = env("PYANNOTE_AUTH_TOKEN", required=True) if layout == "track" else None
+    find_ffmpeg()  # fail now, not after a long transcription
+
+    transcription = _transcribe(src, video_dir / "transcript.json", lang, device)
 
     picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
 
@@ -174,8 +193,8 @@ def process(video_dir: Path, top: int) -> list[dict]:
             "end": end,
             "start_in_original": offset + start,
             "end_in_original": offset + end,
-            "text": p["text"],
-            "caption": _caption_from_text(p["text"]),
+            "text": clean_text(p["text"]),
+            "caption": _caption_from_text(clean_text(p["text"])),
             "posted": False,
         })
         manifest["clips"] = results
@@ -189,8 +208,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("video_dir", type=Path)
     ap.add_argument("--top", type=int, default=int(env("CLIPS_PER_VIDEO", "5")))
+    ap.add_argument("--redo", action="store_true",
+                    help="re-render this video's clips (reuses the saved transcript)")
     a = ap.parse_args()
-    for c in process(a.video_dir, a.top):
+    for c in process(a.video_dir, a.top, a.redo):
         print(f"  {c['file']}  — {c['caption']}")
 
 

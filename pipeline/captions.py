@@ -12,6 +12,7 @@ no second speech-to-text pass is needed:
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -49,7 +50,45 @@ def words_in_range(transcription_words, clip_start: float, clip_end: float) -> l
         if e <= clip_start or s >= clip_end:
             continue
         out.append(Word(text, max(0.0, s - clip_start), min(clip_end, e) - clip_start))
+    return drop_repeats(out)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^\w-]", "", text.lower())
+
+
+def drop_repeats(words: list, max_run: int | None = None) -> list:
+    """Remove Whisper repetition loops ("berhenti berhenti berhenti ..."): keep at
+    most `max_run` identical words in a row. Works on Word objects or strings."""
+    max_run = max_run or int(env("CAPTION_MAX_REPEAT", "2"))
+    out, run, prev = [], 0, None
+    for w in words:
+        key = _norm(w if isinstance(w, str) else w.text)
+        run = run + 1 if key and key == prev else 1
+        prev = key
+        if run <= max_run:
+            out.append(w)
     return out
+
+
+def clean_text(text: str) -> str:
+    """Same repetition clean-up for the clip's transcript/caption text."""
+    return " ".join(drop_repeats(text.split()))
+
+
+def _chunks(words: list[Word], per_chunk: int, max_chars: int) -> list[list[Word]]:
+    """Group words for on-screen captions: at most `per_chunk` words and
+    `max_chars` characters, so long words don't wrap onto 2-3 lines."""
+    chunks, cur = [], []
+    for w in words:
+        width = sum(len(x.text) + 1 for x in cur) + len(w.text)
+        if cur and (len(cur) >= per_chunk or width > max_chars):
+            chunks.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        chunks.append(cur)
+    return chunks
 
 
 def _ts(t: float) -> str:
@@ -98,7 +137,7 @@ Style: Cap,{font},{size},{base},{base},&H00000000,&H80000000,-1,0,0,0,100,100,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
-    chunks = [words[i:i + per_chunk] for i in range(0, len(words), per_chunk)]
+    chunks = _chunks(words, per_chunk, int(env("CAPTION_MAX_CHARS", "18")))
     for ci, chunk in enumerate(chunks):
         texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
         next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
