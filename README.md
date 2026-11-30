@@ -91,8 +91,11 @@ Changing the model re-transcribes the next time a video is processed.
   Also speeds up model downloads. For `LAYOUT=track`, first accept the terms of
   `pyannote/speaker-diarization-community-1` on Hugging Face.
 - `TRANSCRIBE_LANG`: `id`, `en`, … or blank to auto-detect. Whisper uses one
-  language per section: with `id`, English game cutscene dialogue gets *translated*
-  into Indonesian captions rather than transcribed.
+  language per section: with `id` alone, English game cutscene dialogue gets
+  *translated* into Indonesian captions rather than transcribed.
+- `TRANSCRIBE_PROMPT`: a line written the way the stream talks, mixing its
+  languages (see `.env.example`). It makes Whisper keep English lines English and
+  Indonesian lines Indonesian. Changing it re-transcribes.
 - `LAYOUT`: `split` for streams with a facecam (set `FACECAM_BOX` to where the
   facecam sits on a 1920x1080 frame), `track` for podcasts/interviews, `center`.
 - `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU (on a Mac,
