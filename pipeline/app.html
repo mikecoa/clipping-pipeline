@@ -258,6 +258,15 @@
                     color: var(--text); border: 1px solid var(--line-strong); }
   .pub-row.locked input[type=text], .pub-row.locked select { opacity: .6; }
   .pub-actions { align-items: flex-end; }
+  .acct .sub-label { font-size: .8125rem; color: var(--muted); margin: 6px 0 0; }
+  .pub-targets { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .field-label { display: block; font-size: .875rem; font-weight: 600; margin-bottom: 6px; }
+  .target { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+            border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer; font-size: .9375rem; }
+  .target:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .target small { color: var(--muted); }
+  .pub-row .sent-to { font-size: .8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+                      white-space: nowrap; }
   @media (max-width: 760px) {
     .pub-row { grid-template-columns: 28px 64px minmax(0, 1fr) 36px; }
     .pub-row select, .pub-row .badge { grid-column: 3; }
@@ -464,15 +473,16 @@
     <p id="pubError" class="err"></p>
 
     <details id="pubAccounts" class="pub-accounts" hidden>
-      <summary>Accounts <span class="hint" id="accountsCount"></span></summary>
-      <p class="hint">An account is a set of channels that post the same clips (for example one YouTube,
-        one TikTok and one Instagram). Pick one per clip below.</p>
+      <summary>Account sets <span class="hint" id="accountsCount"></span></summary>
+      <p class="hint">An account set is a group of your channels that post the same clips, for example
+        "Windah Clips" = a YouTube channel + a TikTok account. Link a set to the streamers it's for and
+        it's picked automatically when you tick their clips.</p>
       <div id="accountList"></div>
       <div class="row" style="margin-top:10px">
-        <label for="newAccount" class="sr-only">New account name</label>
-        <input type="text" id="newAccount" placeholder="New account name, e.g. WindahClips" style="flex:1;min-width:200px">
-        <button id="addAccount"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add account</button>
-        <button id="saveAccounts" class="primary">Save accounts</button>
+        <label for="newAccount" class="sr-only">New account set name</label>
+        <input type="text" id="newAccount" placeholder="New set name, e.g. Windah Clips" style="flex:1;min-width:200px">
+        <button id="addAccount"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add set</button>
+        <button id="saveAccounts" class="primary">Save sets</button>
         <span id="accountsMsg" class="hint"></span>
       </div>
     </details>
@@ -482,6 +492,10 @@
     </label>
     <div id="pubClips"><p class="empty">Loading your clips…</p></div>
 
+    <div class="pub-targets">
+      <span class="field-label">Send the ticked clips to</span>
+      <div id="pubTargets" class="chips"></div>
+    </div>
     <div class="actions pub-actions">
       <label class="field">Send as
         <select id="pubMode">
@@ -998,48 +1012,75 @@ async function loadPublish() {
   renderPubClips();
 }
 
+function streamersInLibrary() {
+  const all = new Set(pub.clips.map((c) => c.channel).filter(Boolean));
+  Object.values(pub.accounts).forEach((a) => a.streamers.forEach((x) => all.add(x)));
+  return [...all].sort();
+}
+function setPlatforms(name) {
+  const ids = new Set(pub.accounts[name].ids);
+  const kinds = pub.channels.filter((c) => ids.has(c.id)).map((c) => PLATFORM[c.platform] || c.platform);
+  return [...new Set(kinds)].join(" + ") || "no channels yet";
+}
+function checkList(items, isOn, onToggle) {
+  const list = document.createElement("div");
+  list.className = "chans";
+  items.forEach(([value, label]) => {
+    const lab = document.createElement("label");
+    lab.className = "check";
+    const cb = Object.assign(document.createElement("input"), { type: "checkbox", value, checked: isOn(value) });
+    cb.onchange = () => onToggle(value, cb.checked);
+    lab.append(cb, " " + label);
+    list.append(lab);
+  });
+  return list;
+}
+
 function renderAccounts() {
   const names = Object.keys(pub.accounts);
   $("#accountsCount").textContent = `(${names.length})`;
   if (!names.length) $("#pubAccounts").open = true;
   const chans = pub.channels.filter((c) => c.supported && !c.disabled);
-  $("#accountList").innerHTML = names.length ? "" : '<p class="hint">No accounts yet: add one below.</p>';
+  const streamers = streamersInLibrary();
+  $("#accountList").innerHTML = names.length ? "" : '<p class="hint">No account sets yet: add one below.</p>';
   names.forEach((name) => {
+    const set = pub.accounts[name];
     const div = document.createElement("div");
     div.className = "acct";
     const head = document.createElement("div");
     head.className = "acct-head";
     head.append(name);
     const rm = Object.assign(document.createElement("button"), { className: "ghost", textContent: "Remove" });
-    rm.onclick = () => { delete pub.accounts[name]; renderAccounts(); renderPubClips(); };
+    rm.onclick = () => { delete pub.accounts[name]; targets.delete(name); renderAccounts(); };
     head.append(rm);
-    const list = document.createElement("div");
-    list.className = "chans";
-    if (!chans.length) list.innerHTML = '<span class="hint">No YouTube, TikTok or Instagram channels are connected in Postiz.</span>';
-    chans.forEach((c) => {
-      const lab = document.createElement("label");
-      lab.className = "check";
-      const cb = Object.assign(document.createElement("input"), { type: "checkbox", value: c.id,
-                                                                  checked: pub.accounts[name].includes(c.id) });
-      cb.onchange = () => {
-        const ids = new Set(pub.accounts[name]);
-        if (cb.checked) ids.add(c.id); else ids.delete(c.id);
-        pub.accounts[name] = [...ids];
-      };
-      lab.append(cb, ` ${PLATFORM[c.platform] || c.platform} · ${c.name || c.id}`);
-      list.append(lab);
-    });
-    div.append(head, list);
+    div.append(head);
+    div.append(Object.assign(document.createElement("p"), { className: "sub-label", textContent: "Posts to these channels" }));
+    if (chans.length) {
+      div.append(checkList(chans.map((c) => [c.id, `${PLATFORM[c.platform] || c.platform} · ${c.name || c.id}`]),
+        (id) => set.ids.includes(id),
+        (id, on) => { set.ids = on ? [...new Set([...set.ids, id])] : set.ids.filter((x) => x !== id); renderTargets(); }));
+    } else {
+      div.append(Object.assign(document.createElement("p"), { className: "hint",
+        textContent: "No YouTube, TikTok or Instagram channels are connected in Postiz yet." }));
+    }
+    div.append(Object.assign(document.createElement("p"), { className: "sub-label",
+      textContent: "Used for clips of (picked automatically when you tick their clips)" }));
+    if (streamers.length) {
+      div.append(checkList(streamers.map((x) => [x, x]), (x) => set.streamers.includes(x),
+        (x, on) => { set.streamers = on ? [...new Set([...set.streamers, x])] : set.streamers.filter((y) => y !== x); }));
+    } else {
+      div.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "No clipped streamers yet." }));
+    }
     $("#accountList").append(div);
   });
+  renderTargets();
 }
 $("#addAccount").onclick = () => {
   const name = $("#newAccount").value.trim().replace(/\s+/g, " ");
   if (!name || name.includes(";") || name.startsWith("_") || name in pub.accounts) return;
-  pub.accounts[name] = [];
+  pub.accounts[name] = { ids: [], streamers: [] };
   $("#newAccount").value = "";
   renderAccounts();
-  renderPubClips();
 };
 $("#saveAccounts").onclick = async () => {
   $("#accountsMsg").textContent = "";
@@ -1049,10 +1090,42 @@ $("#saveAccounts").onclick = async () => {
     if (d.error) throw new Error(d.error);
     pub.accounts = d.accounts;
     $("#accountsMsg").textContent = "Saved.";
+    targetsTouched = false;
     renderAccounts();
-    renderPubClips();
+    syncSend();
   } catch (e) { $("#accountsMsg").textContent = e.message; }
 };
+
+// --- which account sets the ticked clips go to ---
+let targets = new Set(), targetsTouched = false;
+function renderTargets() {
+  const box = $("#pubTargets");
+  box.innerHTML = "";
+  const names = Object.keys(pub.accounts);
+  if (!names.length) {
+    box.innerHTML = '<span class="hint">Make an account set first (Account sets, above).</span>';
+    return;
+  }
+  names.forEach((n) => {
+    const lab = document.createElement("label");
+    lab.className = "target";
+    const cb = Object.assign(document.createElement("input"), { type: "checkbox", value: n, checked: targets.has(n) });
+    cb.onchange = () => {
+      targetsTouched = true;
+      if (cb.checked) targets.add(n); else targets.delete(n);
+      syncSend();
+    };
+    lab.append(cb, n, Object.assign(document.createElement("small"), { textContent: setPlatforms(n) }));
+    box.append(lab);
+  });
+}
+// until you pick sets yourself, the sets linked to the ticked clips' streamers are chosen
+function autoTargets() {
+  if (targetsTouched) return;
+  const streamers = new Set(pickedRows().map((r) => r.dataset.channel));
+  targets = new Set(Object.keys(pub.accounts).filter((n) => pub.accounts[n].streamers.some((x) => streamers.has(x))));
+  renderTargets();
+}
 
 const LOCKED = new Set(["drafted", "scheduled", "posted"]);
 const isUploaded = (c) => LOCKED.has((c.status || "").toLowerCase());
@@ -1072,7 +1145,6 @@ function renderPubClips() {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(c);
   });
-  // folder picker: all folders, or just one
   const pick = $("#pubFolder"), keep = pick.value || savedFolder();
   pick.innerHTML = "";
   pick.append(new Option(`All folders (${pub.clips.length} clips)`, ""));
@@ -1082,7 +1154,6 @@ function renderPubClips() {
                            (up ? `, ${up} uploaded` : ""), k));
   });
   pick.value = groups.has(keep) ? keep : "";
-  const names = Object.keys(pub.accounts);
   groups.forEach((clips, folder) => {
     if (pick.value && folder !== pick.value) return;
     const g = document.createElement("div");
@@ -1106,12 +1177,15 @@ function renderPubClips() {
       const row = document.createElement("div");
       row.className = "pub-row" + (locked ? " locked" : "");
       row.dataset.id = c.clip_id;
+      row.dataset.channel = c.channel || "";
+      const sets = (c.account || "").split(";").map((x) => x.trim()).filter(Boolean);
       let tick;
       if (locked) {  // uploaded: a check mark instead of a tick box
         tick = document.createElement("span");
         tick.className = "uploaded";
         tick.innerHTML = ico("check");
-        tick.title = `Uploaded to Postiz (${c.status}${c.posted_at ? ", for " + new Date(c.posted_at).toLocaleString() : ""})`;
+        tick.title = `Uploaded to Postiz (${c.status}` + (sets.length ? `, to ${sets.join(", ")}` : "") +
+                     (c.posted_at ? `, for ${new Date(c.posted_at).toLocaleString()}` : "") + ")";
         tick.setAttribute("role", "img");
         tick.setAttribute("aria-label", "Uploaded");
       } else {
@@ -1124,16 +1198,9 @@ function renderPubClips() {
         disabled: locked, maxLength: 150 });
       cap.setAttribute("aria-label", "Post caption");
       cap.onchange = () => saveClip(c, { caption: cap.value });
-      const acct = document.createElement("select");
-      acct.className = "acct-pick";
-      acct.disabled = locked;
-      acct.setAttribute("aria-label", "Account");
-      acct.append(new Option(names.length ? "Choose account" : "Add an account first", ""));
-      names.forEach((n) => acct.append(new Option(n, n)));
-      const current = (c.account || "").split(";")[0].trim();
-      if (current && !names.includes(current)) acct.append(new Option(`${current} (not in accounts)`, current));
-      acct.value = current;
-      acct.onchange = () => { saveClip(c, { account: acct.value }); syncSend(); };
+      const sentTo = Object.assign(document.createElement("span"), { className: "sent-to",
+        textContent: locked && sets.length ? `→ ${sets.join(", ")}` : "" });
+      sentTo.title = sentTo.textContent;
       const status = (c.status || "ready").toLowerCase();
       const badge = Object.assign(document.createElement("span"), {
         className: `badge ${status}`, textContent: locked ? `Uploaded · ${status}` : status,
@@ -1142,7 +1209,7 @@ function renderPubClips() {
         href: "/media/" + c.file.split(/[\\/]/).map(encodeURIComponent).join("/"), title: "Watch this clip" });
       play.innerHTML = ico("play");
       play.setAttribute("aria-label", `Watch ${c.caption}`);
-      row.append(tick, when, cap, acct, badge, play);
+      row.append(tick, when, cap, sentTo, badge, play);
       g.append(row);
     });
     box.append(g);
@@ -1161,12 +1228,14 @@ async function saveClip(c, change) {
 }
 
 function pickedRows() {
-  return [...document.querySelectorAll("#pubClips .pub-row")].filter((r) => r.querySelector(".pick").checked);
+  return [...document.querySelectorAll("#pubClips .pub-row")].filter((r) => r.querySelector(".pick")?.checked);
 }
 function syncSend() {
-  const n = pickedRows().length;
-  $("#pubSend").textContent = n ? `Send ${n} clip${n > 1 ? "s" : ""} to Postiz` : "Send to Postiz";
-  $("#pubSend").disabled = !n || !pub.configured;
+  autoTargets();
+  const n = pickedRows().length, sets = [...targets];
+  $("#pubSend").textContent = !n ? "Send to Postiz"
+    : `Send ${n} clip${n > 1 ? "s" : ""}` + (sets.length ? ` to ${sets.join(" + ")}` : "");
+  $("#pubSend").disabled = !n || !sets.length || !pub.configured;
   $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
 }
 $("#pubMode").onchange = syncSend;
@@ -1178,16 +1247,16 @@ $("#pubRefresh").onclick = loadPublish;
 
 $("#pubSend").onclick = async () => {
   $("#pubErr").textContent = "";
-  const rows = pickedRows();
-  const noAcct = rows.filter((r) => !r.querySelector(".acct-pick").value);
-  if (noAcct.length) { $("#pubErr").textContent = `Choose an account for ${noAcct.length} ticked clip(s).`; return; }
+  const rows = pickedRows(), sets = [...targets];
+  const empty = sets.filter((n) => !pub.accounts[n]?.ids.length);
+  if (empty.length) { $("#pubErr").textContent = `${empty.join(", ")} has no channels: tick its channels under Account sets and save.`; return; }
   const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
-  if (mode === "schedule" && !confirm(`Schedule ${rows.length} clip(s)? Postiz will post them automatically, ` +
-                                      `one every ${every} hour(s), starting in about an hour.`)) return;
+  if (mode === "schedule" && !confirm(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}? Postiz will post them ` +
+                                      `automatically, one every ${every} hour(s), starting in about an hour.`)) return;
   const ids = rows.map((r) => r.dataset.id);
-  // each ticked clip is saved as "ready" with its caption and account first
+  // each ticked clip is saved as "ready", with its caption and the chosen sets, first
   const updates = rows.map((r) => ({ clip_id: r.dataset.id, caption: r.querySelector(".cap").value,
-                                     account: r.querySelector(".acct-pick").value, status: "ready" }));
+                                     account: sets.join(";"), status: "ready" }));
   try {
     let d = await (await fetch("/api/clips", { method: "POST", body: JSON.stringify({ updates }) })).json();
     if (d.error) throw new Error(d.error);

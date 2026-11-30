@@ -233,20 +233,26 @@ def _accounts_file() -> Path:
     return ensure_library() / "accounts.json"
 
 
-def load_accounts() -> dict[str, list[str]]:
+def load_accounts() -> dict[str, dict]:
+    """Account sets from accounts.json: {name: {"ids": [Postiz channel ids],
+    "streamers": [source channels this set is for, e.g. "Windah Basudara"]}}."""
     data = json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
-    return {k: list(v.get("postiz_integration_ids", [])) for k, v in data.items()
-            if not k.startswith("_") and k != "ExampleAccount"}
+    return {k: {"ids": list(v.get("postiz_integration_ids", [])),
+                "streamers": list(v.get("for_channels", []))}
+            for k, v in data.items() if not k.startswith("_") and k != "ExampleAccount"}
 
 
-def save_accounts(accounts: dict[str, list[str]]) -> None:
+def save_accounts(accounts: dict[str, dict]) -> None:
     path = _accounts_file()
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     keep = {k: v for k, v in data.items() if k.startswith("_")}  # the how-to note
-    for name, ids in accounts.items():
+    for name, acct in accounts.items():
         name = " ".join(str(name).split())
         if name and not name.startswith("_") and ";" not in name:
-            keep[name] = {"postiz_integration_ids": [str(i) for i in ids]}
+            if isinstance(acct, list):  # older shape: just the channel ids
+                acct = {"ids": acct}
+            keep[name] = {"postiz_integration_ids": [str(i) for i in acct.get("ids", [])],
+                          "for_channels": [str(s) for s in acct.get("streamers", [])]}
     path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
 
 

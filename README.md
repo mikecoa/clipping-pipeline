@@ -210,10 +210,13 @@ python -m pipeline.export --all
 The app's **Publish to Postiz** section lists every clip in your Clipping folder, newest
 video first. Once `POSTIZ_API_KEY` is in `.env` (restart the app after adding it):
 
-1. Open **Accounts**, add an account (e.g. `WindahClips`) and tick the Postiz channels
-   it posts to, then **Save accounts** (this writes `accounts.json`).
-2. Tick the clips to send, pick an account for each, and edit the caption if you like
-   (saved to `clips.csv` as you type).
+1. Open **Account sets** and add a set per clipping brand, e.g. `Windah Clips`: tick the
+   Postiz channels it posts to (say its YouTube + TikTok) and the streamers it's for
+   (`Windah Basudara`), then **Save sets** (this writes `accounts.json`).
+2. Pick a **Folder** (one video) or all of them, tick the clips to send (or a folder's
+   tick box for all not yet uploaded) and edit captions if you like.
+   Under **Send the ticked clips to**, the sets linked to those clips' streamers are
+   already chosen; tick or untick sets to change it.
 3. **Send** as **Drafts** (you approve each post in Postiz) or **Scheduled** (Postiz posts
    one every N hours). Sent clips are marked drafted/scheduled and can't be sent twice.
    Clips whose file you deleted are skipped. Posting immediately is left to the command

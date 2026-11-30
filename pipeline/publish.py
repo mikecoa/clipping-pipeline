@@ -163,7 +163,8 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
         if unknown:
             print(f"[publish] {row['clip_id']}: unknown account(s) {unknown} — add to accounts.json; skipped")
             continue
-        ids = [i for n in names for i in accounts[n].get("postiz_integration_ids", [])]
+        # sets may share a channel: post to each channel once
+        ids = list(dict.fromkeys(i for n in names for i in accounts[n].get("postiz_integration_ids", [])))
         targets = [by_id[i] for i in ids if i in by_id and by_id[i].get("identifier") in SUPPORTED]
         if not targets:
             print(f"[publish] {row['clip_id']}: no connected YouTube/TikTok/Instagram channels for {names}; skipped")
