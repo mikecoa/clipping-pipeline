@@ -473,7 +473,8 @@ $("#ranges").addEventListener("drop", (e) => {
 
 // --- top moments ("Most replayed"), listed in Pick times ---
 let moments = [];
-const momentKey = (p) => `${fmt(p.start)}-${fmt(p.end)}`;
+// what Add puts in the range list: MOMENT_SECONDS (60) around the hottest point
+const momentKey = (p) => `${fmt(p.clip_start)}-${fmt(p.clip_end)}`;
 const rangeKeys = () => new Set([...document.querySelectorAll("#ranges .range")].map((r) =>
   `${fmt(toSec(r.querySelector(".start").value || "0"))}-${fmt(toSec(r.querySelector(".end").value || "0"))}`));
 
@@ -482,21 +483,21 @@ function addMoment(p) {
   const empty = [...document.querySelectorAll("#ranges .range")]
     .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
   if (empty) empty.remove();
-  addRange(fmt(p.start), fmt(p.end));
+  addRange(fmt(p.clip_start), fmt(p.clip_end));
 }
 
 function showMoments(list) {
   moments = list;
   $("#moments").hidden = !list.length;
-  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first)` : "";
+  $("#momentsCount").textContent = list.length ? `(${list.length}, most replayed first · ${Math.round(list[0].clip_end - list[0].clip_start)} s around each peak)` : "";
   $("#momentList").innerHTML = "";
   const top = Math.max(...list.map((p) => p.score), 0.01);
   list.forEach((p, i) => {
     const li = document.createElement("li");
     li.dataset.key = momentKey(p);
-    const len = Math.round(p.end - p.start);
+    const len = Math.round(p.clip_end - p.clip_start);
     li.innerHTML = `<span class="rank">${i + 1}</span>
-      <span class="when">${fmt(p.start)}–${fmt(p.end)}<small>${len} s</small></span>
+      <span class="when" title="Peak at ${fmt(p.peak)}, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small></span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
       <button type="button"></button>`;
     li.querySelector("button").onclick = () => addMoment(p);

@@ -185,8 +185,19 @@ def video_info(url: str) -> dict:
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
         "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
-                   "score": round(p["value"], 2)} for p in peaks],
+                   "score": round(p["value"], 2), **_moment(p["peak"], duration)} for p in peaks],
     }
+
+
+def _moment(peak: float, duration: float) -> dict:
+    """A MOMENT_SECONDS (default 60) window centred on the hottest point, kept
+    inside the video. Pick times adds this instead of the whole multi-minute section."""
+    length = float(env("MOMENT_SECONDS", "60"))
+    start = max(0.0, peak - length / 2)
+    end = start + length
+    if duration and end > duration:
+        end, start = duration, max(0.0, duration - length)
+    return {"peak": round(peak, 1), "clip_start": round(start), "clip_end": round(end)}
 
 
 def open_folder(path: Path) -> None:

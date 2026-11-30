@@ -128,7 +128,9 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
 - **Most replayed**: one clip from each of the top N moments
 - **Pick times**: exact start–end ranges, typed or marked with the timer button while the
   video plays (each range is one clip as is). Drag or use the arrows to arrange them: the
-  joined video plays them in that order ("Sort by time" puts them back in video order)
+  joined video plays them in that order ("Sort by time" puts them back in video order).
+  The video's top "Most replayed" moments are listed there too; Add puts in 60 seconds
+  centred on the moment's peak (`MOMENT_SECONDS`)
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
