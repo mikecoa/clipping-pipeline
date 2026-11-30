@@ -280,6 +280,10 @@ class Handler(BaseHTTPRequestHandler):
             args.append("--combine")
             if req.get("transition") in ("fade", "cut"):
                 args += ["--transition", req["transition"]]
+            if req.get("show_title") is False:
+                args.append("--no-title")
+            elif (req.get("title") or "").strip():
+                args += ["--title", " ".join(req["title"].split())[:200]]
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]

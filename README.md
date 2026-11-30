@@ -132,7 +132,9 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
 
 Tick **Also join the clips into one video** to get one more file of all the
 clips back to back, in the order they happen in the stream, with a short fade
-between clips (or choose straight cuts next to the checkbox).
+between clips (or choose straight cuts next to the checkbox). The video's title is
+shown over the first 3 seconds: it's filled in with the YouTube title when you
+press Load, and you can edit it or untick it.
 
 It shows each stage, a progress bar and the log, and plays the finished clips.
 It never publishes; use `pipeline.publish` for that. The page is only reachable
@@ -161,8 +163,10 @@ python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --top 5 --skip
 Add `--combine` to any of these to also save `<date> <title> - all clips.mp4` next to
 the clips: every clip in video order, with any part where two clips overlap played
 only once. Clips cross-fade by default (`COMBINE_FADE_SECONDS`, 0.5); add
-`--transition cut` or set `COMBINE_TRANSITION=cut` for straight cuts. To join clips
-you already made:
+`--transition cut` or set `COMBINE_TRANSITION=cut` for straight cuts. The YouTube
+title shows over the first 3 seconds (`COMBINE_TITLE_SECONDS`); use
+`--title "your text"` to change it, or `--no-title` / `COMBINE_TITLE=0` to leave it
+out. To join clips you already made:
 
 ```bash
 python -m pipeline.combine work/VIDEO_ID            # or work/VIDEO_ID_peak1 work/VIDEO_ID_peak2 ...

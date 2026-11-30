@@ -33,6 +33,8 @@ def main() -> None:
                     help="also join each video's clips into one video (in time order)")
     ap.add_argument("--transition", choices=["fade", "cut"],
                     help="with --combine: between clips (default COMBINE_TRANSITION, else fade)")
+    ap.add_argument("--title", help="with --combine: text over the start (default: the YouTube title)")
+    ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
@@ -58,7 +60,7 @@ def main() -> None:
         export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
     if a.combine:
         from .combine import combine
-        combine(video_dirs, a.transition)
+        combine(video_dirs, a.transition, "" if a.no_title else a.title)
 
     if a.skip_publish:
         return

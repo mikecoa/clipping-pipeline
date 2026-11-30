@@ -126,6 +126,10 @@
         </select>
       </label>
     </div>
+    <div class="row" id="titleRow" style="margin-top:8px">
+      <label><input type="checkbox" id="showTitle" checked disabled> Title over the first 3 s</label>
+      <input type="text" id="title" placeholder="the YouTube title" style="flex:1;min-width:240px" disabled>
+    </div>
 
     <div class="row" style="margin-top:16px">
       <button class="primary" id="start">Start clipping</button>
@@ -255,6 +259,7 @@ $("#load").onclick = async () => {
     $("#info").innerHTML = "";
     const strong = document.createElement("strong");
     strong.textContent = d.title;
+    $("#title").value = d.title;  // default title for the joined video; edit to change it
     $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
     hasPeaks = d.has_peaks;
     $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
@@ -289,7 +294,14 @@ $("#load").onclick = async () => {
 $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load").click(); });
 
 // --- start / cancel / progress ---
-$("#combine").onchange = () => { $("#transition").disabled = !$("#combine").checked; };
+function syncCombine() {
+  const on = $("#combine").checked;
+  $("#transition").disabled = !on;
+  $("#showTitle").disabled = !on;
+  $("#title").disabled = !on || !$("#showTitle").checked;
+}
+$("#combine").onchange = syncCombine;
+$("#showTitle").onchange = syncCombine;
 
 $("#start").onclick = async () => {
   $("#startErr").textContent = "";
@@ -299,6 +311,7 @@ $("#start").onclick = async () => {
   }
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked,
                  transition: $("#transition").value,
+                 show_title: $("#showTitle").checked, title: $("#title").value.trim(),
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   let d;
   try { d = await (await fetch("/api/start", { method: "POST", body: JSON.stringify(body) })).json(); }

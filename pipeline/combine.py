@@ -13,9 +13,10 @@ from __future__ import annotations
 import argparse
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
-from .captions import encoder_args, find_ffmpeg
+from .captions import H, W, _esc, _ts, encoder_args, find_ffmpeg
 from .common import env, load_env, read_manifest
 from .export import _video_id, _video_meta, library_root, safe_name
 
@@ -46,10 +47,37 @@ def _probe(file: str) -> tuple[float, str]:
     return float(info.get("duration", 0)), info.get("r_frame_rate", "30/1")
 
 
+def _title_ass(title: str, path: Path, seconds: float) -> Path:
+    """A title card over the gameplay (top half) for the first `seconds`,
+    in a dark box, fading in and out."""
+    font = env("TITLE_FONT", env("CAPTION_FONT", "Arial Black"))
+    size = int(env("TITLE_SIZE", "72"))
+    y = int(env("TITLE_POS_Y", "480"))  # centre of the gameplay half of the 1080x1920 frame
+    text = _esc(" ".join(title.split()))
+    path.write_text(f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Title,{font},{size},&H00FFFFFF,&H00FFFFFF,&H33000000,&H33000000,-1,0,0,0,100,100,0,0,3,24,0,5,90,90,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,{_ts(0)},{_ts(seconds)},Title,,0,0,0,,{{\\pos({W // 2},{y})\\fad(300,400)}}{text}
+""", encoding="utf-8")
+    return path
+
+
 def join(pieces: list[tuple[str, float, float]], out: Path,
-         transition: str = "fade", fade: float = 0.5) -> None:
+         transition: str = "fade", fade: float = 0.5, title: str = "",
+         title_seconds: float = 3.0) -> None:
     """Concatenate the pieces. transition="fade" cross-fades picture and sound
-    for `fade` seconds between clips; "cut" butts them straight together."""
+    for `fade` seconds between clips; "cut" butts them straight together.
+    A non-empty `title` is shown over the start for `title_seconds`."""
     inputs, graph = [], []
     fps = _probe(pieces[0][0])[1]
     lengths = []
@@ -64,28 +92,39 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
     fade = min(fade, min(lengths) / 2) if transition == "fade" else 0
     if fade < 0.05:
         labels = "".join(f"[v{i}][a{i}]" for i in range(len(pieces)))
-        graph.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[v][a]")
+        graph.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[vj][a]")
     else:
         v, a, t = "[v0]", "[a0]", lengths[0]
         for i in range(1, len(pieces)):
             last = i == len(pieces) - 1
-            nv, na = ("[v]", "[a]") if last else (f"[vx{i}]", f"[ax{i}]")
+            nv, na = ("[vj]", "[a]") if last else (f"[vx{i}]", f"[ax{i}]")
             graph.append(f"{v}[v{i}]xfade=transition=fade:duration={fade:.3f}:"
                          f"offset={t - fade:.3f}{nv}")
             graph.append(f"{a}[a{i}]acrossfade=d={fade:.3f}{na}")
             v, a, t = nv, na, t - fade + lengths[i]
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.stem + ".part.mp4")
-    cmd = [find_ffmpeg(), "-y", "-loglevel", "error", *inputs,
-           "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
-           *encoder_args(), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(tmp)]
-    subprocess.run(cmd, check=True)
+    tmp = out.with_name(out.stem + ".part.mp4").resolve()
+    with tempfile.TemporaryDirectory() as work:
+        if title.strip():
+            # bare filename + cwd: the subtitles filter chokes on spaces/colons in paths
+            _title_ass(title, Path(work) / "title.ass", title_seconds)
+            graph.append("[vj]subtitles=title.ass[v]")
+        else:
+            graph.append("[vj]null[v]")
+        cmd = [find_ffmpeg(), "-y", "-loglevel", "error", *inputs,
+               "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
+               *encoder_args(), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+               str(tmp)]
+        subprocess.run(cmd, check=True, cwd=work)
     tmp.replace(out)
 
 
-def combine(video_dirs: list[Path], transition: str | None = None) -> list[Path]:
+def combine(video_dirs: list[Path], transition: str | None = None,
+            title: str | None = None) -> list[Path]:
     """One combined video per source video (peak sections of the same video join up).
-    transition: "fade" or "cut" (default COMBINE_TRANSITION, else fade)."""
+    transition: "fade" or "cut" (default COMBINE_TRANSITION, else fade).
+    title: shown over the first few seconds. None = the YouTube title (unless
+    COMBINE_TITLE=0), "" = no title."""
     transition = transition or env("COMBINE_TRANSITION", "fade")
     fade = float(env("COMBINE_FADE_SECONDS", "0.5"))
     groups: dict[str, list[tuple[Path, dict, dict]]] = {}
@@ -102,16 +141,21 @@ def combine(video_dirs: list[Path], transition: str | None = None) -> list[Path]
         if len(clips) < 2:
             print(f"[combine] {vid}: only {len(clips)} clip, nothing to join")
             continue
-        channel, date, title = _video_meta(m, d)
+        channel, date, video_title = _video_meta(m, d)
+        title_default = video_title
         exported = next((c["exported_file"] for c in clips if c.get("exported_file")), None)
         folder = (Path(exported).parent if exported else
-                  library_root() / safe_name(channel, 60) / safe_name(f"{date} {title}", 100))
-        out = folder / (safe_name(f"{date} {title}", 80) + " - all clips.mp4")
+                  library_root() / safe_name(channel, 60) / safe_name(f"{date} {video_title}", 100))
+        out = folder / (safe_name(f"{date} {video_title}", 80) + " - all clips.mp4")
         pieces = _pieces(clips)
         total = sum(p[2] for p in pieces)
         how = f"{fade:g}s fades" if transition == "fade" else "straight cuts"
+        text = title if title is not None else (title_default if env("COMBINE_TITLE", "1") == "1" else "")
+        text = text.replace("{title}", video_title)
+        if text:
+            how += f', title "{text}"'
         print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
-        join(pieces, out, transition, fade)
+        join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")))
         try:
             print(f"[combine] {out.relative_to(library_root())}", flush=True)
         except ValueError:
@@ -126,8 +170,10 @@ def main() -> None:
     ap.add_argument("video_dirs", type=Path, nargs="+")
     ap.add_argument("--transition", choices=["fade", "cut"],
                     help="between clips (default COMBINE_TRANSITION, else fade)")
+    ap.add_argument("--title", help='text over the start (default: the YouTube title)')
+    ap.add_argument("--no-title", action="store_true", help="no title over the start")
     a = ap.parse_args()
-    combine(a.video_dirs, a.transition)
+    combine(a.video_dirs, a.transition, "" if a.no_title else a.title)
 
 
 if __name__ == "__main__":
