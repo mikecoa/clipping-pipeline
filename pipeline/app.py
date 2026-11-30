@@ -292,6 +292,13 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/cancel":
             JOB.cancel()
             self._json({"ok": True})
+        elif u.path == "/api/suggest-titles":
+            req = self._body()
+            try:
+                from .titles import suggest_titles
+                self._json({"results": suggest_titles(req.get("url", ""), req.get("ranges") or [])})
+            except Exception as e:  # bad URL, no captions, yt-dlp error
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/open-folder":
             root = library_root()
             root.mkdir(parents=True, exist_ok=True)

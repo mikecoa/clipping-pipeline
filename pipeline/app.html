@@ -134,7 +134,12 @@
   .range button.icon { width: 40px; min-height: 40px; }
   .range button.icon.small { width: 34px; min-height: 40px; }
   .range .len { min-width: 0; }
-  .range input.clip-title { flex: 1 1 100%; min-height: 40px; padding: 7px 12px; font-size: .9375rem; }
+  .range .title-row { flex: 1 1 100%; display: flex; gap: 6px; }
+  .range input.clip-title { flex: 1; min-width: 0; min-height: 40px; padding: 7px 12px; font-size: .9375rem; }
+  .range button.suggest { min-height: 40px; padding: 0 12px; font-size: .875rem; }
+  .range button.suggest[aria-busy=true] { opacity: .6; cursor: progress; }
+  .range .title-err:empty { display: none; }
+  .range .title-err { flex: 1 1 100%; color: var(--bad); }
   .range button.join { display: none; }
   body.joining .range button.join { display: inline-flex; }
   .range button.join[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -146,6 +151,12 @@
   .moments-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
                   padding: 6px 6px 6px 14px; background: var(--surface-2); }
   .moments-head h3 { margin: 0; font-size: .9375rem; font-weight: 650; }
+  .moments-toggle { border: 0; background: transparent; padding: 0 8px 0 0; min-height: 40px; gap: 8px;
+                    white-space: normal; text-align: left; justify-content: flex-start; }
+  .moments-toggle:hover:not(:disabled) { background: transparent; }
+  .moments-toggle .chev { transition: transform .2s var(--ease); }
+  .moments-toggle[aria-expanded=false] .chev { transform: rotate(-90deg); }
+  .moments-head { padding-left: 8px; }
   .moments ol { list-style: none; margin: 0; padding: 0; max-height: 330px; overflow: auto; }
   .moments li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) 96px auto; align-items: center;
                 gap: 12px; padding: 6px 6px 6px 14px; border-top: 1px solid var(--line); }
@@ -236,6 +247,7 @@
   <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3l4.6-1.7z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
@@ -314,7 +326,10 @@
             the AI picks the best part of a range instead of clipping all of it.</p>
           <div class="moments" id="moments" hidden>
             <div class="moments-head">
-              <h3>Top moments <span class="hint" id="momentsCount"></span></h3>
+              <button id="momentsToggle" class="moments-toggle ghost" aria-expanded="true" aria-controls="momentList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Top moments <span class="hint" id="momentsCount"></span></h3>
+              </button>
               <button id="addAllMoments" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add all</button>
             </div>
             <ol id="momentList"></ol>
@@ -323,6 +338,7 @@
           <div class="range-tools">
             <button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button>
             <button id="sortRanges" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg>Sort by time</button>
+            <button id="suggestAll" class="ghost" title="Suggest titles for every range without one (Ollama)"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg>Suggest titles</button>
           </div>
         </div>
 
@@ -426,13 +442,17 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
             aria-label="Let the AI pick the best part of this range">${ico("ai")}</button>
     <button class="icon join" aria-pressed="true" title="In the joined video (click to keep it as its own clip only)"
             aria-label="Include this range in the joined video">${ico("link")}</button>
-    <button class="icon preview" title="Play from the start time" aria-label="Play from the start time">${ico("play")}</button>
+    <button class="icon preview" title="Play this range (stops at the end time)" aria-label="Play this range from its start to its end time">${ico("play")}</button>
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
     <button class="icon ghost remove" title="Remove this range" aria-label="Remove this range">${ico("x")}</button>
     <span class="muted len"></span>
-    <input type="text" class="clip-title" maxlength="120" aria-label="Title for this clip"
-           placeholder="Title for this clip (optional), shown for the first 3 s">`;
+    <div class="title-row">
+      <input type="text" class="clip-title" maxlength="120" aria-label="Title for this clip"
+             placeholder="Title for this clip (optional), shown for the first 3 s">
+      <button class="suggest" title="Suggest a title from what's said in this range (Ollama)">${ico("pen")}Suggest</button>
+    </div>
+    <span class="hint title-err"></span>`;
   const upd = () => {
     const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
     const d = s && e ? toSec(e) - toSec(s) : NaN;
@@ -447,10 +467,9 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
   row.querySelector(".setStart").onclick = () => { const t = now(); if (t) { row.querySelector(".start").value = t; upd(); } };
   row.querySelector(".setEnd").onclick = () => { const t = now(); if (t) { row.querySelector(".end").value = t; upd(); } };
   row.querySelector(".preview").onclick = () => {
-    const s = row.querySelector(".start").value;
-    const from = row.dataset.peak && row.querySelector(".ai").getAttribute("aria-pressed") === "true"
-      ? Math.max(toSec(s), +row.dataset.peak - 10) : toSec(s);  // AI: play around the peak
-    if (playerReady && s) { player.seekTo(from, true); player.playVideo(); }
+    const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
+    if (!playerReady || !s) return;
+    playRange(toSec(s), e ? toSec(e) : null);
   };
   row.querySelector(".ai").onclick = (e) => {
     const b = e.currentTarget;
@@ -464,6 +483,7 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
                  : "Own clip only (click to add it to the joined video)";
     syncJoinCount();
   };
+  row.querySelector(".suggest").onclick = () => suggestTitles([row]);
   row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
   row.querySelector(".moveUp").onclick = (e) => {
     if (row.previousElementSibling) { row.previousElementSibling.before(row); renumber(); }
@@ -487,6 +507,59 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
   renumber();
 }
 $("#addRange").onclick = () => addRange();
+
+// --- title suggestions (local Ollama model, words from YouTube's captions) ---
+async function suggestTitles(rows) {
+  rows = rows.filter((r) => r.querySelector(".start").value && r.querySelector(".end").value);
+  if (!rows.length) return;
+  const btns = rows.map((r) => r.querySelector(".suggest"));
+  btns.forEach((b) => { b.setAttribute("aria-busy", "true"); b.disabled = true; });
+  rows.forEach((r) => r.querySelector(".title-err").textContent = "");
+  const ranges = rows.map((r) => {
+    const s = toSec(r.querySelector(".start").value), e = toSec(r.querySelector(".end").value);
+    const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
+    return { start: s, end: e, peak: ai ? (r.dataset.peak ? +r.dataset.peak : (s + e) / 2) : null };
+  });
+  try {
+    const d = await (await fetch("/api/suggest-titles", { method: "POST",
+      body: JSON.stringify({ url: $("#url").value.trim(), ranges }) })).json();
+    if (d.error) throw new Error(d.error);
+    d.results.forEach((res, i) => {
+      if (res.title) rows[i].querySelector(".clip-title").value = res.title;
+      else rows[i].querySelector(".title-err").textContent = res.error;
+    });
+  } catch (e) {
+    const msg = e instanceof TypeError ? "The app isn't running." : e.message;
+    rows.forEach((r) => r.querySelector(".title-err").textContent = msg);
+  } finally {
+    btns.forEach((b) => { b.removeAttribute("aria-busy"); b.disabled = false; });
+  }
+}
+$("#suggestAll").onclick = () => suggestTitles([...document.querySelectorAll("#ranges .range")]
+  .filter((r) => !r.querySelector(".clip-title").value.trim()));
+
+// Play a range from its start and pause at its end. If you seek away from the
+// range yourself, the stop is forgotten and the video plays on normally.
+let preview = null;
+function playRange(start, end) {
+  // armed once playback is inside the range: the seek takes a moment, and until
+  // then the player still reports the old position
+  preview = end && end > start ? { start, end, armed: false, since: Date.now() } : null;
+  player.seekTo(start, true);
+  player.playVideo();
+}
+setInterval(() => {
+  if (!preview || !playerReady) return;
+  const t = player.getCurrentTime();
+  const inside = t >= preview.start - 1.5 && t <= preview.end + 1.5;
+  if (!preview.armed) {
+    if (inside) preview.armed = true;
+    else if (Date.now() - preview.since > 15000) preview = null;  // never got there
+    return;
+  }
+  if (!inside) { preview = null; return; }  // you seeked away: play on normally
+  if (t >= preview.end) { player.pauseVideo(); preview = null; }
+}, 200);
 
 let dragRow = null;
 const clearDrop = () => document.querySelectorAll(".range").forEach((r) =>
@@ -556,6 +629,16 @@ function syncMoments() {
   $("#addAllMoments").disabled = !left;
 }
 $("#addAllMoments").onclick = () => moments.forEach(addMoment);
+
+// collapse / expand Top moments; remembered in this browser
+function setMomentsOpen(open) {
+  $("#momentsToggle").setAttribute("aria-expanded", open);
+  $("#momentList").hidden = !open;
+  try { localStorage.setItem("momentsOpen", open ? "1" : "0"); } catch {}
+}
+$("#momentsToggle").onclick = () =>
+  setMomentsOpen($("#momentsToggle").getAttribute("aria-expanded") !== "true");
+try { if (localStorage.getItem("momentsOpen") === "0") setMomentsOpen(false); } catch {}
 
 function renumber() {
   syncMoments();

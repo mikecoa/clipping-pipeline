@@ -139,7 +139,10 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   works on any range; off means the range is clipped exactly. When joining, the link
   button on each range chooses whether it goes in the joined video; every range is
   saved as its own clip either way. Type a title under a range to show it over that clip's first
-  3 seconds (`TITLE_SECONDS`) and name the clip with it
+  3 seconds (`TITLE_SECONDS`) and name the clip with it. **Suggest** fills in a title written by a free
+  local model ([Ollama](https://ollama.com), `ollama pull gemma4:12b`) from what YouTube's
+  captions say in that range; **Suggest titles** does every range without one. The play
+  button plays a range from its start and stops at its end. Top moments can be collapsed
 - **Whole video**: the N best segments of the full video
 
 Tick **Also join the clips into one video** to get one more file of all the
