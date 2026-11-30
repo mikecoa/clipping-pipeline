@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipping</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+    --accent: #e4572e; --accent-text: #ffffff; --ok: #2e8b57; --bad: #c0392b; --chip: #f0efeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #9a9993; --line: #33332f;
+      --accent: #f06a43; --accent-text: #ffffff; --ok: #4fbf7f; --bad: #e5675a; --chip: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .04em; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+            padding: 18px; margin-bottom: 16px; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input[type=text], input[type=number] { background: var(--bg); border: 1px solid var(--line);
+         border-radius: 8px; padding: 9px 11px; }
+  input[type=text] { width: 100%; }
+  input.time { width: 110px; font-variant-numeric: tabular-nums; }
+  button { border: 1px solid var(--line); background: var(--chip); border-radius: 8px;
+           padding: 9px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+                   font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 220px; }
+  .muted { color: var(--muted); }
+  .err { color: var(--bad); white-space: pre-wrap; }
+  .video-meta { margin: 12px 0 0; }
+  .player-wrap { margin-top: 12px; aspect-ratio: 16/9; max-width: 640px; background: #000;
+                 border-radius: 8px; overflow: hidden; }
+  .player-wrap iframe, #player { width: 100%; height: 100%; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tabs button[aria-pressed=true] { background: var(--text); color: var(--panel); border-color: var(--text); }
+  .pane[hidden] { display: none; }
+  .range { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
+          padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .bar { height: 10px; background: var(--chip); border-radius: 999px; overflow: hidden; margin: 10px 0; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .stage { font-weight: 600; }
+  pre#log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+            max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .clip video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 8px; }
+  .clip p { margin: 6px 0 0; font-size: 13px; word-break: break-word; }
+  details summary { cursor: pointer; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clipping</h1>
+
+  <section>
+    <h2>1. Video</h2>
+    <div class="row">
+      <input type="text" id="url" class="grow" placeholder="https://www.youtube.com/watch?v=…">
+      <button id="load">Load</button>
+    </div>
+    <div id="info" class="video-meta muted"></div>
+    <div class="player-wrap" id="playerWrap" hidden><div id="player"></div></div>
+  </section>
+
+  <section>
+    <h2>2. What to clip</h2>
+    <div class="tabs" role="group">
+      <button data-mode="peaks" aria-pressed="true">Most replayed</button>
+      <button data-mode="ranges" aria-pressed="false">Pick times</button>
+      <button data-mode="whole" aria-pressed="false">Whole video</button>
+    </div>
+
+    <div class="pane" data-pane="peaks">
+      <div class="row">
+        <label>Number of clips <input type="number" id="peaks" min="1" max="10" value="3" style="width:80px"></label>
+        <span class="muted">One clip from each of the top "Most replayed" moments.</span>
+      </div>
+      <div id="peakChips" class="chips"></div>
+    </div>
+
+    <div class="pane" data-pane="ranges" hidden>
+      <p class="muted" style="margin-top:0">Each range becomes exactly one clip. Type times like
+        1:47:36, or play the video above and use the ⏱ buttons.</p>
+      <div id="ranges"></div>
+      <button id="addRange">+ Add range</button>
+    </div>
+
+    <div class="pane" data-pane="whole" hidden>
+      <div class="row">
+        <label>Number of clips <input type="number" id="top" min="1" max="20" value="5" style="width:80px"></label>
+        <span class="muted">Downloads and transcribes the whole video, then picks the best segments.
+          Slow for multi-hour streams.</span>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <button class="primary" id="start">Start clipping</button>
+      <button id="cancel" disabled>Cancel</button>
+      <span id="startErr" class="err"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Progress</h2>
+    <div class="row"><span class="stage" id="stage">Idle</span>
+      <span class="muted" id="elapsed"></span></div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div id="jobErr" class="err"></div>
+    <details id="logBox"><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2 style="margin:0">4. Clips</h2>
+      <button id="openFolder">Open Clipping folder</button>
+    </div>
+    <div id="clips" class="clips"><span class="muted">Finished clips show up here.</span></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let mode = "peaks", player = null, playerReady = false, since = 0, polling = null;
+let shownClips = new Set();
+
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+function toSec(t) {
+  return t.trim().split(":").reduce((a, p) => a * 60 + parseFloat(p || 0), 0);
+}
+
+// --- tabs ---
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll(".pane").forEach((p) => p.hidden = p.dataset.pane !== mode);
+  if (mode === "ranges" && !$("#ranges").children.length) addRange();
+});
+
+// --- time ranges ---
+function addRange(start = "", end = "") {
+  const row = document.createElement("div");
+  row.className = "range";
+  row.innerHTML = `
+    <input type="text" class="time start" placeholder="start" value="${start}">
+    <button title="Use the player's current time" class="setStart">⏱</button>
+    <span>to</span>
+    <input type="text" class="time end" placeholder="end" value="${end}">
+    <button title="Use the player's current time" class="setEnd">⏱</button>
+    <button class="preview" title="Play from start">▶</button>
+    <button class="remove" title="Remove">✕</button>
+    <span class="muted len"></span>`;
+  const upd = () => {
+    const s = row.querySelector(".start").value, e = row.querySelector(".end").value;
+    const d = s && e ? toSec(e) - toSec(s) : NaN;
+    row.querySelector(".len").textContent = isNaN(d) ? "" : d > 0 ? `${Math.round(d)}s` : "end is before start";
+  };
+  const now = () => playerReady ? fmt(player.getCurrentTime()) : null;
+  row.querySelector(".setStart").onclick = () => { const t = now(); if (t) { row.querySelector(".start").value = t; upd(); } };
+  row.querySelector(".setEnd").onclick = () => { const t = now(); if (t) { row.querySelector(".end").value = t; upd(); } };
+  row.querySelector(".preview").onclick = () => {
+    const s = row.querySelector(".start").value;
+    if (playerReady && s) { player.seekTo(toSec(s), true); player.playVideo(); }
+  };
+  row.querySelector(".remove").onclick = () => row.remove();
+  row.querySelectorAll("input").forEach((i) => i.oninput = upd);
+  $("#ranges").appendChild(row);
+  upd();
+}
+$("#addRange").onclick = () => addRange();
+
+function rangesSpec() {
+  return [...document.querySelectorAll("#ranges .range")]
+    .map((r) => [r.querySelector(".start").value.trim(), r.querySelector(".end").value.trim()])
+    .filter(([s, e]) => s && e).map(([s, e]) => `${s}-${e}`).join(",");
+}
+
+// --- video info + YouTube player ---
+function ytId(url) {
+  const m = url.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+window.onYouTubeIframeAPIReady = () => {};
+function loadPlayer(id) {
+  $("#playerWrap").hidden = false;
+  const make = () => {
+    if (player) { player.loadVideoById(id); player.pauseVideo(); return; }
+    player = new YT.Player("player", { videoId: id, events: { onReady: () => playerReady = true } });
+  };
+  if (window.YT && YT.Player) return make();
+  window.onYouTubeIframeAPIReady = make;
+  if (!document.querySelector("script[src*='iframe_api']")) {
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  }
+}
+
+$("#load").onclick = async () => {
+  const url = $("#url").value.trim();
+  if (!url) return;
+  const id = ytId(url);
+  if (id) loadPlayer(id);
+  $("#info").textContent = "Loading video info…";
+  $("#peakChips").innerHTML = "";
+  try {
+    const r = await fetch("/api/info?url=" + encodeURIComponent(url));
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    $("#info").innerHTML = "";
+    const strong = document.createElement("strong");
+    strong.textContent = d.title;
+    $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
+    if (!d.has_peaks) {
+      $("#info").append(" · no 'Most replayed' data, use Pick times or Whole video");
+    } else {
+      const label = document.createElement("span");
+      label.className = "muted";
+      label.textContent = "Top moments (click to add as a range):";
+      $("#peakChips").append(label);
+      d.peaks.forEach((p) => {
+        const c = document.createElement("span");
+        c.className = "chip";
+        c.textContent = `${p.text} · ${p.score}`;
+        c.onclick = () => {
+          $(".tabs button[data-mode=ranges]").click();
+          const empty = [...document.querySelectorAll("#ranges .range")]
+            .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
+          if (empty) empty.remove();
+          addRange(fmt(p.start), fmt(p.end));
+        };
+        $("#peakChips").append(c);
+      });
+    }
+  } catch (e) {
+    $("#info").innerHTML = "";
+    $("#info").append(Object.assign(document.createElement("span"), { className: "err", textContent: e.message }));
+  }
+};
+$("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load").click(); });
+
+// --- start / cancel / progress ---
+$("#start").onclick = async () => {
+  $("#startErr").textContent = "";
+  const body = { url: $("#url").value.trim(), mode,
+                 peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
+  const r = await fetch("/api/start", { method: "POST", body: JSON.stringify(body) });
+  const d = await r.json();
+  if (d.error) { $("#startErr").textContent = d.error; return; }
+  since = 0;
+  shownClips = new Set();
+  $("#log").textContent = "";
+  $("#clips").innerHTML = "";
+  poll();
+};
+$("#cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
+$("#openFolder").onclick = () => fetch("/api/open-folder", { method: "POST" });
+
+function showClips(list) {
+  if (!list.length) return;
+  if (!shownClips.size) $("#clips").innerHTML = "";
+  list.forEach((rel) => {
+    if (shownClips.has(rel)) return;
+    shownClips.add(rel);
+    const div = document.createElement("div");
+    div.className = "clip";
+    const v = document.createElement("video");
+    v.controls = true; v.preload = "metadata";
+    v.src = "/media/" + rel.split(/[\\/]/).map(encodeURIComponent).join("/");
+    const p = document.createElement("p");
+    p.textContent = rel.split(/[\\/]/).pop().replace(/\.mp4$/, "");
+    div.append(v, p);
+    $("#clips").append(div);
+  });
+}
+
+async function poll() {
+  clearTimeout(polling);
+  let d;
+  try { d = await (await fetch("/api/status?since=" + since)).json(); }
+  catch { polling = setTimeout(poll, 3000); return; }
+  since = d.next;
+  if (d.lines.length) {
+    const log = $("#log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+    log.textContent += d.lines.join("\n") + "\n";
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }
+  const running = d.state === "running";
+  $("#stage").textContent = d.state === "idle" ? "Idle" : d.stage;
+  $("#elapsed").textContent = d.elapsed ? `${Math.floor(d.elapsed / 60)}m ${d.elapsed % 60}s` : "";
+  $("#barFill").style.width = d.percent + "%";
+  $("#jobErr").textContent = d.state === "failed" ? d.error : "";
+  if (d.state === "failed") $("#logBox").open = true;
+  $("#start").disabled = running;
+  $("#cancel").disabled = !running;
+  showClips(d.clips);
+  if (running) polling = setTimeout(poll, 1500);
+}
+poll();
+</script>
+</body>
+</html>

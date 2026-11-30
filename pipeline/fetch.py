@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import yt_dlp
@@ -113,12 +114,77 @@ def peak_sections(heatmap: list[dict], n: int, pad: float, duration: float) -> l
     return sections
 
 
-def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
-    """Download only the n most-replayed sections of one video."""
-    WORK.mkdir(parents=True, exist_ok=True)
+def parse_time(text: str) -> float:
+    """'1:47:36', '47:36', '95' or '95.5' -> seconds."""
+    secs = 0.0
+    for part in text.strip().split(":"):
+        secs = secs * 60 + float(part)
+    return secs
+
+
+def parse_ranges(spec: str) -> list[tuple[float, float]]:
+    """'1:47:36-1:48:30, 2:03:00-2:04:10' -> [(6456.0, 6510.0), (7380.0, 7450.0)]"""
+    ranges = []
+    for item in re.split(r"[,;\n]+", spec):
+        if not item.strip():
+            continue
+        start, sep, end = item.partition("-")
+        if not sep:
+            raise SystemExit(f"Bad time range {item.strip()!r}: use start-end, e.g. 1:47:36-1:48:30")
+        s, e = parse_time(start), parse_time(end)
+        if e <= s:
+            raise SystemExit(f"Bad time range {item.strip()!r}: end is before start")
+        ranges.append((s, e))
+    return ranges
+
+
+def _section_opts() -> dict:
     opts = build_opts(None, None)
     opts.pop("download_archive")   # a section must not mark the whole video as done
     opts.pop("match_filter")
+    return opts
+
+
+def _download_section(url: str, info: dict, opts: dict, video_dir: Path,
+                      label: str, start: float, end: float, extra: dict) -> Path | None:
+    """Download start..end of the video into video_dir and write its manifest."""
+    if (video_dir / "source.mp4").exists():
+        print(f"[fetch] {label} already downloaded")
+        return video_dir
+    sec_opts = {
+        **opts,
+        "outtmpl": str(video_dir / "source.%(ext)s"),
+        "writeinfojson": False,
+        "download_ranges": yt_dlp.utils.download_range_func(None, [(start, end)]),
+        "force_keyframes_at_cuts": True,  # exact cut points
+    }
+    with yt_dlp.YoutubeDL(sec_opts) as ydl:
+        vinfo = ydl.extract_info(url, download=True)
+    reqs = vinfo.get("requested_downloads") or []
+    if not reqs or not reqs[0].get("filepath"):
+        print(f"[fetch] {label} failed to download")
+        return None
+    write_manifest(video_dir, {
+        "id": video_dir.name,
+        "video_id": info["id"],
+        "title": info.get("title"),
+        "uploader": info.get("uploader"),
+        "channel": info.get("channel") or info.get("uploader"),
+        "upload_date": info.get("upload_date"),
+        "duration": end - start,
+        "section_start": start,
+        "section_end": end,
+        **extra,
+        "source_file": str(reqs[0]["filepath"]),
+        "clips": [],
+    })
+    return video_dir
+
+
+def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
+    """Download only the n most-replayed sections of one video."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    opts = _section_opts()
     with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
         info = ydl.extract_info(url, download=False)
     heatmap = info.get("heatmap")
@@ -126,45 +192,41 @@ def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
         raise SystemExit("This video has no 'Most replayed' data (new or low-view videos "
                          "often don't). Run without --peaks to process the whole video.")
     sections = peak_sections(heatmap, n, pad, float(info["duration"]))
-    vid = info["id"]
     dirs: list[Path] = []
     for k, sec in enumerate(sections, 1):
-        video_dir = WORK / f"{vid}_peak{k}"
-        if (video_dir / "source.mp4").exists():
-            print(f"[fetch] peak {k} already downloaded")
-            dirs.append(video_dir)
-            continue
         print(f"[fetch] peak {k}: {_hms(sec['start'])}–{_hms(sec['end'])} "
               f"(replay score {sec['value']:.2f})")
-        sec_opts = {
-            **opts,
-            "outtmpl": str(video_dir / "source.%(ext)s"),
-            "writeinfojson": False,
-            "download_ranges": yt_dlp.utils.download_range_func(None, [(sec["start"], sec["end"])]),
-            "force_keyframes_at_cuts": True,  # exact cut points
-        }
-        with yt_dlp.YoutubeDL(sec_opts) as ydl:
-            vinfo = ydl.extract_info(url, download=True)
-        reqs = vinfo.get("requested_downloads") or []
-        if not reqs or not reqs[0].get("filepath"):
-            print(f"[fetch] peak {k} failed to download")
-            continue
-        write_manifest(video_dir, {
-            "id": f"{vid}_peak{k}",
-            "title": info.get("title"),
-            "uploader": info.get("uploader"),
-            "channel": info.get("channel") or info.get("uploader"),
-            "upload_date": info.get("upload_date"),
-            "source_url": f"{info.get('webpage_url')}&t={int(sec['peak'])}s",
-            "duration": sec["end"] - sec["start"],
-            "section_start": sec["start"],
-            "section_end": sec["end"],
-            "peak_center": sec["peak"] - sec["start"],   # seconds into this section
-            "replay_score": sec["value"],
-            "source_file": str(reqs[0]["filepath"]),
-            "clips": [],
+        d = _download_section(url, info, opts, WORK / f"{info['id']}_peak{k}", f"peak {k}",
+                              sec["start"], sec["end"], {
+                                  "source_url": f"{info.get('webpage_url')}&t={int(sec['peak'])}s",
+                                  "peak_center": sec["peak"] - sec["start"],  # seconds into this section
+                                  "replay_score": sec["value"],
+                              })
+        if d:
+            dirs.append(d)
+    return dirs
+
+
+def fetch_ranges(url: str, ranges: list[tuple[float, float]]) -> list[Path]:
+    """Download hand-picked start-end ranges of one video; each becomes one clip as is."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    opts = _section_opts()
+    with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    duration = float(info.get("duration") or 0)
+    dirs: list[Path] = []
+    for k, (start, end) in enumerate(ranges, 1):
+        if duration:
+            end = min(end, duration)
+        print(f"[fetch] range {k}: {_hms(start)}–{_hms(end)}")
+        # named by the times, so editing one range doesn't reuse another's download
+        name = f"{info['id']}_{int(start)}-{int(end)}"
+        d = _download_section(url, info, opts, WORK / name, f"range {k}", start, end, {
+            "source_url": f"{info.get('webpage_url')}&t={int(start)}s",
+            "exact_clip": True,  # clip.py uses the whole section, no ClipFinder
         })
-        dirs.append(video_dir)
+        if d:
+            dirs.append(d)
     return dirs
 
 
@@ -176,8 +238,11 @@ def main() -> None:
     ap.add_argument("--after", help="only videos uploaded on/after YYYYMMDD")
     ap.add_argument("--peaks", type=int, help="only download the N most-replayed sections")
     ap.add_argument("--pad", type=float, default=float(env("PEAK_PAD_SECONDS", "30")))
+    ap.add_argument("--ranges", help="only download these start-end ranges, e.g. 1:47:36-1:48:30,2:03:00-2:04:10")
     a = ap.parse_args()
-    if a.peaks:
+    if a.ranges:
+        dirs = [d for u in a.urls for d in fetch_ranges(u, parse_ranges(a.ranges))]
+    elif a.peaks:
         dirs = [d for u in a.urls for d in fetch_peaks(u, a.peaks, a.pad)]
     else:
         dirs = fetch(a.urls, a.max, a.after)

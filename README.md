@@ -81,20 +81,40 @@ cp .env.example .env
 ```
 
 On a Mac without an NVIDIA GPU, everything runs on the CPU: fine for `--peaks`,
-slow for whole multi-hour streams.
+slow for whole multi-hour streams. `WHISPER_MODEL=auto` picks `small` there, which
+garbles non-English captions; for Indonesian set `WHISPER_MODEL=large-v3-turbo`
+(close to `large-v3` accuracy, several times faster) or `large-v3` (best, slowest).
+Changing the model re-transcribes the next time a video is processed.
 
 ## Settings (`.env`)
 - `PYANNOTE_AUTH_TOKEN`: Hugging Face token (huggingface.co/settings/tokens, "read").
   Also speeds up model downloads. For `LAYOUT=track`, first accept the terms of
   `pyannote/speaker-diarization-community-1` on Hugging Face.
-- `TRANSCRIBE_LANG`: `id`, `en`, … or blank to auto-detect.
+- `TRANSCRIBE_LANG`: `id`, `en`, … or blank to auto-detect. Whisper uses one
+  language per section: with `id`, English game cutscene dialogue gets *translated*
+  into Indonesian captions rather than transcribed.
 - `LAYOUT`: `split` for streams with a facecam (set `FACECAM_BOX` to where the
   facecam sits on a 1920x1080 frame), `track` for podcasts/interviews, `center`.
-- `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU.
+- `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU (on a Mac,
+  set `large-v3-turbo` for usable non-English captions).
 - `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.
 - `CLIPPING_DIR`: where the library goes (default: your Desktop/Clipping; on
   Windows the real Desktop is found even when OneDrive has moved it).
 - `POSTIZ_API_KEY`: Postiz → Settings → Developers. Only needed for publishing.
+
+## App
+
+Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac), or run
+`python -m pipeline.app`. It opens a page in your browser where you paste a URL and choose:
+
+- **Most replayed**: one clip from each of the top N moments
+- **Pick times**: exact start–end ranges, typed or marked with ⏱ while the video plays
+  (each range is one clip as is)
+- **Whole video**: the N best segments of the full video
+
+It shows each stage, a progress bar and the log, and plays the finished clips.
+It never publishes; use `pipeline.publish` for that. The page is only reachable
+from this computer (127.0.0.1:8765).
 
 ## Run
 
@@ -102,6 +122,12 @@ Most-replayed moments only (fast; one clip per moment):
 
 ```bash
 python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --peaks 3 --skip-publish
+```
+
+Exact time ranges you choose (one clip each, no AI pick):
+
+```bash
+python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --ranges 1:47:30-1:48:30,2:03:00-2:04:10 --skip-publish
 ```
 
 Whole video (best on the GPU machine):

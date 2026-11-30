@@ -3,6 +3,7 @@
 Usage:
     python -m pipeline.run URL [URL ...] [--max 3] [--top 5] [--mode draft]
     python -m pipeline.run URL --peaks 3 --skip-publish   # only the 3 most-replayed moments
+    python -m pipeline.run URL --ranges 1:47:36-1:48:30 --skip-publish   # exactly these times
 """
 from __future__ import annotations
 
@@ -25,13 +26,19 @@ def main() -> None:
     ap.add_argument("--peaks", type=int,
                     help="only download the N most-replayed sections (one clip each by default)")
     ap.add_argument("--pad", type=float, default=float(env("PEAK_PAD_SECONDS", "30")))
+    ap.add_argument("--ranges",
+                    help="clip exactly these start-end ranges, e.g. 1:47:36-1:48:30,2:03:00-2:04:10")
     a = ap.parse_args()
 
     # Import lazily so each stage's heavy deps load only when needed.
-    from .fetch import fetch, fetch_peaks
+    from .fetch import fetch, fetch_peaks, fetch_ranges, parse_ranges
     from .clip import process
 
-    if a.peaks:
+    if a.ranges:
+        ranges = parse_ranges(a.ranges)  # bad input fails here, before any download
+        video_dirs = [d for u in a.urls for d in fetch_ranges(u, ranges)]
+        top = 1
+    elif a.peaks:
         video_dirs = [d for u in a.urls for d in fetch_peaks(u, a.peaks, a.pad)]
         top = a.top or 1
     else:

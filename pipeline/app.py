@@ -1,0 +1,328 @@
+"""Local web app for the pipeline: paste a URL, pick peaks / time ranges / whole
+video, watch progress, preview the finished clips. Never publishes.
+
+Usage:
+    python -m pipeline.app            # opens http://127.0.0.1:8765 in your browser
+    python -m pipeline.app --port 9000 --no-browser
+
+Runs `python -m pipeline.run ... --skip-publish` in a child process (one job at a
+time) and reads its log lines to work out progress. Only listens on 127.0.0.1.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from .common import ROOT, env, load_env
+from .export import library_root
+from .fetch import parse_ranges
+
+PAGE = Path(__file__).with_name("app.html")
+
+
+class Job:
+    """The one pipeline run the app manages."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen | None = None
+        self.lines: list[str] = []
+        self.sections = 1
+        self.mode = ""
+        self.started = 0.0
+        self.finished = 0.0
+        self.exit_code: int | None = None
+        self.cancelled = False
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, args: list[str], sections: int, mode: str) -> None:
+        cmd = [sys.executable, "-u", "-m", "pipeline.run", *args, "--skip-publish"]
+        kwargs: dict = {}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            kwargs["start_new_session"] = True  # so cancel can kill ffmpeg children too
+        environ = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
+                   "HF_HUB_DISABLE_SYMLINKS_WARNING": "1"}
+        with self.lock:
+            self.lines = [f"$ {' '.join(cmd[2:])}"]
+            self.sections, self.mode = sections, mode
+            self.started, self.finished = time.time(), 0.0
+            self.exit_code, self.cancelled = None, False
+            self.proc = subprocess.Popen(cmd, cwd=ROOT, env=environ, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                         errors="replace", bufsize=1, **kwargs)
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+
+    def _read(self, proc: subprocess.Popen) -> None:
+        for line in proc.stdout:
+            # tqdm redraws with \r; keep only the latest state of the line
+            line = line.rstrip("\n").split("\r")[-1].rstrip()
+            if line:
+                with self.lock:
+                    self.lines.append(line)
+        proc.wait()
+        with self.lock:
+            self.exit_code = proc.returncode
+            self.finished = time.time()
+
+    def cancel(self) -> None:
+        proc = self.proc
+        if not proc or proc.poll() is not None:
+            return
+        self.cancelled = True
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+
+    def status(self, since: int) -> dict:
+        with self.lock:
+            lines = list(self.lines)
+            state = ("running" if self.running else
+                     "idle" if self.proc is None else
+                     "cancelled" if self.cancelled else
+                     "done" if self.exit_code == 0 else "failed")
+            end = self.finished or time.time()
+            return {
+                "state": state,
+                "elapsed": round(end - self.started) if self.started else 0,
+                "lines": lines[since:],
+                "next": len(lines),
+                **progress(lines, self.sections, self.mode, state),
+            }
+
+
+def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
+    """Turn the pipeline's log into a stage label, a 0-100 bar and the clips so far.
+
+    Per section the log goes: [fetch] (all downloads first), then for each one
+    [clip] transcribing -> [clip] #N (render) -> [export]. Weights: download 1,
+    transcribe 1, render + export 2.
+    """
+    downloads = transcribes = renders = exports = 0
+    model, clips, stage, error = "", [], "Starting…", ""
+    for ln in lines:
+        if m := re.match(r"\[fetch\] (peak|range) (\d+)", ln):
+            downloads = int(m.group(2))
+            stage = f"Downloading {m.group(1)} {m.group(2)} of {sections}"
+        elif ln.startswith("[fetch] ") and mode == "whole":
+            downloads = 1
+        elif ln.startswith("[clip] transcribing") or ln.startswith("[clip] reusing saved"):
+            transcribes += 1
+            stage = f"Transcribing section {transcribes} of {sections}"
+        elif m := re.match(r"\[clip\] Whisper model: (.+)", ln):
+            model = m.group(1)
+            stage = f"Transcribing section {transcribes} of {sections} (Whisper {model})"
+        elif ln.startswith("[clip] #"):
+            renders = transcribes
+            stage = f"Cutting, laying out and captioning section {transcribes} of {sections}"
+        elif ln.startswith("[export] ") and not ln.startswith("[export] library"):
+            exports = transcribes
+            if ln.endswith(".mp4"):
+                clips.append(ln.removeprefix("[export] ").strip())
+        elif ln.startswith("ERROR") or re.match(r"\w+(Error|Exception): ", ln):
+            error = ln
+    if transcribes:
+        downloads = sections  # all downloads happen before the first transcription
+    # a section is transcribed once its render starts (or it exported with no clip)
+    done = downloads + max(renders, exports) + exports * 2
+    pct = 100 if state == "done" else min(99, round(100 * done / (sections * 4)))
+    if state == "done":
+        stage = f"Done — {len(clips)} clip(s) in your Clipping folder"
+    elif state == "cancelled":
+        stage = "Cancelled"
+    elif state == "failed":
+        stage = "Failed — see the log below"
+        error = error or (lines[-1] if lines else "")
+    return {"stage": stage, "percent": pct, "model": model, "clips": clips, "error": error}
+
+
+JOB = Job()
+
+
+def video_info(url: str) -> dict:
+    """Title, length and 'Most replayed' peaks, for the form (no download)."""
+    import yt_dlp
+    from .fetch import _hms, _section_opts, peak_sections
+
+    with yt_dlp.YoutubeDL({**_section_opts(), "quiet": True, "no_warnings": True}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    duration = float(info.get("duration") or 0)
+    heat = info.get("heatmap") or []
+    peaks = peak_sections(heat, 5, float(env("PEAK_PAD_SECONDS", "30")), duration) if heat else []
+    return {
+        "id": info.get("id"),
+        "title": info.get("title"),
+        "channel": info.get("channel") or info.get("uploader"),
+        "duration": duration,
+        "duration_text": _hms(duration),
+        "has_peaks": bool(heat),
+        "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
+                   "score": round(p["value"], 2)} for p in peaks],
+    }
+
+
+def open_folder(path: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(path)  # noqa: S606
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args) -> None:  # keep the terminal quiet
+        pass
+
+    def _json(self, data: dict, code: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self) -> None:
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path == "/":
+            body = PAGE.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif u.path == "/api/status":
+            self._json(JOB.status(int(q.get("since", ["0"])[0])))
+        elif u.path == "/api/info":
+            try:
+                self._json(video_info(q["url"][0]))
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path.startswith("/media/"):
+            self._media(unquote(u.path.removeprefix("/media/")))
+        else:
+            self.send_error(404)
+
+    def do_POST(self) -> None:
+        u = urlparse(self.path)
+        if u.path == "/api/start":
+            self._start(self._body())
+        elif u.path == "/api/cancel":
+            JOB.cancel()
+            self._json({"ok": True})
+        elif u.path == "/api/open-folder":
+            root = library_root()
+            root.mkdir(parents=True, exist_ok=True)
+            open_folder(root)
+            self._json({"ok": True})
+        else:
+            self.send_error(404)
+
+    def _start(self, req: dict) -> None:
+        if JOB.running:
+            return self._json({"error": "A job is already running."}, 409)
+        url = (req.get("url") or "").strip()
+        if not re.match(r"https?://", url):
+            return self._json({"error": "Paste a full video URL (https://…)."}, 400)
+        mode = req.get("mode")
+        args = [url]
+        try:
+            if mode == "peaks":
+                n = max(1, min(10, int(req.get("peaks") or 3)))
+                args += ["--peaks", str(n)]
+                sections = n
+            elif mode == "ranges":
+                spec = req.get("ranges") or ""
+                sections = len(parse_ranges(spec))
+                if not sections:
+                    return self._json({"error": "Add at least one time range."}, 400)
+                args += ["--ranges", spec]
+            elif mode == "whole":
+                args += ["--top", str(max(1, min(20, int(req.get("top") or 5)))), "--max", "1"]
+                sections = 1
+            else:
+                return self._json({"error": f"Unknown mode {mode!r}"}, 400)
+        except (ValueError, SystemExit) as e:
+            return self._json({"error": str(e)}, 400)
+        JOB.start(args, sections, mode)
+        self._json({"ok": True})
+
+    def _media(self, rel: str) -> None:
+        """Serve a finished clip from the library, with Range support for seeking."""
+        root = library_root().resolve()
+        path = (root / rel).resolve()
+        if root not in path.parents or not path.is_file():
+            return self.send_error(404)
+        size = path.stat().st_size
+        start, end = 0, size - 1
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else end
+            else:  # suffix range: last N bytes
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        with path.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = f.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # browser stopped reading (seeking / closed the tab)
+
+
+def main() -> None:
+    load_env()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=int(env("APP_PORT", "8765")))
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args()
+    server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    url = f"http://127.0.0.1:{a.port}"
+    print(f"Clipping app running at {url}  (close this window or press Ctrl+C to stop)")
+    if not a.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        JOB.cancel()
+
+
+if __name__ == "__main__":
+    main()

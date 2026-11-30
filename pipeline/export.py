@@ -81,12 +81,17 @@ def _stamp(seconds: float) -> str:
     return f"{h}h{m:02d}m{s:02d}s" if h else f"{m:02d}m{s:02d}s"
 
 
+def _video_id(manifest: dict, video_dir: Path) -> str:
+    """YouTube id of the full video (section folders are <id>_peakN / <id>_start-end)."""
+    return manifest.get("video_id") or (manifest.get("id") or video_dir.name).split("_peak")[0]
+
+
 def _video_meta(manifest: dict, video_dir: Path) -> tuple[str, str, str]:
     """(channel, upload date YYYY-MM-DD, title). Falls back to the full video's
     info.json for runs fetched before channel/date were stored in the manifest."""
     channel, date, title = manifest.get("channel"), manifest.get("upload_date"), manifest.get("title")
     if not (channel and date):
-        base = (manifest.get("id") or video_dir.name).split("_peak")[0]
+        base = _video_id(manifest, video_dir)
         info_file = WORK / base / "source.info.json"
         if info_file.exists():
             info = json.loads(info_file.read_text(encoding="utf-8"))
@@ -151,8 +156,7 @@ def export(video_dir: Path) -> list[dict]:
 
     for c in clips:
         start_orig = float(c.get("start_in_original", c["start"]))
-        base_id = (manifest.get("id") or video_dir.name).split("_peak")[0]
-        clip_id = f"{base_id}@{int(start_orig)}"
+        clip_id = f"{_video_id(manifest, video_dir)}@{int(start_orig)}"
         stem = safe_name(f"{_stamp(start_orig)} - {c['caption']}", 90)
         dest = folder / f"{stem}.mp4"
         shutil.copy2(c["file"], dest)

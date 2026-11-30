@@ -1,3 +1,5 @@
 * text=auto
 *.ps1 text eol=crlf
 *.py text eol=lf
+*.bat text eol=crlf
+*.command text eol=lf
