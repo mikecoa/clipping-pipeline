@@ -80,13 +80,16 @@ def _clean(title: str) -> str:
     return title[:80].strip()
 
 
-def ollama_title(text: str, video_title: str, channel: str) -> str:
+def ollama_title(text: str, video_title: str, channel: str, keep_alive: int | str | None = None) -> str:
+    """keep_alive: how long Ollama keeps the model loaded afterwards (0 = unload now,
+    used inside the pipeline so the GPU memory is free for Whisper; None = Ollama's default)."""
     base = env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
     model = env("OLLAMA_MODEL", "gemma4:12b")
     body = {
         "model": model,
         "stream": False,
         "think": False,  # a title needs no reasoning: ~10x faster on thinking models
+        **({} if keep_alive is None else {"keep_alive": keep_alive}),
         "options": {"temperature": 0.7},
         "messages": [
             {"role": "system", "content": SYSTEM},

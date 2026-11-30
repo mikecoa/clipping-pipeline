@@ -272,7 +272,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif u.path == "/api/config":
-            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all")})
+            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all"),
+                        "ai_titles": env("CLIP_TITLES", "") == "ollama"})
         elif u.path == "/api/status":
             self._json(JOB.status(int(q.get("since", ["0"])[0])))
         elif u.path == "/api/info":
@@ -350,6 +351,8 @@ class Handler(BaseHTTPRequestHandler):
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]
+        if isinstance(req.get("ai_titles"), bool):
+            settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
         self._json({"ok": True})
 

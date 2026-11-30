@@ -360,6 +360,9 @@
           </label>
 
           <div>
+            <label class="check"><input type="checkbox" id="aiTitles"> Give each clip an AI title (Ollama)</label>
+            <p class="hint" style="margin:-6px 0 6px 28px">Written from what's said in the clip and shown over its first 3 seconds.
+              In Pick times, ranges where you typed a title keep yours.</p>
             <label class="check"><input type="checkbox" id="combine"> Also join the clips into one video</label>
             <div class="sub" id="combineOpts" hidden>
               <p class="hint" id="joinCount"></p>
@@ -773,7 +776,7 @@ $("#start").onclick = async () => {
     $("#startErr").textContent = "This video has no 'Most replayed' data: use Pick times or Whole video.";
     return;
   }
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, combine: $("#combine").checked && !(mode === "ranges" && !joinNumbers().length),
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && !joinNumbers().length),
                  join: mode === "ranges" ? joinNumbers() : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value,
@@ -840,7 +843,10 @@ async function poll() {
   if (running) polling = setTimeout(poll, 1500);
 }
 if (location.protocol !== "file:") {
-  fetch("/api/config").then((r) => r.json()).then((c) => { $("#speakers").value = c.caption_speakers; })
+  fetch("/api/config").then((r) => r.json()).then((c) => {
+    $("#speakers").value = c.caption_speakers;
+    $("#aiTitles").checked = c.ai_titles;
+  })
     .catch(offline);
   poll();
 }

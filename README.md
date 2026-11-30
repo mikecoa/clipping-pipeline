@@ -145,6 +145,12 @@ Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac
   button plays a range from its start and stops at its end. Top moments can be collapsed
 - **Whole video**: the N best segments of the full video
 
+Tick **Give each clip an AI title (Ollama)** to have a free local model
+([Ollama](https://ollama.com), `ollama pull gemma4:12b`) write a title for every clip from
+its transcript while it's made, in any mode; it's shown over the clip's first 3 seconds and
+names the file. Ranges with a title you typed keep yours. `CLIP_TITLES=ollama` in `.env`
+ticks it by default. If Ollama isn't running, clips are made without a title.
+
 Tick **Also join the clips into one video** to get one more file of all the
 clips back to back, in the order they happen in the stream, with a short fade
 between clips (or choose straight cuts next to the checkbox). The video's title is

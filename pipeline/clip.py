@@ -205,10 +205,21 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     source = AudioVideoFile(str(src))
     # title typed for this range in Pick times (run.py --titles), shown over the first seconds
     clip_title = " ".join(str(manifest.get("clip_title") or "").split())
-    # clips made with another caption mode or title are rendered again
+    # CLIP_TITLES=ollama: clips without a typed title get one written by a local
+    # Ollama model from the clip's transcript (see titles.py)
+    auto_titles = env("CLIP_TITLES", "") == "ollama" and not clip_title
+
+    def same_title(c: dict) -> bool:
+        if clip_title:
+            return c.get("title_overlay", "") == clip_title and not c.get("title_auto")
+        if auto_titles:
+            return bool(c.get("title_auto"))  # keep the AI title it already has
+        return not c.get("title_overlay")
+
+    # clips made with another caption mode or title setting are rendered again
     results = [c for c in manifest.get("clips", [])
                if (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
-               and c.get("title_overlay", "") == clip_title]
+               and same_title(c)]
     done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
 
@@ -243,23 +254,30 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             if clip_box and clip_box != facecam_box:
                 print(f"[clip] #{i}: facecam here at {clip_box} ({why})")
             box = clip_box or facecam_box
-        if captions_on:
-            add_captions(layout_in, transcription.words, start, end, final, layout,
-                         is_streamer, speakers_mode, box, clip_title)
-        elif clip_title:
-            render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", clip_title),
-                   facecam_box=box)
-        else:
-            render(layout_in, final, layout, facecam_box=box)
-        for tmp in {raw, layout_in}:
-            tmp.unlink(missing_ok=True)
 
-        # title from the streamer's own words, not a game character's line
+        # fallback name: the streamer's own words, not a game character's line
         title_text = clean_text(p["text"])
         if is_streamer:
             own = " ".join(w.text.strip() for w in transcription.words if w.start_time is not None
                            and start <= w.start_time < end and is_streamer(w.start_time, w.end_time))
             title_text = clean_text(own) or title_text
+
+        this_title = clip_title
+        if auto_titles:
+            this_title = _ai_title(clean_text(p["text"]), manifest)
+            if this_title:
+                print(f"[clip] #{i}: title (Ollama): {this_title}")
+
+        if captions_on:
+            add_captions(layout_in, transcription.words, start, end, final, layout,
+                         is_streamer, speakers_mode, box, this_title)
+        elif this_title:
+            render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title),
+                   facecam_box=box)
+        else:
+            render(layout_in, final, layout, facecam_box=box)
+        for tmp in {raw, layout_in}:
+            tmp.unlink(missing_ok=True)
 
         results.append({
             "index": i,
@@ -273,14 +291,31 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "caption_speakers": speakers_mode,
             "text": clean_text(p["text"]),
             # your title names the clip (file name, post caption); else the streamer's words
-            "caption": clip_title or _caption_from_text(title_text),
-            "title_overlay": clip_title,
+            "caption": this_title or _caption_from_text(title_text),
+            "title_overlay": this_title,
+            "title_auto": bool(auto_titles and this_title),
             "posted": False,
         })
         manifest["clips"] = results
         write_manifest(video_dir, manifest)  # save after each clip so a crash loses little
 
     return results
+
+
+def _ai_title(text: str, manifest: dict) -> str:
+    """A title from a local Ollama model, or "" (with a warning) if it can't run:
+    a missing title never stops the clip. The model is unloaded right after
+    (keep_alive 0) so its GPU memory is free again for Whisper and the render."""
+    if not text:
+        return ""
+    from .titles import ollama_title
+    try:
+        return ollama_title(text[:4000], manifest.get("title") or "",
+                            manifest.get("channel") or manifest.get("uploader") or "",
+                            keep_alive=0)
+    except RuntimeError as e:
+        print(f"[clip] no AI title: {e}")
+        return ""
 
 
 def main() -> None:
