@@ -99,7 +99,7 @@
   .dd { position: relative; display: inline-block; max-width: 100%; }
   .field > .dd, .options .dd { display: block; }
   .dd > select { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0;
-                 opacity: 0; pointer-events: none; overflow: hidden; }
+                 opacity: 0; pointer-events: none; overflow: hidden; visibility: hidden; }
   .dd-btn { width: 100%; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 12px 0 14px;
     background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-weight: 400;
     text-align: left; }
@@ -1741,6 +1741,16 @@ function enhanceSelect(sel) {
   btn.insertAdjacentHTML("beforeend", ico("down"));
   wrap.append(btn);
   let list = null, active = -1;
+  // the label around it would hand clicks on its text to the hidden <select>,
+  // which opens the browser's own list: send them to our button instead
+  const label = sel.closest("label");
+  if (label) label.addEventListener("click", (e) => {
+    if (btn.contains(e.target)) return;
+    e.preventDefault();  // also for clicks on our list's options (they've already run)
+    if (!wrap.querySelector(".dd-list")?.contains(e.target)) btn.focus();
+  });
+  sel.addEventListener("mousedown", (e) => { e.preventDefault(); btn.focus(); });
+  sel.addEventListener("focus", () => btn.focus());
 
   const sync = () => {
     lbl.textContent = sel.selectedOptions[0]?.textContent ?? "";

@@ -134,21 +134,114 @@ def _game_lines(words: list[Word], max_chars: int) -> list[list[Word]]:
     return lines
 
 
+# --- titles: each line in its own rounded "pill", TikTok-style ---------------
+# TITLE_FONT is the font libass draws with; TITLE_FONT_FILE is the same font's
+# file, used to measure lines so the pills fit them. TITLE_BG / TITLE_COLOR set
+# the pill and text colours.
+_FONT_FILES = {"segoe ui black": "seguibl.ttf", "arial black": "ariblk.ttf", "impact": "impact.ttf",
+               "bahnschrift": "bahnschrift.ttf", "segoe ui": "segoeuib.ttf"}
+
+
+def _title_font() -> tuple[str, int]:
+    return env("TITLE_FONT", "Segoe UI Black"), int(env("TITLE_SIZE", "72"))
+
+
+def _measure():
+    """A function text -> width in pixels at the title size, as libass draws it."""
+    font, size = _title_font()
+    path = env("TITLE_FONT_FILE", "")
+    if not path:
+        name = _FONT_FILES.get(font.lower())
+        windir = Path(env("WINDIR", "C:/Windows")) / "Fonts"
+        for d in (windir, Path("/Library/Fonts"), Path("/System/Library/Fonts/Supplemental")):
+            if name and (d / name).exists():
+                path = str(d / name)
+                break
+    try:
+        from PIL import ImageFont
+        probe = ImageFont.truetype(path, size)
+        # libass sizes a font by its ascent+descent; Pillow by the em square
+        asc, desc = probe.getmetrics()
+        f = ImageFont.truetype(path, max(1, round(size * size / (asc + desc))))
+        return lambda t: f.getlength(t)
+    except Exception:
+        return lambda t: len(t) * size * 0.6  # no font file: a fair guess
+
+
+def _greedy(words: list[str], width, max_w: float) -> list[str]:
+    lines, cur = [], ""
+    for word in words:
+        trial = f"{cur} {word}".strip()
+        if cur and width(trial) > max_w:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + [cur] if cur else lines
+
+
+def _wrap(text: str, width, max_w: float) -> list[str]:
+    """Lines no wider than max_w, as even as possible (no lone last word):
+    the narrowest width that still needs no more lines than max_w does."""
+    words = text.split()
+    n = len(_greedy(words, width, max_w))
+    lo, hi = max(width(w) for w in words) if words else 0, max_w
+    for _ in range(14):
+        mid = (lo + hi) / 2
+        if len(_greedy(words, width, mid)) <= n:
+            hi = mid
+        else:
+            lo = mid
+    return _greedy(words, width, hi)
+
+
+def _pill(w: float, h: float, r: float) -> str:
+    """ASS drawing of a w x h rectangle with rounded corners of radius r."""
+    k = r * 0.5523  # bezier handle for a quarter circle
+    n = lambda v: f"{v:.0f}"
+    return (f"m {n(r)} 0 l {n(w - r)} 0 b {n(w - r + k)} 0 {n(w)} {n(r - k)} {n(w)} {n(r)} "
+            f"l {n(w)} {n(h - r)} b {n(w)} {n(h - r + k)} {n(w - r + k)} {n(h)} {n(w - r)} {n(h)} "
+            f"l {n(r)} {n(h)} b {n(r - k)} {n(h)} 0 {n(h - r + k)} 0 {n(h - r)} "
+            f"l 0 {n(r)} b 0 {n(r - k)} {n(r - k)} 0 {n(r)} 0")
+
+
 def title_style() -> str:
-    """ASS style for a title: bold text in a dark box over the gameplay."""
-    font = env("TITLE_FONT", env("CAPTION_FONT", "Arial Black"))
-    size = int(env("TITLE_SIZE", "72"))
-    return (f"Style: Title,{font},{size},&H00FFFFFF,&H00FFFFFF,&H33000000,&H33000000,"
-            "-1,0,0,0,100,100,0,0,3,24,0,5,90,90,0,1")
+    """ASS style for a title's text (the pills behind it are drawings)."""
+    font, size = _title_font()
+    color = _ass_color(env("TITLE_COLOR", "#111111"))
+    return (f"Style: Title,{font},{size},{color},{color},&H00000000,&H00000000,"
+            "0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1")
 
 
 def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) -> str:
     """The title shown from `start` for `seconds` (TITLE_SECONDS, default 3),
-    centred on the gameplay half of the frame (TITLE_POS_Y), fading in and out."""
+    centred on the gameplay half of the frame (TITLE_POS_Y): each line in a
+    rounded pill with a soft shadow, popping in and fading out."""
     seconds = float(env("TITLE_SECONDS", "3")) if seconds is None else seconds
     y = int(env("TITLE_POS_Y", "480"))
-    return (f"Dialogue: 2,{_ts(start)},{_ts(start + seconds)},Title,,0,0,0,,"
-            f"{{\\pos({W // 2},{y})\\fad(300,400)}}{_esc(' '.join(text.split()))}")
+    _, size = _title_font()
+    width = _measure()
+    lines = _wrap(_esc(" ".join(text.split())), width, float(env("TITLE_MAX_WIDTH", "860")))
+    pad_x, pad_y, gap = round(size * .5), round(size * .26), round(size * .14)
+    h = round(size * 1.08) + 2 * pad_y
+    r = round(h * .3)
+    bg = _ass_color(env("TITLE_BG", "#FFFFFF"))
+    t0, t1 = _ts(start), _ts(start + seconds)
+    pop = "\\fscx86\\fscy86\\t(0,220,0.6,\\fscx100\\fscy100)\\fad(180,350)"
+    top = y - (len(lines) * h + (len(lines) - 1) * gap) / 2
+    out = []
+    for i, line in enumerate(lines):
+        cy = round(top + i * (h + gap) + h / 2)
+        w = width(line) + 2 * pad_x
+        shape = _pill(w, h, r)
+        # every piece is centred on the same point, so the pop scales them together
+        at = f"\\an5\\pos({W // 2},{cy})\\org({W // 2},{y})"
+        out.append(f"Dialogue: 2,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0\\1c&H000000&"
+                   f"\\1a&H8C&\\blur14\\p1}}{_pill(w + 8, h + 8, r + 4)}")
+        out.append(f"Dialogue: 3,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0\\1c{bg}&"
+                   f"\\p1}}{shape}")
+        out.append(f"Dialogue: 4,{t0},{t1},Title,,0,0,0,,{{{at}{pop}}}{line}")
+    return "\n".join(out)
 
 
 def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "") -> Path:
