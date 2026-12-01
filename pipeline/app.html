@@ -166,6 +166,9 @@
   #titlePreview span { display: block; max-width: 100%; font-size: 8.4cqw; line-height: 1.08; white-space: nowrap; }
   #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
   .trans-row { gap: 12px; }
+  .range-tools #clearRanges { margin-left: auto; }
+  button.danger { color: var(--bad, #e5484d); }
+  button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad, #e5484d) 12%, transparent); }
   @media (max-width: 760px) { .title-look-grid { grid-template-columns: 130px minmax(0, 1fr); } }
   .trans-row .field { flex: 1 1 180px; }
 
@@ -692,6 +695,7 @@
             <button id="addRange"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add range</button>
             <button id="sortRanges" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg>Sort by time</button>
             <button id="suggestAll" class="ghost" title="Suggest titles for every range without one (Ollama)"><svg class="i" aria-hidden="true"><use href="#i-pen"/></svg>Suggest titles</button>
+            <button id="clearRanges" class="ghost danger" title="Remove every range"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Remove all</button>
           </div>
         </div>
 
@@ -1082,6 +1086,16 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
   return row;
 }
 $("#addRange").onclick = () => addRange();
+// start over: every range goes, one empty range is left to type in
+$("#clearRanges").onclick = async () => {
+  const n = rangeItems().length;
+  if (n && !await confirmBox(`Remove all ${n} range${n > 1 ? "s" : ""}?`,
+      "Their times and titles are cleared. Clips you've already made aren't touched.", "Remove all")) return;
+  document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
+  addRange();
+  renumber();
+  syncMoments();
+};
 
 // --- title suggestions (local Ollama model, words from YouTube's captions) ---
 async function suggestTitles(rows) {
@@ -2562,7 +2576,8 @@ async function addFoundParts(sourceId, parts, r) {
   if (ytId($("#url").value) !== sourceId || !$("#info strong")) {
     const filled = rangeItems().length;
     if (filled && !await confirmBox("Switch to another video?",
-        `Pick times has ${filled} range${filled > 1 ? "s" : ""} for the video that's loaded now. They'll be cleared.`)) return;
+        `Pick times has ${filled} range${filled > 1 ? "s" : ""} for the video that's loaded now. They'll be cleared.`,
+        "Switch video")) return;
     document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
     $("#url").value = url;
     await $("#load").onclick();
