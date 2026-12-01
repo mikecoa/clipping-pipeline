@@ -558,7 +558,12 @@
   .pub-video h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .pub-row { display: grid; grid-template-columns: 28px 74px minmax(0, 1fr) 170px 150px 36px; gap: 8px;
              align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
-  .pub-row .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; }
+  .pub-row .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem;
+                   display: flex; align-items: center; gap: 6px; }
+  .pub-row .pick-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+                     border-radius: 999px; background: var(--accent); color: var(--on-accent);
+                     font-size: .75rem; font-weight: 750; }
+  .pub-row .pick-n[hidden] { display: none; }
   .pub-row input[type=text], .pub-row select { min-height: 38px; padding: 6px 10px; font-size: .9375rem; }
   .badge { justify-self: start; white-space: nowrap; font-size: .75rem; font-weight: 650; padding: 3px 8px; border-radius: 999px;
            background: var(--surface-2); color: var(--muted); }
@@ -2417,6 +2422,9 @@ function renderPubClips() {
         };
       }
       const when = Object.assign(document.createElement("span"), { className: "when", textContent: c.start_in_video });
+      const pickN = Object.assign(document.createElement("span"), { className: "pick-n", hidden: true,
+        title: "Its place in the send order (the order you ticked)" });
+      when.prepend(pickN);
       const cap = Object.assign(document.createElement("input"), { type: "text", className: "cap", value: c.caption,
         disabled: locked, maxLength: 150 });
       cap.setAttribute("aria-label", "Post caption");
@@ -2534,7 +2542,20 @@ async function saveClip(c, change) {
 }
 
 // ticked clips, including ones in folders that aren't open right now
-const pickedClips = () => pub.clips.filter((c) => picked.has(c.clip_id) && !isUploaded(c));
+// in the order you ticked them (a Set keeps insertion order): that's the send order
+const pickedClips = () => {
+  const byId = Object.fromEntries((pub.clips || []).map((c) => [c.clip_id, c]));
+  return [...picked].map((id) => byId[id]).filter((c) => c && !isUploaded(c));
+};
+// the number on each ticked clip: its place in the send order
+function syncPickOrder() {
+  const order = Object.fromEntries(pickedClips().map((c, i) => [c.clip_id, i + 1]));
+  document.querySelectorAll("#pubClips .pub-row").forEach((row) => {
+    const n = order[row.dataset.id];
+    const badge = row.querySelector(".pick-n");
+    if (badge) { badge.textContent = n || ""; badge.hidden = !n; }
+  });
+}
 // --- join clips that are already made ----------------------------------------
 // the ticked clips in video order (oldest video first, then by time in the video)
 const joinList = () => pickedClips().sort((a, b) =>
@@ -2579,6 +2600,7 @@ $("#joinGo").onclick = async () => {
 
 function syncSend() {
   syncJoin();
+  syncPickOrder();
   autoTargets();
   const n = pickedClips().length, sets = [...targets];
   $("#pubSend").textContent = !n ? "Send to Postiz"

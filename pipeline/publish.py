@@ -209,7 +209,7 @@ def publish(video_dir: Path, mode: str, start: datetime, every: timedelta) -> No
 
 
 def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: str | None = None,
-                  clip_ids: set[str] | None = None, times: list[datetime] | None = None) -> None:
+                  clip_ids: list[str] | None = None, times: list[datetime] | None = None) -> None:
     """Publish from ~/Desktop/Clipping/clips.csv: every row with status "ready" and an
     account goes to that account's Postiz channels (accounts.json). Rows are
     updated with their new status so nothing is posted twice."""
@@ -223,8 +223,9 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
     todo = [r for r in rows if r.get("status", "").strip().lower() == "ready" and r.get("account", "").strip()]
     if only_account:
         todo = [r for r in todo if only_account in [a.strip() for a in r["account"].split(";")]]
-    if clip_ids is not None:  # the app sends the clips you ticked
-        todo = [r for r in todo if r["clip_id"] in clip_ids]
+    if clip_ids is not None:  # the app sends the clips you ticked, in the order you ticked them
+        order = {cid: k for k, cid in enumerate(clip_ids)}
+        todo = sorted((r for r in todo if r["clip_id"] in order), key=lambda r: order[r["clip_id"]])
     missing = [r for r in todo if not (root / r["file"]).is_file()]
     for r in missing:
         print(f"[publish] {r['clip_id']}: file not found ({r['file']}); skipped")
@@ -302,7 +303,7 @@ def main() -> None:
     start = (datetime.fromisoformat(a.start.replace("Z", "+00:00")) if a.start
              else datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(timezone.utc)
     if a.sheet:
-        ids = {i.strip() for i in a.clip_ids.split(",") if i.strip()} if a.clip_ids else None
+        ids = list(dict.fromkeys(i.strip() for i in a.clip_ids.split(",") if i.strip())) if a.clip_ids else None
         times = [datetime.fromisoformat(t.strip().replace("Z", "+00:00")).astimezone(timezone.utc)
                  for t in (a.at or "").split(",") if t.strip()]
         publish_sheet(a.mode, times[0] if times else start, timedelta(hours=a.every_hours),
