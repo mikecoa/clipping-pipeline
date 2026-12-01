@@ -465,7 +465,8 @@
       <p><strong>Postiz isn't set up yet.</strong> To publish from here:</p>
       <ol>
         <li>In Postiz (postiz.com), connect the YouTube, TikTok and Instagram channels you post clips to.</li>
-        <li>Copy your API key from Postiz → Settings → Developers.</li>
+        <li>Copy your API key from Postiz → Settings → Agents / Dev → API Key (older versions: Settings → Developers).
+          Self-hosted Postiz: also set <code>POSTIZ_URL=http://localhost:4007/api/public/v1</code>.</li>
         <li>Paste it into the project's <code>.env</code> file as <code>POSTIZ_API_KEY=...</code>, save, and
           restart the app (close its window, then double-click Clipping App again).</li>
       </ol>

@@ -118,7 +118,9 @@ Changing the model re-transcribes the next time a video is processed.
 - `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.
 - `CLIPPING_DIR`: where the library goes (default: your Desktop/Clipping; on
   Windows the real Desktop is found even when OneDrive has moved it).
-- `POSTIZ_API_KEY`: Postiz → Settings → Developers. Only needed for publishing.
+- `POSTIZ_API_KEY`: Postiz → Settings → Agents / Dev → API Key (older versions: Settings →
+  Developers). Only needed for publishing. For a self-hosted Postiz (Docker, port 4007) also set
+  `POSTIZ_URL=http://localhost:4007/api/public/v1`.
 
 ## App
 
