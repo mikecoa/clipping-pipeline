@@ -135,34 +135,76 @@ def _game_lines(words: list[Word], max_chars: int) -> list[list[Word]]:
 
 
 # --- titles: each line in its own rounded "pill", TikTok-style ---------------
-# TITLE_FONT is the font libass draws with; TITLE_FONT_FILE is the same font's
-# file, used to measure lines so the pills fit them. TITLE_BG / TITLE_COLOR set
-# the pill and text colours.
-_FONT_FILES = {"segoe ui black": "seguibl.ttf", "arial black": "ariblk.ttf", "impact": "impact.ttf",
-               "bahnschrift": "bahnschrift.ttf", "segoe ui": "segoeuib.ttf"}
+# TITLE_FONT picks a font from TITLE_FONTS (or names any installed font);
+# TITLE_BACKGROUND picks from TITLE_BACKGROUNDS. Lines are measured with the
+# font's file (TITLE_FONT_FILE for a font not listed) so the pills fit them.
+
+# key: (label in the app, font name for libass, bold, font file, size scale)
+TITLE_FONTS = {
+    "segoe": ("Segoe UI Black · clean", "Segoe UI Black", False, "seguibl.ttf", 1.0),
+    "arial": ("Arial Black · heavy", "Arial Black", False, "ariblk.ttf", 1.0),
+    "impact": ("Impact · meme", "Impact", False, "impact.ttf", 1.12),
+    "franklin": ("Franklin Gothic · news", "Franklin Gothic Medium", False, "framd.ttf", 1.08),
+    "trebuchet": ("Trebuchet · friendly", "Trebuchet MS", True, "trebucbd.ttf", 1.0),
+    "georgia": ("Georgia · serif", "Georgia", True, "georgiab.ttf", 1.0),
+    "consolas": ("Consolas · gamer", "Consolas", True, "consolab.ttf", 1.0),
+    "comic": ("Comic Sans · playful", "Comic Sans MS", True, "comicbd.ttf", .96),
+    "print": ("Segoe Print · handwritten", "Segoe Print", True, "segoeprb.ttf", 1.3),
+    "inkfree": ("Ink Free · marker", "Ink Free", False, "Inkfree.ttf", 1.2),
+}
+# key: (label in the app, pill colour or None for no background, text colour, pill opacity 0-255)
+TITLE_BACKGROUNDS = {
+    "white": ("White pill", "#FFFFFF", "#111111", 0),
+    "dark": ("Dark pill", "#121212", "#FFFFFF", 0x30),
+    "yellow": ("Yellow pill", "#FFD21F", "#111111", 0),
+    "red": ("Red pill", "#E5352B", "#FFFFFF", 0),
+    "none": ("None · white text, outlined", None, "#FFFFFF", 0),
+    "none-yellow": ("None · yellow text, outlined", None, "#FFD21F", 0),
+}
+
+
+def _font_entry() -> tuple[str, bool, str, float]:
+    """(libass font name, bold, font file name, size scale) for TITLE_FONT."""
+    want = env("TITLE_FONT", "segoe")
+    for key, (_, name, bold, file, scale) in TITLE_FONTS.items():
+        if want.lower() in (key, name.lower()):
+            return name, bold, file, scale
+    return want, False, "", 1.0  # any other installed font, by name
+
+
+def _background() -> tuple[str | None, str, int]:
+    return TITLE_BACKGROUNDS.get(env("TITLE_BACKGROUND", "white"), TITLE_BACKGROUNDS["white"])[1:]
 
 
 def _title_font() -> tuple[str, int]:
-    return env("TITLE_FONT", "Segoe UI Black"), int(env("TITLE_SIZE", "72"))
+    name, _, _, scale = _font_entry()
+    return name, round(int(env("TITLE_SIZE", "72")) * scale)
 
 
 def _measure():
     """A function text -> width in pixels at the title size, as libass draws it."""
-    font, size = _title_font()
+    _, size = _title_font()
     path = env("TITLE_FONT_FILE", "")
     if not path:
-        name = _FONT_FILES.get(font.lower())
+        name = _font_entry()[2]
         windir = Path(env("WINDIR", "C:/Windows")) / "Fonts"
-        for d in (windir, Path("/Library/Fonts"), Path("/System/Library/Fonts/Supplemental")):
+        local = Path(env("LOCALAPPDATA", "")) / "Microsoft/Windows/Fonts"
+        for d in (windir, local, Path("/Library/Fonts"), Path("/System/Library/Fonts/Supplemental")):
             if name and (d / name).exists():
                 path = str(d / name)
                 break
     try:
         from PIL import ImageFont
-        probe = ImageFont.truetype(path, size)
-        # libass sizes a font by its ascent+descent; Pillow by the em square
-        asc, desc = probe.getmetrics()
-        f = ImageFont.truetype(path, max(1, round(size * size / (asc + desc))))
+        # libass makes the font's Windows line height (OS/2 winAscent+winDescent)
+        # equal the font size; Pillow's size is the em square
+        try:
+            from fontTools.ttLib import TTFont
+            t = TTFont(path, lazy=True)
+            ratio = (t["OS/2"].usWinAscent + t["OS/2"].usWinDescent) / t["head"].unitsPerEm
+        except Exception:
+            asc, desc = ImageFont.truetype(path, size).getmetrics()
+            ratio = (asc + desc) / size
+        f = ImageFont.truetype(path, max(1, round(size / ratio)))
         return lambda t: f.getlength(t)
     except Exception:
         return lambda t: len(t) * size * 0.6  # no font file: a fair guess
@@ -206,11 +248,15 @@ def _pill(w: float, h: float, r: float) -> str:
 
 
 def title_style() -> str:
-    """ASS style for a title's text (the pills behind it are drawings)."""
+    """ASS style for a title's text (the pills behind it are drawings).
+    Without a background the text gets a thick dark outline and a shadow."""
     font, size = _title_font()
-    color = _ass_color(env("TITLE_COLOR", "#111111"))
-    return (f"Style: Title,{font},{size},{color},{color},&H00000000,&H00000000,"
-            "0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1")
+    bold = "-1" if _font_entry()[1] else "0"
+    pill, text, _ = _background()
+    color = _ass_color(text)
+    outline, shadow = ("0", "0") if pill else (str(round(size * .09)), "3")
+    return (f"Style: Title,{font},{size},{color},{color},&H00000000,&H80000000,"
+            f"{bold},0,0,0,100,100,0,0,1,{outline},{shadow},5,0,0,0,1")
 
 
 def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) -> str:
@@ -225,7 +271,10 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) 
     pad_x, pad_y, gap = round(size * .5), round(size * .26), round(size * .14)
     h = round(size * 1.08) + 2 * pad_y
     r = round(h * .3)
-    bg = _ass_color(env("TITLE_BG", "#FFFFFF"))
+    pill, _, alpha = _background()
+    if not pill:  # no background: lines sit a little closer together
+        h = round(size * 1.12)
+        gap = 0
     t0, t1 = _ts(start), _ts(start + seconds)
     pop = "\\fscx86\\fscy86\\t(0,220,0.6,\\fscx100\\fscy100)\\fad(180,350)"
     top = y - (len(lines) * h + (len(lines) - 1) * gap) / 2
@@ -236,10 +285,11 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) 
         shape = _pill(w, h, r)
         # every piece is centred on the same point, so the pop scales them together
         at = f"\\an5\\pos({W // 2},{cy})\\org({W // 2},{y})"
-        out.append(f"Dialogue: 2,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0\\1c&H000000&"
-                   f"\\1a&H8C&\\blur14\\p1}}{_pill(w + 8, h + 8, r + 4)}")
-        out.append(f"Dialogue: 3,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0\\1c{bg}&"
-                   f"\\p1}}{shape}")
+        if pill:
+            out.append(f"Dialogue: 2,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0\\1c&H000000&"
+                       f"\\1a&H8C&\\blur14\\p1}}{_pill(w + 8, h + 8, r + 4)}")
+            out.append(f"Dialogue: 3,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0"
+                       f"\\1c{_ass_color(pill)}&\\1a&H{alpha:02X}&\\p1}}{shape}")
         out.append(f"Dialogue: 4,{t0},{t1},Title,,0,0,0,,{{{at}{pop}}}{line}")
     return "\n".join(out)
 

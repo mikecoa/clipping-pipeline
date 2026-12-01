@@ -119,7 +119,21 @@
   .dd-list li.dd-group { cursor: default; padding: 10px 12px 4px; font-size: .75rem; font-weight: 650;
     letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .dd-list li.dd-group:first-child { padding-top: 4px; }
+  .title-look { margin: 4px 0 14px; }
+  .title-look-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .title-look-picks { display: grid; gap: 10px; min-width: 0; }
+  .title-look-picks .hint { margin: 0; }
+  /* a phone-shaped frame with gameplay-ish colours, the title where the video has it */
+  .title-preview { aspect-ratio: 9 / 16; border-radius: 12px; overflow: hidden; display: grid; grid-template-rows: 62.5% 1fr;
+                   background: linear-gradient(180deg, #8fb3c9 0%, #d79a6a 34%, #6b4a36 62.5%, #2b2420 62.5%, #17120f 100%);
+                   container-type: inline-size; }
+  #titlePreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.3cqw;
+                  padding: 0 5cqw; text-align: center; }
+  /* a little larger than in the video, so the style is easy to judge */
+  #titlePreview span { display: block; max-width: 100%; font-size: 8.4cqw; line-height: 1.08; white-space: nowrap; }
+  #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
   .trans-row { gap: 12px; }
+  @media (max-width: 760px) { .title-look-grid { grid-template-columns: 130px minmax(0, 1fr); } }
   .trans-row .field { flex: 1 1 180px; }
 
   /* in-app confirmation dialog */
@@ -575,6 +589,21 @@
             <label class="check"><input type="checkbox" id="aiTitles"> Give each clip an AI title (Ollama)</label>
             <p class="hint" style="margin:-6px 0 6px 28px">Written from what's said in the clip and shown over its first 3 seconds.
               In Pick times, ranges where you typed a title keep yours.</p>
+            <div class="title-look">
+              <span class="field-label">Title style</span>
+              <div class="title-look-grid">
+                <div class="title-preview" aria-hidden="true"><div id="titlePreview"></div></div>
+                <div class="title-look-picks">
+                  <label class="field">Font
+                    <select id="titleFont"></select>
+                  </label>
+                  <label class="field">Background
+                    <select id="titleBg"></select>
+                  </label>
+                  <p class="hint">For clip titles and the joined video's title.</p>
+                </div>
+              </div>
+            </div>
             <label class="check"><input type="checkbox" id="combine"> Also join the clips into one video</label>
             <div class="sub" id="combineOpts" hidden>
               <p class="hint" id="joinCount"></p>
@@ -1127,6 +1156,7 @@ $("#start").onclick = async () => {
                  join: mode === "ranges" ? joinNumbers() : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
+                 title_font: $("#titleFont").value, title_background: $("#titleBg").value,
                  show_title: $("#showTitle").checked, title: $("#title").value.trim(),
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   let d;
@@ -1849,10 +1879,57 @@ function confirmBox(title, text, okLabel = "Schedule") {
   });
 }
 
+// --- title style: font + background, with a preview drawn like the video ---
+let titleLook = { fonts: [], backgrounds: [] };
+function setupTitleLook(c) {
+  titleLook = { fonts: c.title_fonts || [], backgrounds: c.title_backgrounds || [] };
+  const fill = (sel, items, want) => {
+    sel.innerHTML = "";
+    items.forEach((it) => sel.append(new Option(it.label, it.id)));
+    sel.value = items.some((it) => it.id === want) ? want : items[0]?.id;
+  };
+  // your last pick in this browser, else the .env default
+  fill($("#titleFont"), titleLook.fonts, store.get("titleFont", c.title_font));
+  fill($("#titleBg"), titleLook.backgrounds, store.get("titleBg", c.title_background));
+  renderTitlePreview();
+}
+function renderTitlePreview() {
+  const font = titleLook.fonts.find((f) => f.id === $("#titleFont").value);
+  const bg = titleLook.backgrounds.find((b) => b.id === $("#titleBg").value);
+  const box = $("#titlePreview");
+  if (!font || !bg) return;
+  const text = ($("#title").value.trim() || "Misi Buka Kulkas Demi Protein Shake").split(/\s+/);
+  // about the same wrapping as the video: a few words a line
+  const lines = [], per = Math.max(2, Math.ceil(text.length / Math.ceil(text.join(" ").length / 20)));
+  for (let i = 0; i < text.length; i += per) lines.push(text.slice(i, i + per).join(" "));
+  box.className = bg.pill ? "pill" : "";
+  box.innerHTML = "";
+  lines.forEach((l) => {
+    const s = Object.assign(document.createElement("span"), { textContent: l });
+    s.style.fontFamily = `"${font.family}", system-ui, sans-serif`;
+    s.style.fontWeight = font.bold ? "700" : "400";
+    s.style.color = bg.text;
+    if (bg.pill) {
+      const a = 1 - (bg.alpha || 0) / 255;
+      const hex = bg.pill.replace("#", "");
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      s.style.background = `rgba(${r}, ${g}, ${b}, ${a})`;
+    } else {
+      s.style.textShadow = "0 0 .5cqw #000, 0 0 .5cqw #000, .3cqw .3cqw 0 #000, -.3cqw -.3cqw 0 #000, " +
+                           ".3cqw -.3cqw 0 #000, -.3cqw .3cqw 0 #000, .4cqw .6cqw .8cqw rgba(0,0,0,.6)";
+    }
+    box.append(s);
+  });
+}
+$("#titleFont").addEventListener("change", () => { store.set("titleFont", $("#titleFont").value); renderTitlePreview(); });
+$("#titleBg").addEventListener("change", () => { store.set("titleBg", $("#titleBg").value); renderTitlePreview(); });
+$("#title").addEventListener("input", renderTitlePreview);
+
 if (location.protocol !== "file:") {
   fetch("/api/config").then((r) => r.json()).then((c) => {
     $("#speakers").value = c.caption_speakers;
     $("#aiTitles").checked = c.ai_titles;
+    setupTitleLook(c);
   })
     .catch(offline);
   poll();

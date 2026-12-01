@@ -425,8 +425,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif u.path == "/api/config":
+            from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
             self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all"),
-                        "ai_titles": env("CLIP_TITLES", "") == "ollama"})
+                        "ai_titles": env("CLIP_TITLES", "") == "ollama",
+                        "title_font": env("TITLE_FONT", "segoe"),
+                        "title_background": env("TITLE_BACKGROUND", "white"),
+                        "title_fonts": [{"id": k, "label": v[0], "family": v[1], "bold": v[2]}
+                                        for k, v in TITLE_FONTS.items()],
+                        "title_backgrounds": [{"id": k, "label": v[0], "pill": v[1], "text": v[2],
+                                               "alpha": v[3]} for k, v in TITLE_BACKGROUNDS.items()]})
         elif u.path == "/api/post-preview":
             try:
                 sets = [s for s in (q.get("sets", [""])[0]).split(";") if s]
@@ -565,6 +572,11 @@ class Handler(BaseHTTPRequestHandler):
             secs = 0
         if req.get("combine") and 0.1 <= secs <= 2:
             settings["COMBINE_FADE_SECONDS"] = f"{secs:g}"
+        from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
+        if req.get("title_font") in TITLE_FONTS:
+            settings["TITLE_FONT"] = req["title_font"]
+        if req.get("title_background") in TITLE_BACKGROUNDS:
+            settings["TITLE_BACKGROUND"] = req["title_background"]
         if isinstance(req.get("ai_titles"), bool):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
