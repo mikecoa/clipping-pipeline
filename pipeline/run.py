@@ -39,6 +39,10 @@ def main() -> None:
     ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
     ap.add_argument("--join", help="with --ranges --combine: only join these ranges, by number "
                                    "(e.g. 1,3,4); the others are still saved as their own clips")
+    ap.add_argument("--join-groups",
+                    help='with --ranges --combine: several joined videos, as JSON, e.g. '
+                         '\'[{"ranges": [1, 3], "title": "Best fails"}, {"ranges": [2, 4, 5]}]\' '
+                         '(one video per group, in the order its ranges were given)')
     ap.add_argument("--clip-titles",
                     help='with --ranges: a JSON list with a title for each range, shown over that '
                          'clip\'s first seconds and used as its name, e.g. \'["Hell nah", ""]\' '
@@ -49,8 +53,11 @@ def main() -> None:
     from .fetch import fetch, fetch_peaks, fetch_ranges, parse_ranges
     from .clip import process
 
+    groups = None  # several joined videos: [(range numbers, title or None)]
     if a.ranges:
         ranges = parse_ranges(a.ranges)  # bad input fails here, before any download
+        if a.join_groups:
+            groups = _groups(a.join_groups, len(ranges))
         join = _numbers(a.join, len(ranges)) if a.join else set(range(1, len(ranges) + 1))
         slots = [d for u in a.urls for d in fetch_ranges(u, ranges, keep_gaps=True)]
         video_dirs = [d for d in slots if d]
@@ -77,7 +84,13 @@ def main() -> None:
     for d in video_dirs:
         process(d, top)
         export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
-    if a.combine:
+    if a.combine and groups:
+        from .combine import combine
+        for k, (nums, title) in enumerate(groups):
+            dirs = [d for n in nums for i, d in enumerate(slots) if d and i % len(ranges) + 1 == n]
+            label = f"joined {chr(65 + k)}" if len(groups) > 1 else "joined"
+            combine(dirs, a.transition, "" if a.no_title else title, keep_order=True, label=label)
+    elif a.combine:
         from .combine import combine
         # --ranges: join in the order the ranges were given (arranged in the app)
         combine(join_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges))
@@ -104,6 +117,24 @@ def _titles(spec: str | None, count: int) -> list[str]:
         raise SystemExit("--clip-titles takes a JSON list of titles")
     titles = [" ".join(str(t or "").split())[:120] for t in titles]
     return (titles + [""] * count)[:count]
+
+
+def _groups(spec: str, count: int) -> list[tuple[list[int], str | None]]:
+    """--join-groups JSON -> [(range numbers in order, title or None = no title)]."""
+    try:
+        data = json.loads(spec)
+    except json.JSONDecodeError:
+        raise SystemExit("--join-groups takes JSON, e.g. '[{\"ranges\": [1, 3]}]'")
+    out = []
+    for g in data if isinstance(data, list) else []:
+        nums = [int(n) for n in (g.get("ranges") or []) if str(n).isdigit() and 1 <= int(n) <= count]
+        nums = list(dict.fromkeys(nums))
+        if len(nums) >= 2:
+            title = " ".join(str(g.get("title") or "").split())[:200]
+            out.append((nums, title))
+    if not out:
+        raise SystemExit("--join-groups: each joined video needs at least 2 ranges")
+    return out
 
 
 def _numbers(spec: str, count: int) -> set[int]:

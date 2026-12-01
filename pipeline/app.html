@@ -256,7 +256,27 @@
   .range button.join { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px;
                        font-size: .875rem; font-weight: 600; }
   .range button.join svg.i { width: 16px; height: 16px; }
-  .range button.join[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  /* joined videos A, B, C...: one colour each */
+  [data-group=A] { --g: #ff7a50; } [data-group=B] { --g: #4ea8ff; } [data-group=C] { --g: #3ecf8e; }
+  [data-group=D] { --g: #c084fc; } [data-group=E] { --g: #f5c542; } [data-group=F] { --g: #f472b6; }
+  [data-group]:not([data-group=""]) { --g-soft: color-mix(in srgb, var(--g, var(--accent)) 16%, transparent); }
+  .range button.join[aria-pressed=true] { background: var(--g-soft); border-color: var(--g, var(--accent));
+                                          color: var(--g, var(--accent)); }
+  .gdot { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px;
+          background: var(--g, var(--accent)); color: #111; font-size: .75rem; font-weight: 800; }
+  .join-menu { position: absolute; z-index: 60; min-width: 230px; padding: 6px; display: grid; gap: 2px;
+               background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px;
+               box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+  .join-menu button { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px; border: 0;
+                      border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: .875rem;
+                      text-align: left; cursor: pointer; }
+  .join-menu button:hover, .join-menu button:focus-visible { background: var(--surface-2); }
+  .join-menu button[aria-current=true] { color: var(--accent); font-weight: 650; }
+  .join-menu button.new { color: var(--muted); }
+  .jgroups { display: grid; gap: 8px; }
+  .jgroup { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .jgroup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .875rem; }
+  .jgroup input { min-height: 38px; padding: 6px 10px; }
   .range button.ai[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .moments .ai-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--accent); }
   .range-tools { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -797,6 +817,7 @@
             <label class="check"><input type="checkbox" id="combine"> Also join the clips into one video</label>
             <div class="sub" id="combineOpts" hidden>
               <p class="hint" id="joinCount"></p>
+              <div id="joinGroupList" class="jgroups"></div>
               <div class="row trans-row">
                 <label class="field">Between clips
                   <select id="transition">
@@ -1106,8 +1127,9 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
     <button class="icon ai" aria-pressed="${ai}" title="Let the AI pick the best part of this range"
             aria-label="Let the AI pick the best part of this range">${ico("ai")}</button>
-    <button class="join" aria-pressed="false" title="Also put this clip in a joined video with the other ranges marked Join"
-            aria-label="Put this range in the joined video">${ico("link")}<span>Join</span></button>
+    <button class="join" aria-pressed="false" aria-haspopup="menu" data-group=""
+            title="Also put this clip in a joined video (pick which one)"
+            aria-label="Put this range in a joined video">${ico("link")}<span>Join</span></button>
     <button class="icon preview" title="Play this range (stops at the end time)" aria-label="Play this range from its start to its end time">${ico("play")}</button>
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
@@ -1142,13 +1164,7 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
     upd();
   };
-  row.querySelector(".join").onclick = (e) => {
-    const b = e.currentTarget, on = b.getAttribute("aria-pressed") !== "true";
-    b.setAttribute("aria-pressed", on);
-    b.title = on ? "In the joined video (click to keep it as its own clip only)"
-                 : "Also put this clip in a joined video with the other ranges marked Join";
-    joinFromRanges();
-  };
+  row.querySelector(".join").onclick = (e) => openJoinMenu(e.currentTarget);
   row.querySelector(".suggest").onclick = () => suggestTitles([row]);
   row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
   row.querySelector(".moveUp").onclick = (e) => {
@@ -1378,9 +1394,10 @@ function draftNow() {
     ranges: [...document.querySelectorAll("#ranges .range")].map((r) => ({
       start: r.querySelector(".start").value, end: r.querySelector(".end").value,
       ai: r.querySelector(".ai").getAttribute("aria-pressed") === "true", peak: r.dataset.peak || "",
-      join: r.querySelector(".join").getAttribute("aria-pressed") === "true",
+      group: r.querySelector(".join").dataset.group || "",
       title: r.querySelector(".clip-title").value, options: r.dataset.options || "",
     })),
+    groupTitles,
   };
 }
 function saveDraft() {
@@ -1397,6 +1414,7 @@ async function restoreDraft() {
     set("#speakers", d.speakers); set("#transition", d.transition); set("#transLen", d.transLen);
     set("#title", d.title); set("#peaks", d.peaks); set("#top", d.top);
     if (d.aiTitles != null) $("#aiTitles").checked = d.aiTitles;
+    groupTitles = d.groupTitles && typeof d.groupTitles === "object" ? d.groupTitles : {};
     if (d.showTitle != null) $("#showTitle").checked = d.showTitle;
     if (d.url) {
       $("#url").value = d.url;
@@ -1408,7 +1426,7 @@ async function restoreDraft() {
       document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
       ranges.forEach((x) => {
         const row = addRange(x.start, x.end, { ai: x.ai, peak: x.peak === "" ? null : x.peak });
-        row.querySelector(".join").setAttribute("aria-pressed", !!x.join);
+        setRangeGroup(row.querySelector(".join"), x.group || (x.join === true ? "A" : ""));
         row.querySelector(".clip-title").value = x.title || "";
         try { if (x.options) showTitleOptions(row, JSON.parse(x.options)); } catch {}
       });
@@ -1457,10 +1475,60 @@ function rangeItems() {
     const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
     const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
       ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
+    const group = r.querySelector(".join").dataset.group || "";
     return { spec: s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "",
-             join: r.querySelector(".join").getAttribute("aria-pressed") === "true",
+             join: !!group, group, len: s && e ? Math.max(0, toSec(e) - toSec(s)) : 0,
              title: r.querySelector(".clip-title").value.trim() };
   }).filter((x) => x.spec);
+}
+// joined videos: {A: [range numbers], B: [...]} in list order
+function joinGroups() {
+  const g = {};
+  rangeItems().forEach((x, i) => { if (x.group) (g[x.group] = g[x.group] || []).push(i + 1); });
+  return Object.fromEntries(Object.entries(g).sort(([a], [b]) => a.localeCompare(b)));
+}
+let groupTitles = {};  // title over the start of each joined video, by group letter
+function setRangeGroup(btn, g) {
+  btn.dataset.group = g;
+  btn.setAttribute("aria-pressed", !!g);
+  btn.querySelector("span").textContent = g ? `Join ${g}` : "Join";
+  btn.title = g ? `In joined video ${g} (click to change)` : "Also put this clip in a joined video (pick which one)";
+}
+// the menu under a range's Join button: not joined / one of the joined videos / a new one
+function openJoinMenu(btn) {
+  document.querySelector(".join-menu")?.remove();
+  const used = Object.keys(joinGroups());
+  const next = String.fromCharCode(65 + [...Array(26).keys()].find((k) => !used.includes(String.fromCharCode(65 + k))));
+  const menu = Object.assign(document.createElement("div"), { className: "join-menu" });
+  menu.setAttribute("role", "menu");
+  const item = (label, g, cls = "") => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: cls });
+    b.setAttribute("role", "menuitem");
+    if (g) b.dataset.group = g;
+    b.innerHTML = g ? `<span class="gdot" data-group="${g}">${g}</span>` : "";
+    b.append(label);
+    if ((btn.dataset.group || "") === (g || "") && !cls) b.setAttribute("aria-current", "true");
+    b.onclick = () => { setRangeGroup(btn, g); menu.remove(); joinFromRanges(); btn.focus(); };
+    menu.append(b);
+  };
+  item("Not joined", "");
+  const groups = joinGroups();
+  used.forEach((g) => item(`Joined video ${g} (${groups[g].length} range${groups[g].length > 1 ? "s" : ""})`, g));
+  if (next) item(`New joined video ${next}`, next, "new");
+  btn.parentElement.style.position = "relative";
+  btn.after(menu);
+  menu.style.left = `${btn.offsetLeft}px`;
+  menu.style.top = `${btn.offsetTop + btn.offsetHeight + 4}px`;
+  menu.querySelector("button")?.focus();
+  const close = (e) => {
+    if (e.type === "keydown" && e.key !== "Escape") return;
+    if (e.type === "pointerdown" && (menu.contains(e.target) || e.target === btn)) return;
+    menu.remove();
+    document.removeEventListener("pointerdown", close, true);
+    document.removeEventListener("keydown", close, true);
+  };
+  document.addEventListener("pointerdown", close, true);
+  document.addEventListener("keydown", close, true);
 }
 function rangesSpec() { return rangeItems().map((x) => x.spec).join(","); }
 function clipTitles() { return rangeItems().map((x) => x.title); }
@@ -1468,27 +1536,52 @@ function joinNumbers() {
   return rangeItems().map((x, i) => x.join ? i + 1 : 0).filter(Boolean);
 }
 function syncJoinCount() {
-  const el = $("#joinCount");
+  const el = $("#joinCount"), list = $("#joinGroupList");
   if (!el) return;
-  const items = rangeItems(), n = items.filter((x) => x.join).length;
-  el.textContent = mode !== "ranges" || !items.length ? ""
-    : n >= 2 ? `${n} of ${items.length} ranges are marked Join and go in the joined video, in list order. Every range is also made as its own clip.`
-    : "Mark at least 2 ranges with Join to put them in one video. Every range is also made as its own clip.";
+  const ranges = mode === "ranges";
+  // Pick times: each joined video has its own title (below); the single title is for the other modes
+  $("#showTitle").closest("label").hidden = ranges;
+  $("#title").hidden = ranges;
+  list.innerHTML = "";
+  const items = rangeItems(), groups = joinGroups();
+  if (!ranges || !items.length) { el.textContent = ""; return; }
+  const names = Object.keys(groups);
+  el.textContent = !names.length
+    ? "Pick Join on a range to choose which joined video it goes in. Every range is also made as its own clip."
+    : `${names.length} joined video${names.length > 1 ? "s" : ""}, each in list order. Every range is also made as its own clip.`;
+  names.forEach((g) => {
+    const nums = groups[g], secs = nums.reduce((s, n) => s + items[n - 1].len, 0);
+    const row = Object.assign(document.createElement("div"), { className: "jgroup" });
+    const head = document.createElement("div");
+    head.className = "jgroup-head";
+    head.innerHTML = `<span class="gdot" data-group="${g}">${g}</span>`;
+    head.append(Object.assign(document.createElement("strong"), { textContent: `Joined video ${g}` }),
+                Object.assign(document.createElement("span"), { className: "hint",
+                  textContent: nums.length < 2 ? `range ${nums[0]} only: add one more range`
+                                               : `ranges ${nums.join(", ")} · about ${Math.round(secs)} s` }));
+    const t = Object.assign(document.createElement("input"), { type: "text", maxLength: 120,
+      value: groupTitles[g] || "", placeholder: "Title over the start (optional)" });
+    t.setAttribute("aria-label", `Title of joined video ${g}`);
+    t.oninput = () => { groupTitles[g] = t.value; saveDraft(); };
+    row.append(head, t);
+    list.append(row);
+  });
 }
-// Pick times: the Join marks decide. 2+ marked turns "Also join" on, none turns it off.
+// Pick times: the Join marks decide. A joined video with 2+ ranges turns "Also join" on,
+// no marks turn it off.
 function joinFromRanges() {
   if (mode === "ranges") {
-    const n = rangeItems().filter((x) => x.join).length;
-    if (n >= 2 && !$("#combine").checked) { $("#combine").checked = true; syncCombine(); }
-    if (n === 0 && $("#combine").checked) { $("#combine").checked = false; syncCombine(); }
+    const groups = Object.values(joinGroups());
+    if (groups.some((g) => g.length >= 2) && !$("#combine").checked) { $("#combine").checked = true; syncCombine(); }
+    if (!groups.length && $("#combine").checked) { $("#combine").checked = false; syncCombine(); }
   }
   syncJoinCount();
   saveDraft();
 }
-// ticking "Also join" yourself in Pick times marks every range; unticking clears the marks
+// ticking "Also join" yourself in Pick times puts every range in joined video A; unticking clears the marks
 $("#combine").addEventListener("change", () => {
   if (mode !== "ranges") return;
-  document.querySelectorAll("#ranges .range .join").forEach((b) => b.setAttribute("aria-pressed", $("#combine").checked));
+  document.querySelectorAll("#ranges .range .join").forEach((b) => setRangeGroup(b, $("#combine").checked ? "A" : ""));
   syncJoinCount();
 });
 
@@ -1619,8 +1712,10 @@ $("#start").onclick = async () => {
     $("#startErr").textContent = "This video has no 'Most replayed' data: use Pick times or Whole video.";
     return;
   }
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && joinNumbers().length < 2),
-                 join: mode === "ranges" ? joinNumbers() : [],
+  const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
+    .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && !groups.length),
+                 join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
                  title_font: $("#titleFont").value, title_background: $("#titleBg").value,

@@ -164,7 +164,7 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
                 "clips": [out] if out and state == "done" else [],
                 "error": (err or (lines[-1] if lines else "")) if state == "failed" else ""}
     downloads = transcribes = renders = exports = 0
-    model, clips, stage, error, combined = "", [], "Starting…", "", ""
+    model, clips, stage, error, joined = "", [], "Starting…", "", []
     times = times if times and len(times) == len(lines) else [time.time()] * len(lines)
     to_make = 0            # whole video: clips the AI picked (from "[clip] N clip(s) to make")
     cuts = 0               # whole video: "[clip] #N" lines (one per clip being made)
@@ -202,9 +202,9 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
             if ln.endswith(".mp4"):
                 clips.append(ln.removeprefix("[export] ").strip())
         elif ln.startswith("[combine] joining"):
-            stage = "Joining the clips into one video"
+            stage = "Joining the clips into one video" if not joined else f"Joining video {len(joined) + 1}"
         elif ln.startswith("[combine] ") and ln.endswith(".mp4"):
-            combined = ln.removeprefix("[combine] ").strip()
+            joined.append(ln.removeprefix("[combine] ").strip())
         elif ln.startswith("ERROR") or re.match(r"\w+(Error|Exception): ", ln):
             error = ln
     if transcribes:
@@ -214,9 +214,11 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
     pct = 100 if state == "done" else min(99, round(100 * done / (sections * 4)))
     if state == "done":
         stage = f"Done — {len(clips)} clip(s) in your Clipping folder"
-        if combined:
-            stage += ", plus one video of them all"
-            clips = [combined, *clips]
+        if joined:
+            stage += ", plus one joined video" if len(joined) == 1 else f", plus {len(joined)} joined videos"
+    made = len(clips)
+    if state == "done" and joined:
+        clips = [*joined, *clips]
     elif state == "cancelled":
         stage = "Cancelled"
     elif state == "failed":
@@ -224,7 +226,6 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
         error = error or (lines[-1] if lines else "")
     # clips made so far, of how many: one per section for Most replayed / Pick times;
     # a whole video makes as many as the AI picks (known once it has picked them)
-    made = len([c for c in clips if c != combined])
     if mode == "whole" and state == "running":
         made = max(made, cuts - 1)  # its clips are exported at the end; each new cut means one more done
     total_clips = sections if mode in ("peaks", "ranges") else (to_make or None)
@@ -323,7 +324,8 @@ def earlier_clips(video_id: str) -> dict:
         clips.append({"start": int(at or 0), "duration": float(row.get("duration_s") or 0),
                       "caption": row.get("caption") or path.stem, "file": row["file"]})
     clips.sort(key=lambda c: c["start"])
-    joined = sorted(str(f.relative_to(root)) for d in folders for f in d.glob("* - all clips.mp4"))
+    joined = sorted(str(f.relative_to(root)) for d in folders for f in d.iterdir()
+                    if f.suffix == ".mp4" and re.search(r" - (all clips|joined( \w+)?( \d+)?)$", f.stem))
     return {"clips": clips, "joined": joined}
 
 
@@ -806,7 +808,19 @@ class Handler(BaseHTTPRequestHandler):
         titles = [" ".join(str(t or "").split())[:120] for t in req.get("clip_titles") or []]
         if mode == "ranges" and any(titles):
             args += ["--clip-titles", json.dumps(titles[:sections], ensure_ascii=False)]
-        if req.get("combine"):
+        # Pick times: one joined video per group of ranges marked Join A, B, ...
+        groups = []
+        for g in req.get("join_groups") or [] if mode == "ranges" else []:
+            nums = [int(n) for n in (g.get("ranges") or []) if str(n).isdigit() and 1 <= int(n) <= sections]
+            if len(set(nums)) >= 2:
+                groups.append({"ranges": list(dict.fromkeys(nums)),
+                               "title": " ".join(str(g.get("title") or "").split())[:200]})
+        if req.get("combine") and groups:
+            args += ["--combine", "--join-groups", json.dumps(groups[:26], ensure_ascii=False)]
+            from .combine import TRANSITIONS
+            if req.get("transition") in TRANSITIONS:
+                args += ["--transition", req["transition"]]
+        elif req.get("combine"):
             args.append("--combine")
             join =[int(n) for n in req.get("join") or [] if str(n).isdigit()]
             if mode == "ranges" and join and len(join) < sections:

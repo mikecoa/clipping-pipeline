@@ -152,7 +152,8 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
 
 
 def combine(video_dirs: list[Path], transition: str | None = None,
-            title: str | None = None, keep_order: bool = False) -> list[Path]:
+            title: str | None = None, keep_order: bool = False,
+            label: str = "all clips") -> list[Path]:
     """One combined video per source video (peak sections of the same video join up).
     keep_order: play clips in the order of video_dirs (hand-arranged ranges)
     instead of the order they happen in the video.
@@ -184,7 +185,8 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         exported = next((c["exported_file"] for c in clips if c.get("exported_file")), None)
         folder = (Path(exported).parent if exported else
                   library_root() / safe_name(channel, 60) / safe_name(f"{date} {video_title}", 100))
-        out = folder / (safe_name(f"{date} {video_title}", 80) + " - all clips.mp4")
+        # "... - all clips.mp4", or "... - joined A.mp4" for one of several joined videos
+        out = folder / (safe_name(f"{date} {video_title}", 80) + f" - {label}.mp4")
         pieces = _pieces(clips, keep_order)
         total = sum(p[2] for p in pieces)
         how = ("straight cuts" if transition == "cut"
