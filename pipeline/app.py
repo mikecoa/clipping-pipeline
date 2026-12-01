@@ -306,6 +306,58 @@ class Finder:
 FINDER = Finder()
 
 
+class SourceScan:
+    """Finds the clips made from one source video, in the background (a minute or
+    two: every candidate clip's captions are read once, then cached)."""
+
+    def __init__(self) -> None:
+        self.video_id = ""
+        self.step = ""
+        self.error = ""
+        self.thread: threading.Thread | None = None
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def start(self, video_id: str, clipper_urls: list[str], refresh: bool) -> None:
+        from .discover import CACHE
+        if self.busy:
+            return
+        self.video_id, self.step, self.error = video_id, "starting", ""
+        path = CACHE / "fromsource" / f"{video_id}.json"
+        if path.exists() and not refresh and time.time() - path.stat().st_mtime < 12 * 3600:
+            self.step = ""
+            return
+
+        def run() -> None:
+            from .discover import clips_from_source
+            try:
+                r = clips_from_source(video_id, clipper_urls, log=lambda m: setattr(self, "step", m))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001  YouTube refused, no captions
+                self.error = str(e)[:300]
+            self.step = ""
+
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
+    def status(self, video_id: str) -> dict:
+        from .discover import CACHE
+        path = CACHE / "fromsource" / f"{video_id}.json"
+        if self.busy and self.video_id == video_id:
+            return {"state": "working", "step": self.step}
+        if self.error and self.video_id == video_id:
+            return {"state": "error", "error": self.error}
+        if path.exists():
+            return {"state": "done", **json.loads(path.read_text(encoding="utf-8"))}
+        return {"state": "busy" if self.busy else "none", "step": self.step}
+
+
+SOURCE_SCAN = SourceScan()
+
+
 def earlier_clips(video_id: str) -> dict:
     """Clips of this video already in the Clipping library, from clips.csv, counting
     only files that still exist (deleted clips don't count), plus joined videos."""
@@ -968,6 +1020,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Type what to search for, e.g. Windah GTA.")
             m = re.search(r"/channel/(UC[\w-]{22})", str(req.get("channel_url") or ""))
             return {"clips": dc.search_clips(q, m.group(1) if m else "")}
+        if action == "from-source":  # clips made from this video: start (or reuse) the scan
+            m = re.search(r"(?:v=|youtu\.be/|live/|shorts/)([\w-]{11})", str(req.get("url") or ""))
+            vid = m.group(1) if m else str(req.get("url") or "").strip()
+            if not re.fullmatch(r"[\w-]{11}", vid):
+                raise ValueError("Paste the link of a YouTube video or stream.")
+            if SOURCE_SCAN.busy and SOURCE_SCAN.video_id != vid:
+                raise ValueError("Still checking another video; try again when it's done.")
+            urls = [str(u) for u in req.get("clippers") or []][:20]
+            SOURCE_SCAN.start(vid, urls, bool(req.get("refresh")))
+            return {"video_id": vid, **SOURCE_SCAN.status(vid)}
+        if action == "from-source-status":
+            return SOURCE_SCAN.status(str(req.get("video_id") or ""))
         if action == "find":  # queue source lookups
             FINDER.add([str(x) for x in req.get("ids") or []][:200], str(req.get("streamer_url") or ""),
                        bool(req.get("refresh")))

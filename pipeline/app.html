@@ -412,6 +412,10 @@
   .find-query .search input { min-height: 44px; font-size: 1rem; }
   .find-query button { min-height: 44px; }
   .find-or { margin: 16px 0 8px; }
+  .src-moments { margin-top: 12px; padding: 12px; border: 1px solid var(--accent); border-radius: 12px;
+                 background: var(--bg); }
+  .src-moments .sm-body { display: grid; gap: 4px; }
+  .fpart button.num:disabled { cursor: default; text-decoration: none; color: var(--muted); }
   .fpart .t .otitle { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
   .fclip .otitle-clip { font-size: .8125rem; color: var(--text); }
   .fclip .otitle-clip b { color: var(--muted); font-weight: 600; }
@@ -918,6 +922,15 @@
       </span>
       <button class="primary" id="findQueryGo">Search clips</button>
     </div>
+    <p class="hint find-or">Or find the clips made from one video, e.g. one of the streamer's past streams:</p>
+    <div class="find-query">
+      <span class="search">
+        <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>
+        <input type="text" id="findSourceUrl" placeholder="Paste a stream or video link" autocomplete="off"
+               aria-label="Link of the video to find clips of">
+      </span>
+      <button id="findSourceGo">Find clips of this video</button>
+    </div>
     <p class="hint find-or">Or follow the channels that clip a streamer:</p>
     <div class="find-setup">
       <label class="field">Streamer
@@ -966,6 +979,7 @@
     </div>
     <p class="err" id="findErr" role="alert"></p>
     <p class="hint" id="findStatus" aria-live="polite"></p>
+    <div id="srcMoments" class="src-moments" hidden></div>
     <div id="findClips" class="find-clips"></div>
   </section>
 
@@ -2881,6 +2895,7 @@ $("#showClips").onclick = async () => {
   try {
     const d = await findApi("clips", { channels: chans.map((c) => c.url) });
     const names = Object.fromEntries(find.clippers.map((c) => [c.url, c.name]));
+    $("#srcMoments").hidden = true;
     find.clips = d.clips.map((c) => ({ ...c, channel: names[c.channel_url] || "" }));
     $("#findStatus").textContent = `${find.clips.length} clips. Click "Find source" on one, or find them all.`;
     renderFindClips();
@@ -2905,6 +2920,83 @@ function findVisible() {
     ? list.sort((a, b) => (b.views || 0) - (a.views || 0))
     : list.sort((a, b) => a.order - b.order);  // each channel's newest first
 }
+// --- clips made from one video (e.g. a past stream) ---
+let srcPoll = null;
+$("#findSourceGo").onclick = () => scanSource(false);
+$("#findSourceUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") scanSource(false); });
+async function scanSource(refresh) {
+  findErr("");
+  const url = $("#findSourceUrl").value.trim();
+  if (!url) return findErr("Paste the link of a stream or video.");
+  $("#findSourceGo").disabled = true;
+  try {
+    const d = await findApi("from-source", { url, refresh,
+      clippers: find.clippers.filter((c) => c.on).map((c) => c.url) });
+    find.source = d.video_id;
+    srcProgress(d);
+  } catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
+}
+function srcProgress(d) {
+  clearTimeout(srcPoll);
+  if (d.state === "working" || d.state === "busy") {
+    $("#findStatus").textContent = `Finding clips of this video: ${d.step || "starting"}… (a minute or two the first time)`;
+    srcPoll = setTimeout(async () => {
+      try { srcProgress(await findApi("from-source-status", { video_id: find.source })); }
+      catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
+    }, 1500);
+    return;
+  }
+  $("#findSourceGo").disabled = false;
+  if (d.state === "error") { findErr(d.error); $("#findStatus").textContent = ""; return; }
+  if (d.state !== "done") return;
+  showSourceResult(d);
+}
+function showSourceResult(d) {
+  // the clips, as cards like any search, with their moments of this video already found
+  find.clips = d.clips.map((c, k) => ({ id: c.id, title: c.title, views: c.views, duration: c.duration,
+                                        kind: c.kind, channel: c.channel, order: k }));
+  d.clips.forEach((c) => {
+    find.results[c.id] = { state: "done", fromSource: true, id: c.id, title: c.title, channel: c.channel,
+                           duration: c.duration, views: c.views, parts: c.parts, note: c.note };
+  });
+  $("#findStatus").textContent = d.clips.length
+    ? `${d.clips.length} clip${d.clips.length > 1 ? "s" : ""} made from "${d.source.title}" (checked ${d.checked}).`
+    : `No clips of "${d.source.title}" found among ${d.checked} checked. Following its clippers (below) finds more.`;
+  renderSourceMoments(d);
+  renderFindClips();
+}
+// the moments of the video that clippers used, most-clipped first
+function renderSourceMoments(d) {
+  const box = $("#srcMoments");
+  box.innerHTML = "";
+  box.hidden = !d.moments.length;
+  if (!d.moments.length) return;
+  const titleOf = Object.fromEntries(d.clips.map((c) => [c.id, c]));
+  const body = document.createElement("div");
+  body.className = "sm-body";
+  body.append(Object.assign(document.createElement("div"), { className: "ftitle",
+    textContent: `Most clipped moments of "${d.source.title}"` }),
+    Object.assign(document.createElement("div"), { className: "fmeta",
+      textContent: `${d.moments.length} moments other clippers used, the ones their clips got the most views with first` +
+                   (d.moments.length > 40 ? " (top 40 shown)" : "") }));
+  const res = document.createElement("div");
+  res.className = "fresult";
+  body.append(res);
+  box.append(body);
+  // shown like a found clip's moments, so the same ticks, ▶ and Add to Pick times work
+  const parts = d.moments.slice(0, 40).map((m, i) => {
+    // its title: from a clip of just this moment (a Short) if there is one, it says what
+    // happens; a compilation's title is about the whole video. Most viewed first.
+    const top = m.clip_ids.map((id) => titleOf[id]).filter(Boolean)
+      .sort((a, b) => ((a.parts || []).length > 2) - ((b.parts || []).length > 2) || (b.views || 0) - (a.views || 0))[0];
+    return { source_id: d.source.id, source_title: d.source.title, start: m.start, end: m.end,
+             clip_start: 0, clip_end: 0, score: 1, n: i + 1, clips: m.clips, views: m.views,
+             overlay_title: reuseTitle(top?.title || "") };
+  });
+  const r = { state: "done", title: d.source.title, parts };
+  drawMoments(box, res, d.source.id, parts, r);
+}
+
 $("#findQueryGo").onclick = async () => {
   findErr("");
   const query = $("#findQuery").value.trim();
@@ -2913,6 +3005,7 @@ $("#findQueryGo").onclick = async () => {
   $("#findStatus").textContent = `Searching YouTube for "${query}"…`;
   try {
     const d = await findApi("search", { query, channel_url: $("#findChannel").value.trim() });
+    $("#srcMoments").hidden = true;  // not "clips of a video" any more
     find.clips = d.clips;
     if ($("#findSort").value !== "views") $("#findSort").value = "views";
     $("#findStatus").textContent = d.clips.length
@@ -3002,7 +3095,12 @@ function drawResult(card, c) {
     ot.append(Object.assign(document.createElement("b"), { textContent: "Title in the clip: " }), r.overlay_title);
     res.append(ot);
   }
-  groups.forEach((parts, sid) => {
+  groups.forEach((parts, sid) => drawMoments(card, res, sid, parts, r, c.id));
+}
+// one stream's moments, with ticks, ▶, and Add to Pick times. theirId: the clip they
+// were found in ("at 0:01:12" plays it there); none for a video's most-clipped moments.
+function drawMoments(card, res, sid, parts, r, theirId) {
+  {
     const box = document.createElement("div");
     box.className = "fsrc";
     const head = document.createElement("div");
@@ -3060,9 +3158,14 @@ function drawResult(card, c) {
       play.onclick = () => playMoment(card, sid, p.start, p.end,
         `Stream · ${fmt(p.start)}–${fmt(p.end)}`, row);
       const theirs = Object.assign(document.createElement("button"), { type: "button", className: "num linkish",
-        textContent: `at ${fmt(p.clip_start)}`, title: "Play this moment in their clip" });
-      theirs.onclick = () => playMoment(card, c.id, p.clip_start, p.clip_end,
-        `Their clip · ${fmt(p.clip_start)}–${fmt(p.clip_end)}`, row);
+        textContent: theirId ? `at ${fmt(p.clip_start)}` : `#${p.n}`, title: "Play this moment in their clip" });
+      if (theirId) {
+        theirs.onclick = () => playMoment(card, theirId, p.clip_start, p.clip_end,
+          `Their clip · ${fmt(p.clip_start)}–${fmt(p.clip_end)}`, row);
+      } else {
+        theirs.disabled = true;
+        theirs.title = "";
+      }
       const t = document.createElement("span");
       t.className = "t";
       const link = Object.assign(document.createElement("a"), { target: "_blank", rel: "noopener",
@@ -3077,9 +3180,15 @@ function drawResult(card, c) {
       const tags = document.createElement("span");
       tags.className = "tags";
       const sure = p.score >= .6;
-      tags.append(Object.assign(document.createElement("span"), { className: "tag" + (sure ? " good" : ""),
-        textContent: sure ? "Good match" : "Check it",
-        title: `${Math.round(p.score * 100)}% of the words in this part matched the stream` }));
+      if (p.clips) {  // a video's most-clipped moment: how many clips used it
+        tags.append(Object.assign(document.createElement("span"), { className: "tag good",
+          textContent: `${p.clips} clip${p.clips > 1 ? "s" : ""}` + (p.views ? ` · ${fNum(p.views)} views` : ""),
+          title: "How many of the clips found used this moment, and their views together" }));
+      } else {
+        tags.append(Object.assign(document.createElement("span"), { className: "tag" + (sure ? " good" : ""),
+          textContent: sure ? "Good match" : "Check it",
+          title: `${Math.round(p.score * 100)}% of the words in this part matched the stream` }));
+      }
       if (alreadyClipped(sid, p)) tags.append(Object.assign(document.createElement("span"),
         { className: "tag mine", textContent: "You clipped this" }));
       row.append(tick, play, theirs, t, tags);
@@ -3088,7 +3197,7 @@ function drawResult(card, c) {
     add.onclick = () => addFoundParts(sid, ticks.filter(([cb]) => cb.checked).map(([, p]) => p), r);
     sync();
     res.append(box);
-  });
+  }
 }
 // --- watch a found moment right in its card -----------------------------------
 // One player at a time on the page. YouTube's embedded player plays start..end;
@@ -3205,6 +3314,7 @@ async function pollFind(once = false) {
   const changed = new Set();
   ids.forEach((id) => {
     const r = d.results[id];
+    if (!r && find.results[id]?.fromSource) return;  // found by "clips of this video": keep it
     if (JSON.stringify(r) !== JSON.stringify(find.results[id])) {
       if (r) find.results[id] = r; else delete find.results[id];
       changed.add(id);

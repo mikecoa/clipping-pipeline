@@ -378,6 +378,87 @@ def find_source_cached(video_id: str, streamer_url: str = "", refresh: bool = Fa
     return r
 
 
+# --- the other way round: clips made from one source video --------------------
+def _merge_moments(found: list[dict]) -> list[dict]:
+    """Moments of the source that clips used, overlapping ones merged (up to 2 min
+    each): who clipped each one and their views, most-viewed first."""
+    spans = sorted(((p["start"], p["end"], c) for c in found for p in c["parts"]), key=lambda x: x[0])
+    moments: list[dict] = []
+    for s, e, c in spans:
+        m = moments[-1] if moments else None
+        # overlaps the previous moment, and together they're still clip-sized (2 min)
+        if m and s < m["end"] - 3 and max(m["end"], e) - m["start"] <= 120:
+            m["end"] = max(m["end"], e)
+            if c["id"] not in m["clip_ids"]:
+                m["clip_ids"].append(c["id"])
+                m["views"] += c.get("views") or 0
+        else:
+            moments.append({"start": s, "end": e, "clip_ids": [c["id"]], "views": c.get("views") or 0})
+    for m in moments:
+        m["clips"] = len(m["clip_ids"])
+    # what worked for others first: the views their clips got, then how many clipped it
+    return sorted(moments, key=lambda m: (-m["views"], -m["clips"]))
+
+
+def clips_from_source(video_id: str, clipper_urls: list[str] | None = None, log=print,
+                      max_candidates: int | None = None) -> dict:
+    """Other channels' clips made from `video_id`, with which part of it each used,
+    and the moments of it that got clipped (most-clipped first)."""
+    max_candidates = max_candidates or int(env("DISCOVER_SOURCE_CANDIDATES", "80"))
+    log("reading the video's captions")
+    src = details(video_id)
+    if not src["words"]:
+        raise RuntimeError("This video has no YouTube captions, so clips can't be matched to it.")
+    streamer = src["channel"]
+    # words from the title that say what the stream was (no "...", episode numbers kept)
+    title_words = " ".join(w for w in re.split(r"[^\w#]+", src["title"]) if len(w) > 1)[:80]
+    first = re.sub(r"\W+", "", streamer.split()[0].lower()) if streamer.split() else ""
+    queries = [f"ytsearch40:{video_id}", f"ytsearch40:{streamer} {title_words}",
+               f"ytsearch30:clip {streamer} {title_words}",
+               f"https://www.youtube.com/hashtag/{re.sub(r'[^a-z0-9]', '', streamer.lower())}",
+               f"https://www.youtube.com/hashtag/{first}clips"]
+    cands: dict[str, dict] = {}
+    for k, url in enumerate(queries, 1):
+        log(f"looking for clips ({k}/{len(queries)} searches)")
+        try:
+            for e in _cached("search", url, 6 * 3600, lambda u=url: _flat(u, 60)):
+                if e["id"] != video_id and (e.get("duration") or 0) <= 20 * 60:
+                    cands.setdefault(e["id"], {"title": e.get("title") or "", "views": e.get("view_count")})
+        except Exception:  # noqa: BLE001
+            continue
+    for url in clipper_urls or []:  # the clippers you follow
+        try:
+            for c in list_clips(url, 30):
+                cands.setdefault(c["id"], {"title": c["title"], "views": c["views"]})
+        except Exception:  # noqa: BLE001
+            continue
+    ids = list(cands)[:max_candidates]
+    found = []
+    for k, cid in enumerate(ids, 1):
+        log(f"checking clip {k} of {len(ids)}")
+        try:
+            d = details(cid)
+        except RuntimeError:
+            continue
+        if src.get("timestamp") and d.get("timestamp") and d["timestamp"] < src["timestamp"] - 3600:
+            continue  # posted before the stream: can't be from it
+        if d["channel_id"] and d["channel_id"] == src["channel_id"] and d["duration"] > 600:
+            continue  # the streamer's own other long videos
+        linked = any(l["id"] == video_id for l in d["links"])
+        parts = [p for p in match(d, [src]) if p["source_id"] == video_id] if d["words"] else []
+        if not parts and not linked:
+            continue
+        for p in parts:
+            p.update(source_title=src["title"], source_channel=streamer, source_duration=src["duration"])
+        found.append({"id": cid, "title": d["title"], "channel": d["channel"], "views": d.get("views"),
+                      "duration": d["duration"], "upload_date": d["upload_date"], "linked": linked,
+                      "kind": "short" if d["duration"] <= 180 else "video", "parts": parts,
+                      "note": "" if parts else "Links this video, but its words didn't match (no captions, or music only)."})
+    found.sort(key=lambda c: -(c.get("views") or 0))
+    return {"source": {k: src[k] for k in ("id", "title", "channel", "duration", "upload_date")},
+            "checked": len(ids), "clips": found, "moments": _merge_moments(found)}
+
+
 # --- your settings: streamer channel and clipper channels per streamer ------
 def _settings_path() -> Path:
     from .export import library_root
