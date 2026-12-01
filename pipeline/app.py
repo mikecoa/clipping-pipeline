@@ -382,6 +382,48 @@ def save_accounts(accounts: dict[str, dict]) -> None:
     path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+# --- saved edits: snapshots of the Clip a video form, to go back to later -------
+EDITS_KEEP_AUTO = 30  # "used for clips" snapshots kept (yours are kept until you delete them)
+
+
+def _edits_path() -> Path:
+    return library_root() / "edits.json"
+
+
+def load_edits() -> list[dict]:
+    try:
+        data = json.loads(_edits_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save_edit(name: str, edit: dict, auto: bool = False) -> dict:
+    """Store a snapshot of the form (the page's draft) under a name, newest first."""
+    if not isinstance(edit, dict) or len(json.dumps(edit)) > 500_000:
+        raise ValueError("That edit can't be saved.")
+    edits = load_edits()
+    item = {"id": f"{int(time.time() * 1000)}", "name": " ".join(str(name).split())[:100] or "Edit",
+            "auto": auto, "saved": time.time(), "edit": edit}
+    edits.insert(0, item)
+    autos = [e for e in edits if e.get("auto")]
+    drop = {e["id"] for e in autos[EDITS_KEEP_AUTO:]}
+    edits = [e for e in edits if e["id"] not in drop]
+    path = _edits_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return item
+
+
+def delete_edit(edit_id: str) -> None:
+    edits = [e for e in load_edits() if e.get("id") != edit_id]
+    tmp = _edits_path().with_suffix(".tmp")
+    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(_edits_path())
+
+
 _last_sync = 0.0
 
 
@@ -634,6 +676,15 @@ class Handler(BaseHTTPRequestHandler):
             counts = Counter(c.get("channel") for c in library_clips() if c.get("channel"))
             names = [n for n, _ in counts.most_common()]  # the streamer you clip most first
             self._json({**load_settings(), "library_streamers": names})
+        elif u.path == "/api/edits":  # saved edits, newest first (without their contents)
+            self._json({"edits": [{k: e.get(k) for k in ("id", "name", "auto", "saved")} |
+                                  {"url": (e.get("edit") or {}).get("url", ""),
+                                   "ranges": len((e.get("edit") or {}).get("ranges") or []),
+                                   "video": (e.get("edit") or {}).get("video", "")}
+                                  for e in load_edits()]})
+        elif u.path == "/api/edits/get":
+            e = next((e for e in load_edits() if e.get("id") == q.get("id", [""])[0]), None)
+            self._json(e or {"error": "That saved edit is gone."}, 200 if e else 404)
         elif u.path == "/api/stats":  # what's saved; no Postiz calls
             from .stats import best_hours, summary
             s = summary()
@@ -693,6 +744,16 @@ class Handler(BaseHTTPRequestHandler):
             self._publish(self._body())
         elif u.path == "/api/join":
             self._join(self._body())
+        elif u.path == "/api/edits/save":
+            try:
+                b = self._body()
+                item = save_edit(b.get("name") or "", b.get("edit"), bool(b.get("auto")))
+                self._json({"ok": True, "id": item["id"]})
+            except (ValueError, OSError) as e:
+                self._json({"error": str(e)[:200]}, 400)
+        elif u.path == "/api/edits/delete":
+            delete_edit(str(self._body().get("id") or ""))
+            self._json({"ok": True})
         elif u.path == "/api/stats/refresh":  # ask Postiz for the latest numbers
             from .stats import best_hours, refresh, summary
             try:

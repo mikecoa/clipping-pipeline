@@ -167,7 +167,22 @@
   #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
   .trans-row { gap: 12px; }
   .range-tools #clearRanges { margin-left: auto; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px;
+               flex-wrap: wrap; }
+  .card-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .edits-panel { margin: -4px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+                 display: grid; gap: 8px; }
+  .edit-name input { flex: 1 1 200px; min-width: 0; }
+  .edits-panel #editsMsg:empty { display: none; }
+  .edits-panel #editsMsg { margin: 0; }
+  .edits-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+  .edits-list li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  .edits-list li:first-child { border-top: 0; }
+  .edit-info { flex: 1; min-width: 0; display: grid; font-size: .875rem; }
+  .edit-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .edit-info .hint { font-size: .8125rem; }
+  .edits-list button { min-height: 34px; padding: 0 12px; font-size: .875rem; }
+  .edits-list button.icon { width: 34px; padding: 0; }
   .card-head h2 { margin: 0; }
   .card-head .small-btn { min-height: 34px; padding: 0 12px; font-size: .875rem; }
   .card-head .small-btn svg.i { width: 16px; height: 16px; }
@@ -735,8 +750,25 @@
       <section id="whatCard" aria-labelledby="h-what">
         <div class="card-head">
           <h2 id="h-what">What to clip</h2>
-          <button type="button" id="resetDraft" class="ghost small-btn" title="Clear the video, ranges, titles and settings">
-            <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Start over</button>
+          <div class="card-tools">
+            <button type="button" id="saveEdit" class="small-btn" title="Save this edit to come back to it later">
+              <svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Save edit</button>
+            <button type="button" id="openEdits" class="ghost small-btn" aria-expanded="false" aria-controls="editsPanel"
+                    title="Your saved edits, and the edits your clips were made with">
+              <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Saved edits</button>
+            <button type="button" id="resetDraft" class="ghost small-btn" title="Clear the video, ranges, titles and settings">
+              <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Start over</button>
+          </div>
+        </div>
+        <div id="editsPanel" class="edits-panel" hidden>
+          <div class="row edit-name">
+            <label for="editName" class="sr-only">Name of this edit</label>
+            <input type="text" id="editName" maxlength="100" placeholder="Name this edit">
+            <button type="button" id="editSaveGo" class="primary">Save</button>
+            <button type="button" id="editsClose" class="ghost icon" aria-label="Close saved edits"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+          <p id="editsMsg" class="hint" aria-live="polite"></p>
+          <ul id="editsList" class="edits-list"></ul>
         </div>
         <div class="tabs" role="group" aria-label="What to clip">
           <button data-mode="peaks" aria-pressed="true">Most replayed</button>
@@ -1387,7 +1419,7 @@ try { if (localStorage.getItem("momentsOpen") === "0") setMomentsOpen(false); } 
 let restoring = true, draftTimer = null;
 function draftNow() {
   return {
-    url: $("#url").value.trim(), mode,
+    url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
     speakers: $("#speakers").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
@@ -1408,6 +1440,10 @@ function saveDraft() {
 async function restoreDraft() {
   const d = store.get("clipDraft", null);
   if (!d) { restoring = false; return; }
+  await applyEdit(d);
+}
+// put a saved edit (or the draft) back into the form
+async function applyEdit(d) {
   restoring = true;
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
@@ -1422,8 +1458,9 @@ async function restoreDraft() {
     }
     if (d.mode) $(`.tabs button[data-mode=${d.mode}]`)?.click();
     const ranges = (d.ranges || []).filter((r) => r.start || r.end || r.title);
+    document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
+    if (!ranges.length && d.mode === "ranges") addRange();
     if (ranges.length) {
-      document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
       ranges.forEach((x) => {
         const row = addRange(x.start, x.end, { ai: x.ai, peak: x.peak === "" ? null : x.peak });
         setRangeGroup(row.querySelector(".join"), x.group || (x.join === true ? "A" : ""));
@@ -1435,7 +1472,88 @@ async function restoreDraft() {
     syncCombine();
     renumber();
   } finally { restoring = false; }
+  saveDraft();
 }
+// --- saved edits: keep an edit to go back to, e.g. to redo clips you're not happy with ---
+// Stored in edits.json in the Clipping folder. Starting a clip job saves the edit it used.
+const editLabel = () => {
+  const d = draftNow(), n = (d.ranges || []).filter((r) => r.start && r.end).length;
+  return [d.video || (d.url ? "Video " + (ytId(d.url) || "") : "No video"),
+          d.mode === "ranges" ? `${n} range${n === 1 ? "" : "s"}` : d.mode === "peaks" ? "Most replayed" : "Whole video"]
+    .join(" · ");
+};
+async function saveEditAs(name, auto = false) {
+  const r = await fetch("/api/edits/save", { method: "POST",
+    body: JSON.stringify({ name, auto, edit: { ...draftNow(), saved: Date.now() } }) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+async function showEdits() {
+  const list = $("#editsList");
+  let d;
+  try { d = await (await fetch("/api/edits")).json(); } catch { $("#editsMsg").textContent = "The app isn't running."; return; }
+  list.innerHTML = "";
+  if (!d.edits.length) list.innerHTML = '<li class="hint">No saved edits yet. Starting a clip job also saves the edit it used.</li>';
+  d.edits.forEach((e) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    info.className = "edit-info";
+    info.append(Object.assign(document.createElement("strong"), { textContent: e.name }));
+    const when = new Date(e.saved * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    info.append(Object.assign(document.createElement("span"), { className: "hint",
+      textContent: [e.auto ? "Used for clips" : "Saved", when, e.ranges ? `${e.ranges} range${e.ranges > 1 ? "s" : ""}` : ""]
+        .filter(Boolean).join(" · ") }));
+    const load = Object.assign(document.createElement("button"), { type: "button", textContent: "Load" });
+    load.onclick = async () => {
+      if (rangeItems().length && !await confirmBox(`Load "${e.name}"?`,
+          "What's in Clip a video now is replaced. Save it first if you want to keep it.", "Load")) return;
+      let full;
+      try { full = await (await fetch("/api/edits/get?id=" + encodeURIComponent(e.id))).json(); } catch { return; }
+      if (full.error) { $("#editsMsg").textContent = full.error; return; }
+      $("#editsMsg").textContent = `Loading "${e.name}"…`;
+      await applyEdit(full.edit);
+      $("#editsMsg").textContent = `Loaded "${e.name}".`;
+      closeEdits();
+    };
+    const del = Object.assign(document.createElement("button"), { type: "button", className: "ghost icon",
+      title: "Delete this saved edit" });
+    del.innerHTML = ico("x");
+    del.setAttribute("aria-label", `Delete ${e.name}`);
+    del.onclick = async () => {
+      if (!await confirmBox(`Delete "${e.name}"?`, "The saved edit is removed. Clips made with it stay.", "Delete")) return;
+      await fetch("/api/edits/delete", { method: "POST", body: JSON.stringify({ id: e.id }) });
+      showEdits();
+    };
+    li.append(info, load, del);
+    list.append(li);
+  });
+}
+function openEdits(focusName = false) {
+  $("#editsPanel").hidden = false;
+  $("#openEdits").setAttribute("aria-expanded", "true");
+  $("#editsMsg").textContent = "";
+  if (!$("#editName").value) $("#editName").value = editLabel();
+  showEdits();
+  if (focusName) { $("#editName").focus(); $("#editName").select(); }
+}
+function closeEdits() {
+  $("#editsPanel").hidden = true;
+  $("#openEdits").setAttribute("aria-expanded", "false");
+}
+$("#saveEdit").onclick = () => { $("#editName").value = editLabel(); openEdits(true); };
+$("#openEdits").onclick = () => ($("#editsPanel").hidden ? openEdits() : closeEdits());
+$("#editsClose").onclick = closeEdits;
+$("#editSaveGo").onclick = async () => {
+  try {
+    await saveEditAs($("#editName").value.trim() || editLabel());
+    $("#editsMsg").textContent = `Saved "${$("#editName").value.trim() || editLabel()}".`;
+    $("#editName").value = "";
+    showEdits();
+  } catch (e) { $("#editsMsg").textContent = e instanceof TypeError ? "The app isn't running." : e.message; }
+};
+$("#editName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#editSaveGo").click(); });
+
 // Start over: forget the draft and open the page fresh (settings back to your .env defaults)
 $("#resetDraft").onclick = async () => {
   if (!await confirmBox("Start over?", "The video, every range and title, and the clip settings are cleared. " +
@@ -1725,6 +1843,8 @@ $("#start").onclick = async () => {
   try { d = await (await fetch("/api/start", { method: "POST", body: JSON.stringify(body) })).json(); }
   catch { offline(); return; }
   if (d.error) { $("#startErr").textContent = d.error; return; }
+  // keep the edit these clips are made with, to go back to it if you want to redo them
+  saveEditAs(editLabel(), true).catch(() => {});
   since = 0;
   watching = true;
   shownClips = new Set();
