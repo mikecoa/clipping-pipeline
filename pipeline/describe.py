@@ -33,7 +33,7 @@ YOUTUBE_TEMPLATE = """{title}
 ▶️ Momen lengkapnya di sini: {stream_url}
 
 Menurut kalian gimana? Tulis di kolom komentar 👇
-Follow buat momen {channel} lainnya tiap hari!
+Subscribe buat momen {channel} lainnya tiap hari!
 
 Semua gameplay dan suara milik {channel}. Channel ini cuma memotong momen-momen seru untuk hiburan, jadi dukung terus streamer aslinya ya 🙏
 
