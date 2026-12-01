@@ -318,11 +318,37 @@ def update_clips(updates: list[dict]) -> None:
     write_sheet(path, rows)
 
 
+# video id -> (direct URL of a single file with picture and sound, headers, time found).
+# YouTube's links expire after a few hours, so they're looked up again after 4.
+_streams: dict[str, tuple[str, dict, float]] = {}
+
+
+def _remember_stream(info: dict) -> None:
+    both = [f for f in info.get("formats") or []
+            if f.get("vcodec") not in (None, "none") and f.get("acodec") not in (None, "none")
+            and str(f.get("protocol", "")).startswith("http") and f.get("url")]
+    if both:  # the best of them (usually 360p "18")
+        f = max(both, key=lambda f: (f.get("ext") == "mp4", f.get("height") or 0))
+        _streams[info["id"]] = (f["url"], dict(f.get("http_headers") or {}), time.time())
+
+
+def stream_source(video_id: str) -> tuple[str, dict]:
+    hit = _streams.get(video_id)
+    if not hit or time.time() - hit[2] > 4 * 3600:
+        from .fetch import probe
+        _remember_stream(probe(f"https://www.youtube.com/watch?v={video_id}"))
+        hit = _streams.get(video_id)
+    if not hit:
+        raise RuntimeError("YouTube has no playable file for this video.")
+    return hit[0], hit[1]
+
+
 def video_info(url: str) -> dict:
     """Title, length and 'Most replayed' peaks, for the form (no download)."""
     from .fetch import _hms, peak_sections, probe
 
     info = probe(url)  # RuntimeError with YouTube's reason in plain words
+    _remember_stream(info)
     duration = float(info.get("duration") or 0)
     heat = info.get("heatmap") or []
     # the same sections --peaks N downloads (N up to 10), hottest first
@@ -334,6 +360,10 @@ def video_info(url: str) -> dict:
         "duration": duration,
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
+        # YouTube won't play age-restricted (or embed-blocked) videos in its embedded
+        # player: the page plays them through /api/stream instead
+        "own_player": (int(info.get("age_limit") or 0) >= 18 or info.get("playable_in_embed") is False)
+                      and bool(_streams.get(info.get("id") or "")),
         "earlier": earlier_clips(info.get("id") or ""),
         "peaks": [{"start": p["start"], "end": p["end"], "text": f"{_hms(p['start'])}-{_hms(p['end'])}",
                    "score": round(p["value"], 2), **_moment(heat, p["peak"], duration, p)} for p in peaks],
@@ -453,6 +483,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path.startswith("/media/"):
             self._media(unquote(u.path.removeprefix("/media/")))
+        elif u.path == "/api/stream":
+            self._stream(q.get("id", [""])[0])
         else:
             self.send_error(404)
 
@@ -579,6 +611,37 @@ class Handler(BaseHTTPRequestHandler):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
         self._json({"ok": True})
+
+    def _stream(self, video_id: str) -> None:
+        """Pass a YouTube video through to the page's own player, with Range
+        support for seeking (for videos YouTube won't play embedded)."""
+        import requests
+        if not re.fullmatch(r"[\w-]{11}", video_id or ""):
+            return self.send_error(400)
+        try:
+            src, headers = stream_source(video_id)
+            if self.headers.get("Range"):
+                headers = {**headers, "Range": self.headers["Range"]}
+            r = requests.get(src, headers=headers, stream=True, timeout=30)
+            if r.status_code == 403:  # the link expired early: look it up again
+                _streams.pop(video_id, None)
+                src, headers2 = stream_source(video_id)
+                r = requests.get(src, headers={**headers2, **({"Range": self.headers["Range"]}
+                                 if self.headers.get("Range") else {})}, stream=True, timeout=30)
+        except Exception as e:  # noqa: BLE001
+            return self.send_error(502, str(e)[:200])
+        self.send_response(r.status_code)
+        for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+            if r.headers.get(h):
+                self.send_header(h, r.headers[h])
+        self.end_headers()
+        try:
+            for chunk in r.iter_content(1 << 16):
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass  # the player seeked away and dropped this request
+        finally:
+            r.close()
 
     def _media(self, rel: str) -> None:
         """Serve a finished clip from the library, with Range support for seeking."""
