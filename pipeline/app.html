@@ -39,6 +39,39 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
          max-width: 1360px; margin: 0 auto; padding: 20px 16px 4px; }
   .brand { display: flex; align-items: center; gap: 10px; }
+  /* the three things the app does, one at a time */
+  .views { display: flex; gap: 4px; padding: 4px; margin-right: auto; margin-left: 12px;
+           background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  .views button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px;
+                  border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit;
+                  font-weight: 600; font-size: .9375rem; cursor: pointer; white-space: nowrap; }
+  .top .views button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+  .top .views button[aria-selected=true],
+  .top .views button[aria-selected=true]:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+  .views button svg.i { width: 18px; height: 18px; }
+  .job-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px;
+              border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+              color: var(--text); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer;
+              max-width: 260px; min-width: 0; }
+  @media (max-width: 1180px) { #openFolder .label { display: none; } #openFolder { width: 44px; padding: 0; } }
+  .job-pill span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-pill .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+                   animation: pulse 1.2s infinite; }
+  .job-pill.done .dot { background: var(--ok); animation: none; }
+  .job-pill.failed .dot { background: var(--bad, #e5484d); animation: none; }
+  [data-view] { margin-top: 16px; }
+  main > [data-view]:first-of-type, #offline + [data-view] { margin-top: 0; }
+  @media (max-width: 860px) {
+    .top { flex-wrap: wrap; }
+    .views { order: 3; flex-basis: 100%; margin: 4px 0 0; }
+    .views button { flex: 1; justify-content: center; padding: 0 8px; }
+    .brand { margin-right: auto; }
+    .job-pill { order: 4; flex-basis: 100%; max-width: none; justify-content: center; }
+  }
+  @media (max-width: 420px) {
+    .views button svg.i { display: none; }
+    .views button { font-size: .875rem; }
+  }
   .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent);
                 color: var(--on-accent); display: grid; place-items: center; }
   h1 { font-size: 1.25rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
@@ -560,6 +593,17 @@
     <span class="brand-mark" aria-hidden="true"><svg class="i"><use href="#i-scissors"/></svg></span>
     <h1>Clipping</h1>
   </div>
+  <nav class="views" role="tablist" aria-label="What to do">
+    <button type="button" role="tab" data-go="clip" aria-selected="true">
+      <svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Clip a video</button>
+    <button type="button" role="tab" data-go="find" aria-selected="false">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clips</button>
+    <button type="button" role="tab" data-go="publish" aria-selected="false">
+      <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Publish</button>
+  </nav>
+  <button type="button" id="jobPill" class="job-pill" hidden title="Show the job's progress">
+    <span class="dot" aria-hidden="true"></span><span id="jobPillText"></span>
+  </button>
   <button id="openFolder" class="ghost" aria-label="Open Clipping folder">
     <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open Clipping folder</span>
   </button>
@@ -572,7 +616,7 @@
     in the project folder, then use the page it opens at http://127.0.0.1:8765.</p>
   </section>
 
-  <div class="layout">
+  <div class="layout" data-view="clip">
     <div class="side">
       <section id="videoCard" aria-labelledby="h-video">
         <h2 id="h-video">Video</h2>
@@ -665,6 +709,7 @@
               <option value="all">Everyone who talks</option>
               <option value="streamer">Streamer only</option>
               <option value="split">Streamer, with game lines as subtitles</option>
+              <option value="none">No captions</option>
             </select>
           </label>
 
@@ -742,7 +787,7 @@
     </div>
   </div>
 
-  <section class="find-section" aria-labelledby="h-find">
+  <section class="find-section" aria-labelledby="h-find" data-view="find" hidden>
     <div class="section-head">
       <div class="head-text">
         <h2 id="h-find">Find clips from other clippers</h2>
@@ -809,13 +854,13 @@
     <div id="findClips" class="find-clips"></div>
   </section>
 
-  <section class="clips-section" aria-labelledby="h-clips">
+  <section class="clips-section" aria-labelledby="h-clips" data-view="clip">
     <h2 id="h-clips">Clips</h2>
     <div id="clips" class="clips"><p class="empty">Finished clips play here as soon as each one is
       rendered. They're also saved in your Clipping folder.</p></div>
   </section>
 
-  <section class="publish-section" aria-labelledby="h-publish">
+  <section class="publish-section" aria-labelledby="h-publish" data-view="publish" hidden>
     <div class="section-head">
       <div class="head-text">
         <h2 id="h-publish">Publish to Postiz</h2>
@@ -1383,6 +1428,39 @@ $("#start").onclick = async () => {
 $("#cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
 $("#openFolder").onclick = () => fetch("/api/open-folder", { method: "POST" });
 
+// --- one view at a time: Clip a video / Find clips / Publish ---
+function setView(v) {
+  if (!["clip", "find", "publish"].includes(v)) v = "clip";
+  document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
+  document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
+  store.set("view", v);
+}
+document.querySelectorAll(".views [data-go]").forEach((b) => {
+  b.onclick = () => { setView(b.dataset.go); window.scrollTo({ top: 0 }); };
+});
+// arrow keys move between the tabs
+$(".views").addEventListener("keydown", (e) => {
+  const tabs = [...document.querySelectorAll(".views [data-go]")];
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+  next.focus();
+  next.click();
+});
+// the running job, wherever you are; click it to see its progress
+$("#jobPill").onclick = () => {
+  setView("clip");
+  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
+};
+function showJobPill(d) {
+  const pill = $("#jobPill");
+  if (!watching || d.state === "idle") { pill.hidden = true; return; }
+  pill.hidden = false;
+  pill.className = "job-pill" + (d.state === "done" ? " done" : d.state === "failed" ? " failed" : "");
+  $("#jobPillText").textContent = d.state === "running" ? `${d.percent}% · ${d.stage}` : d.stage;
+  pill.title = `${d.stage} (click to see the progress)`;
+}
+
 function showClips(list) {
   if (!list.length) return;
   if (!shownClips.size) $("#clips").innerHTML = "";
@@ -1436,6 +1514,7 @@ async function poll() {
   $("#start").disabled = running;
   $("#cancel").disabled = !running;
   showClips(d.clips);
+  showJobPill(d);
   if (running) polling = setTimeout(poll, 1500);
   else if (watching) loadPublish();  // a job just finished: new clips or new post statuses
 }
@@ -2502,6 +2581,7 @@ async function addFoundParts(sourceId, parts, r) {
     added++;
   });
   renumber();
+  setView("clip");
   $("#whatCard").scrollIntoView({ behavior: "smooth", block: "start" });
   $("#findStatus").textContent = added
     ? `Added ${added} range${added > 1 ? "s" : ""} to Pick times with their titles (edit any title before clipping).`
@@ -2553,6 +2633,8 @@ function renderTitlePreview() {
 $("#titleFont").addEventListener("change", () => { store.set("titleFont", $("#titleFont").value); renderTitlePreview(); });
 $("#titleBg").addEventListener("change", () => { store.set("titleBg", $("#titleBg").value); renderTitlePreview(); });
 $("#title").addEventListener("input", renderTitlePreview);
+
+setView(store.get("view", "clip"));  // the tab you had open last time
 
 if (location.protocol !== "file:") {
   fetch("/api/config").then((r) => r.json()).then((c) => {

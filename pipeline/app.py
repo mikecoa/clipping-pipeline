@@ -526,7 +526,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
-            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all"),
+            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all") if env("CAPTIONS", "1") == "1"
+                                            else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "title_font": env("TITLE_FONT", "segoe"),
                         "title_background": env("TITLE_BACKGROUND", "white"),
@@ -715,6 +716,9 @@ class Handler(BaseHTTPRequestHandler):
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]
+            settings["CAPTIONS"] = "1"
+        elif req.get("speakers") == "none":  # no captions; titles are still shown
+            settings["CAPTIONS"] = "0"
         try:
             secs = float(req.get("transition_seconds") or 0)
         except (TypeError, ValueError):

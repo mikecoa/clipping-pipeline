@@ -216,9 +216,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             return bool(c.get("title_auto"))  # keep the AI title it already has
         return not c.get("title_overlay")
 
-    # clips made with another caption mode or title setting are rendered again
+    # clips made with captions on/off, another caption mode or title setting are rendered again
     results = [c for c in manifest.get("clips", [])
-               if (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
+               if c.get("captions", True) == captions_on
+               and (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
                and same_title(c)]
     done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
