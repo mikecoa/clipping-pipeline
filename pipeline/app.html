@@ -294,8 +294,47 @@
   .uploaded { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
               background: var(--ok); color: var(--surface); }
   .uploaded svg.i { width: 14px; height: 14px; stroke-width: 3; }
-  .pub-folder { margin-bottom: 12px; }
-  .pub-folder select { max-width: 520px; }
+  /* folder tree (left) + the clips of the open folder (right) */
+  .pub-browser { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .tree { border: 1px solid var(--line); border-radius: 12px; padding: 6px; max-height: 560px; overflow: auto;
+          position: sticky; top: 12px; background: var(--bg); }
+  .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree ul ul { padding-left: 14px; }
+  .tree .node { display: flex; align-items: center; gap: 2px; }
+  .tree .twist { flex: none; width: 28px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .tree .twist svg.i { width: 16px; height: 16px; transition: transform .15s; }
+  .tree .twist[aria-expanded=true] svg.i { transform: rotate(90deg); }
+  .tree .twist.none { visibility: hidden; }
+  .tree .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px;
+              border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: .875rem;
+              text-align: left; cursor: pointer; }
+  .tree .go:hover { background: var(--surface-2); }
+  .tree .go[aria-current=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  .tree .go svg.i { flex: none; width: 16px; height: 16px; color: var(--muted); }
+  .tree .go[aria-current=true] svg.i { color: var(--accent); }
+  .tree .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree .count { flex: none; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tree .count .done { color: var(--ok); }
+  .pub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .crumbs { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: .875rem; min-width: 0; }
+  .crumbs button { min-height: 32px; padding: 2px 8px; border: 0; border-radius: 8px; background: none;
+                   color: var(--accent); font: inherit; cursor: pointer; }
+  .crumbs button:hover { background: var(--surface-2); }
+  .crumbs [aria-current=page] { padding: 2px 8px; font-weight: 650; color: var(--text); }
+  .crumbs .sep { color: var(--muted); }
+  .search { position: relative; flex: 0 1 240px; display: flex; align-items: center; }
+  .search > svg.i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+  .search input { width: 100%; min-height: 38px; padding: 6px 36px 6px 34px; }
+  .search button { position: absolute; right: 2px; width: 34px; min-height: 34px; padding: 0; border: 0; background: none; }
+  .pub-video h3 .where { flex-basis: 100%; justify-content: flex-start; min-height: 24px; margin: 0 0 0 26px; padding: 0;
+                         border: 0; background: none; font: inherit; font-size: .75rem; font-weight: 400;
+                         color: var(--muted); text-align: left; cursor: pointer; }
+  .pub-video h3 .where:hover { color: var(--accent); text-decoration: underline; }
+  @media (max-width: 1000px) {
+    .pub-browser { grid-template-columns: 1fr; }
+    .tree { position: static; max-height: 260px; }
+  }
+  @media (max-width: 760px) { .search { flex: 1 1 100%; } }
   .pub-video h3 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .pub-row button.play { width: 36px; min-height: 36px; padding: 0; }
   .pub-row button.play[aria-expanded=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -365,6 +404,8 @@
   <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3l4.6-1.7z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
 </svg>
 
 <header class="top">
@@ -547,10 +588,21 @@
       </div>
     </details>
 
-    <label class="field pub-folder">Folder
-      <select id="pubFolder"><option value="">All folders</option></select>
-    </label>
-    <div id="pubClips"><p class="empty">Loading your clips…</p></div>
+    <div class="pub-browser">
+      <nav id="pubTree" class="tree" aria-label="Clip folders"></nav>
+      <div class="pub-main">
+        <div class="pub-bar">
+          <nav id="pubCrumbs" class="crumbs" aria-label="Current folder"></nav>
+          <span class="search">
+            <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="text" id="pubSearch" placeholder="Search clips" autocomplete="off" aria-label="Search clips by title">
+            <button type="button" id="pubSearchClear" class="icon ghost" aria-label="Clear the search" hidden>
+              <svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </span>
+        </div>
+        <div id="pubClips"><p class="empty">Loading your clips…</p></div>
+      </div>
+    </div>
 
     <div class="pub-targets">
       <span class="field-label">Send the ticked clips to</span>
@@ -1190,54 +1242,188 @@ function renderTargets() {
 // until you pick sets yourself, the sets linked to the ticked clips' streamers are chosen
 function autoTargets() {
   if (targetsTouched) return;
-  const streamers = new Set(pickedRows().map((r) => r.dataset.channel));
+  const streamers = new Set(pickedClips().map((c) => c.channel || ""));
   targets = new Set(Object.keys(pub.accounts).filter((n) => pub.accounts[n].streamers.some((x) => streamers.has(x))));
   renderTargets();
 }
 
 const LOCKED = new Set(["drafted", "scheduled", "posted"]);
 const isUploaded = (c) => LOCKED.has((c.status || "").toLowerCase());
-function savedFolder() { try { return localStorage.getItem("pubFolder") || ""; } catch { return ""; } }
+// --- folder tree: the Clipping folder as it is on disk, any depth ---
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let pubPath = store.get("pubPath", "");            // open folder, "" = every clip
+let pubOpen = new Set(store.get("pubOpen", []));   // expanded folders in the tree
+let pubQuery = "";
+const picked = new Set();                          // ticked clip ids, kept while you move between folders
+const dirOf = (c) => c.file.split(/[\\/]/).slice(0, -1).join("/");
+const inPath = (dir, path) => !path || dir === path || dir.startsWith(path + "/");
+
+function buildTree() {
+  const root = { name: "All clips", path: "", kids: new Map(), n: 0, up: 0 };
+  pub.clips.forEach((c) => {
+    const u = isUploaded(c) ? 1 : 0;
+    let node = root;
+    root.n++; root.up += u;
+    dirOf(c).split("/").filter(Boolean).forEach((part) => {
+      const path = node.path ? `${node.path}/${part}` : part;
+      if (!node.kids.has(part)) node.kids.set(part, { name: part, path, kids: new Map(), n: 0, up: 0 });
+      node = node.kids.get(part);
+      node.n++; node.up += u;
+    });
+  });
+  return root;
+}
+function findNode(root, path) {
+  let node = root;
+  for (const part of path.split("/").filter(Boolean)) { node = node.kids.get(part); if (!node) return null; }
+  return node;
+}
+function openFolder(path) {
+  pubPath = path;
+  // make sure the folder is visible in the tree
+  const parts = path.split("/").filter(Boolean);
+  parts.forEach((_, i) => pubOpen.add(parts.slice(0, i + 1).join("/")));
+  store.set("pubPath", pubPath);
+  store.set("pubOpen", [...pubOpen]);
+  renderPubClips();
+}
+function renderTree(root) {
+  const nav = $("#pubTree");
+  const scroll = nav.scrollTop;
+  nav.innerHTML = "";
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  const item = (node, depth) => {
+    const li = document.createElement("li");
+    const row = document.createElement("div");
+    row.className = "node";
+    const kids = [...node.kids.values()];
+    const twist = Object.assign(document.createElement("button"), { type: "button", className: "twist" });
+    twist.innerHTML = ico("right");
+    if (!kids.length || depth === 0) twist.classList.add("none"), twist.tabIndex = -1, twist.setAttribute("aria-hidden", "true");
+    else {
+      const open = pubOpen.has(node.path);
+      twist.setAttribute("aria-expanded", String(open));
+      twist.setAttribute("aria-label", `${open ? "Close" : "Open"} ${node.name}`);
+      twist.onclick = () => {
+        open ? pubOpen.delete(node.path) : pubOpen.add(node.path);
+        store.set("pubOpen", [...pubOpen]);
+        renderTree(root);
+      };
+    }
+    const go = Object.assign(document.createElement("button"), { type: "button", className: "go", title: node.path || "Every clip" });
+    go.innerHTML = ico(depth === 0 ? "scissors" : "folder");
+    go.append(Object.assign(document.createElement("span"), { className: "name", textContent: node.name }));
+    const count = Object.assign(document.createElement("span"), { className: "count" });
+    count.innerHTML = node.up === node.n ? `<span class="done">${node.n} ✓</span>`
+      : node.up ? `${node.n} · <span class="done">${node.up} ✓</span>` : String(node.n);
+    count.title = `${node.n} clips` + (node.up ? `, ${node.up} uploaded` : "");
+    go.append(count);
+    if (node.path === pubPath) go.setAttribute("aria-current", "true");
+    go.onclick = () => {
+      if (kids.length && node.path === pubPath && depth) {  // a second click on the open folder folds it
+        pubOpen.has(node.path) ? pubOpen.delete(node.path) : pubOpen.add(node.path);
+        store.set("pubOpen", [...pubOpen]);
+        return renderTree(root);
+      }
+      if (kids.length) pubOpen.add(node.path);
+      openFolder(node.path);
+    };
+    row.append(twist, go);
+    li.append(row);
+    if (kids.length && (depth === 0 || pubOpen.has(node.path))) {
+      const ul = document.createElement("ul");
+      kids.sort(byName).forEach((k) => ul.append(item(k, depth + 1)));
+      li.append(ul);
+    }
+    return li;
+  };
+  const ul = document.createElement("ul");
+  ul.append(item(root, 0));
+  nav.append(ul);
+  nav.scrollTop = scroll;
+}
+function renderCrumbs() {
+  const nav = $("#pubCrumbs");
+  nav.innerHTML = "";
+  const parts = pubPath.split("/").filter(Boolean);
+  const crumbs = [["Clipping", ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])];
+  crumbs.forEach(([name, path], i) => {
+    if (i) nav.append(Object.assign(document.createElement("span"), { className: "sep", textContent: "›", ariaHidden: "true" }));
+    if (i === crumbs.length - 1) {
+      const cur = Object.assign(document.createElement("span"), { textContent: name });
+      cur.setAttribute("aria-current", "page");
+      nav.append(cur);
+    } else {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+      b.onclick = () => openFolder(path);
+      nav.append(b);
+    }
+  });
+}
+
 function renderPubClips() {
   const box = $("#pubClips");
+  // forget ticks on clips that are gone or uploaded since
+  const live = new Set(pub.clips.filter((c) => !isUploaded(c)).map((c) => c.clip_id));
+  [...picked].forEach((id) => { if (!live.has(id)) picked.delete(id); });
+  const root = buildTree();
+  if (pubPath && !findNode(root, pubPath)) pubPath = "";
+  renderTree(root);
+  renderCrumbs();
   if (!pub.clips.length) {
     box.innerHTML = '<p class="empty">No clips in your Clipping folder yet. Clip a video above and it shows up here.</p>';
     syncSend();
     return;
   }
   box.innerHTML = "";
+  const q = pubQuery.trim().toLowerCase();
+  const match = (c) => !q || [c.caption, c.video_title, c.channel, c.file].some((t) => (t || "").toLowerCase().includes(q));
   // one group per clip folder (= one video), in the order the server sends (newest first)
   const groups = new Map();
   pub.clips.forEach((c) => {
-    const k = c.file.split(/[\\/]/).slice(0, -1).join("/");
+    const k = dirOf(c);
+    if (!inPath(k, pubPath) || !match(c)) return;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(c);
   });
-  const pick = $("#pubFolder"), keep = pick.value || savedFolder();
-  pick.innerHTML = "";
-  pick.append(new Option(`All folders (${pub.clips.length} clips)`, ""));
-  groups.forEach((clips, k) => {
-    const up = clips.filter(isUploaded).length;
-    pick.append(new Option(`${clips[0].video_date} ${clips[0].video_title || "Untitled"} · ${clips.length} clips` +
-                           (up ? `, ${up} uploaded` : ""), k));
-  });
-  pick.value = groups.has(keep) ? keep : "";
+  if (!groups.size) {
+    box.innerHTML = "";
+    box.append(Object.assign(document.createElement("p"), { className: "empty",
+      textContent: q ? `No clips here match "${pubQuery.trim()}".` : "No clips in this folder." }));
+    syncSend();
+    return;
+  }
   groups.forEach((clips, folder) => {
-    if (pick.value && folder !== pick.value) return;
     const g = document.createElement("div");
     g.className = "pub-video";
     const h = document.createElement("h3");
     const all = Object.assign(document.createElement("input"), { type: "checkbox", className: "pick-all",
       title: "Tick every clip in this folder that isn't uploaded yet" });
     all.setAttribute("aria-label", `Tick every clip of ${clips[0].video_title} not uploaded yet`);
+    const open = clips.filter((c) => !isUploaded(c));
+    all.checked = open.length > 0 && open.every((c) => picked.has(c.clip_id));
     all.onchange = () => {
-      g.querySelectorAll(".pick:not(:disabled)").forEach((cb) => { cb.checked = all.checked; });
+      g.querySelectorAll(".pick:not(:disabled)").forEach((cb) => {
+        cb.checked = all.checked;
+        all.checked ? picked.add(cb.closest(".pub-row").dataset.id) : picked.delete(cb.closest(".pub-row").dataset.id);
+      });
       syncSend();
     };
-    const up = clips.filter(isUploaded).length;
+    const up = clips.length - open.length;
     h.append(all, " ", clips[0].video_title || "Untitled");
     h.append(Object.assign(document.createElement("small"), { textContent:
       `${clips[0].channel} · ${clips[0].video_date} · ${clips.length} clips` + (up ? `, ${up} uploaded` : "") }));
+    // where it lives, relative to the open folder, when that isn't obvious
+    const rel = pubPath ? folder.slice(pubPath.length).replace(/^\//, "") : folder;
+    if (rel && folder !== pubPath) {
+      const where = Object.assign(document.createElement("button"), { type: "button", className: "where linkish",
+        textContent: rel.split("/").join(" › "), title: "Open this folder" });
+      where.onclick = () => openFolder(folder);
+      h.append(where);
+    }
     all.disabled = up === clips.length;
     g.append(h);
     clips.sort((a, b) => +a.clip_id.split("@")[1] - +b.clip_id.split("@")[1]).forEach((c) => {
@@ -1259,13 +1445,19 @@ function renderPubClips() {
       } else {
         tick = Object.assign(document.createElement("input"), { type: "checkbox", className: "pick", title: "Send this clip" });
         tick.setAttribute("aria-label", `Send ${c.caption}`);
-        tick.onchange = syncSend;
+        tick.checked = picked.has(c.clip_id);
+        tick.onchange = () => {
+          tick.checked ? picked.add(c.clip_id) : picked.delete(c.clip_id);
+          all.checked = open.every((x) => picked.has(x.clip_id));
+          syncSend();
+        };
       }
       const when = Object.assign(document.createElement("span"), { className: "when", textContent: c.start_in_video });
       const cap = Object.assign(document.createElement("input"), { type: "text", className: "cap", value: c.caption,
         disabled: locked, maxLength: 150 });
       cap.setAttribute("aria-label", "Post caption");
       cap.onchange = () => saveClip(c, { caption: cap.value });
+      cap.oninput = () => { c.caption = cap.value; };
       const sentTo = Object.assign(document.createElement("span"), { className: "sent-to",
         textContent: locked && sets.length ? `→ ${sets.join(", ")}` : "" });
       sentTo.title = sentTo.textContent;
@@ -1361,35 +1553,41 @@ async function saveClip(c, change) {
   } catch (e) { $("#pubErr").textContent = e.message; }
 }
 
-function pickedRows() {
-  return [...document.querySelectorAll("#pubClips .pub-row")].filter((r) => r.querySelector(".pick")?.checked);
-}
+// ticked clips, including ones in folders that aren't open right now
+const pickedClips = () => pub.clips.filter((c) => picked.has(c.clip_id) && !isUploaded(c));
 function syncSend() {
   autoTargets();
-  const n = pickedRows().length, sets = [...targets];
+  const n = pickedClips().length, sets = [...targets];
   $("#pubSend").textContent = !n ? "Send to Postiz"
     : `Send ${n} clip${n > 1 ? "s" : ""}` + (sets.length ? ` to ${sets.join(" + ")}` : "");
   $("#pubSend").disabled = !n || !sets.length || !pub.configured;
   $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
 }
 $("#pubMode").onchange = syncSend;
-$("#pubFolder").onchange = () => {
-  try { localStorage.setItem("pubFolder", $("#pubFolder").value); } catch {}
-  renderPubClips();
-};
+{
+  let t;
+  const search = $("#pubSearch"), clear = $("#pubSearchClear");
+  search.oninput = () => {
+    clear.hidden = !search.value;
+    clearTimeout(t);
+    t = setTimeout(() => { pubQuery = search.value; renderPubClips(); }, 150);
+  };
+  search.onkeydown = (e) => { if (e.key === "Escape" && search.value) { search.value = ""; search.oninput(); } };
+  clear.onclick = () => { search.value = ""; search.oninput(); search.focus(); };
+}
 $("#pubRefresh").onclick = loadPublish;
 
 $("#pubSend").onclick = async () => {
   $("#pubErr").textContent = "";
-  const rows = pickedRows(), sets = [...targets];
+  const rows = pickedClips(), sets = [...targets];
   const empty = sets.filter((n) => !pub.accounts[n]?.ids.length);
   if (empty.length) { $("#pubErr").textContent = `${empty.join(", ")} has no channels: tick its channels under Account sets and save.`; return; }
   const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
   if (mode === "schedule" && !await confirmBox(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}?`, `Postiz will post them ` +
                                       `automatically, one every ${every} hour(s), starting in about an hour.`)) return;
-  const ids = rows.map((r) => r.dataset.id);
+  const ids = rows.map((c) => c.clip_id);
   // each ticked clip is saved as "ready", with its caption and the chosen sets, first
-  const updates = rows.map((r) => ({ clip_id: r.dataset.id, caption: r.querySelector(".cap").value,
+  const updates = rows.map((c) => ({ clip_id: c.clip_id, caption: c.caption,
                                      account: sets.join(";"), status: "ready" }));
   try {
     let d = await (await fetch("/api/clips", { method: "POST", body: JSON.stringify({ updates }) })).json();
