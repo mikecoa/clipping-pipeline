@@ -124,6 +124,15 @@ Changing the model re-transcribes the next time a video is processed.
 
 ## App
 
+**Windows, everything at once:** double-click **`Start Clipping Studio.bat`** (or the
+"Clipping Studio" shortcut on the Desktop). It starts Docker Desktop (first clearing the
+leftover socket files that can make Docker crash on start), then your self-hosted Postiz
+(`docker compose up -d` in `%USERPROFILE%\postiz`, or `POSTIZ_DIR`), waits for it at
+http://localhost:4007, and opens the Clipping app. Keep its window open while you work;
+closing it stops the Clipping app, while Docker and Postiz run until you quit Docker Desktop.
+Without Docker or Postiz it just opens the Clipping app.
+
+
 Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac), or run
 `python -m pipeline.app`. It opens a page in your browser where you paste a URL and choose:
 
