@@ -585,6 +585,18 @@ class Handler(BaseHTTPRequestHandler):
             counts = Counter(c.get("channel") for c in library_clips() if c.get("channel"))
             names = [n for n, _ in counts.most_common()]  # the streamer you clip most first
             self._json({**load_settings(), "library_streamers": names})
+        elif u.path == "/api/stats":  # what's saved; no Postiz calls
+            from .stats import best_hours, summary
+            s = summary()
+            hours, basis = best_hours(s)
+            self._json({**s, "best_hours": hours, "best_basis": basis})
+        elif u.path == "/api/best-times":  # the slots "Scheduled at the best times" would use
+            from .stats import best_hours, next_slots, scheduled_times
+            raw = q.get("n", ["1"])[0]
+            n = max(1, min(50, int(raw) if raw.isdigit() else 1))
+            hours, basis = best_hours()
+            self._json({"slots": [t.isoformat() for t in next_slots(n, hours, scheduled_times())],
+                        "hours": hours, "basis": basis})
         elif u.path == "/api/discover/results":
             ids = [x for x in (q.get("ids", [""])[0]).split(",") if x]
             self._json(FINDER.results(ids[:300]))
@@ -624,6 +636,15 @@ class Handler(BaseHTTPRequestHandler):
             self._publish(self._body())
         elif u.path == "/api/join":
             self._join(self._body())
+        elif u.path == "/api/stats/refresh":  # ask Postiz for the latest numbers
+            from .stats import best_hours, refresh, summary
+            try:
+                r = refresh()
+            except (Exception, SystemExit) as e:  # noqa: BLE001  Postiz down / not set up
+                return self._json({"error": f"Couldn't get stats from Postiz: {str(e)[:200]}"}, 400)
+            s = summary()
+            hours, basis = best_hours(s)
+            self._json({**s, **r, "best_hours": hours, "best_basis": basis})
         elif u.path.startswith("/api/discover/"):
             try:
                 self._json(self._discover(u.path.removeprefix("/api/discover/"), self._body()))
@@ -652,13 +673,21 @@ class Handler(BaseHTTPRequestHandler):
         if not ids:
             return self._json({"error": "Tick at least one clip."}, 400)
         mode = req.get("mode")
-        if mode not in ("draft", "schedule"):  # posting immediately stays a CLI-only choice
+        if mode not in ("draft", "schedule", "best"):  # posting immediately stays a CLI-only choice
             return self._json({"error": "Choose drafts or scheduled."}, 400)
         try:
             every = min(168.0, max(0.25, float(req.get("every_hours") or 6)))
         except ValueError:
             every = 6.0
+        at = []
+        if mode == "best":  # scheduled at the best times: one slot per clip
+            from .stats import best_hours, next_slots, scheduled_times
+            hours, _ = best_hours()
+            at = [t.isoformat() for t in next_slots(len(ids), hours, scheduled_times())]
+            mode = "schedule"
         args = ["--sheet", "--mode", mode, "--every-hours", f"{every:g}", "--clip-ids", ",".join(ids)]
+        if at:
+            args += ["--at", ",".join(at)]
         JOB.start(args, len(ids), "publish", {}, module="pipeline.publish")
         self._json({"ok": True})
 

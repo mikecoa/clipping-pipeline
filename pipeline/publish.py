@@ -59,6 +59,25 @@ class Postiz:
     def create_posts(self, body: dict) -> list:
         return self._check(self.s.post(f"{self.base}/posts", json=body, timeout=60))
 
+    def post_stats(self, post_id: str) -> dict:
+        """Views, likes, comments, shares of a live post (from the platform via Postiz).
+        Empty when the platform gives none (e.g. not published yet)."""
+        d = self._check(self.s.get(f"{self.base}/analytics/post/{post_id}", params={"date": 7}, timeout=60))
+        if not isinstance(d, list):
+            return {}
+        out = {}
+        for m in d:
+            label = str(m.get("label") or "").lower()
+            data = m.get("data") or []
+            try:
+                total = int(float(data[-1].get("total") or 0)) if data else 0
+            except (TypeError, ValueError):
+                continue
+            for key in ("views", "likes", "comments", "shares"):
+                if label.startswith(key[:-1]):
+                    out[key] = total
+        return out
+
     def list_posts(self, start: str, end: str) -> list[dict]:
         """Posts dated between start and end (ISO). Drafts included; posts you
         deleted in Postiz are not."""
@@ -190,7 +209,7 @@ def publish(video_dir: Path, mode: str, start: datetime, every: timedelta) -> No
 
 
 def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: str | None = None,
-                  clip_ids: set[str] | None = None) -> None:
+                  clip_ids: set[str] | None = None, times: list[datetime] | None = None) -> None:
     """Publish from ~/Desktop/Clipping/clips.csv: every row with status "ready" and an
     account goes to that account's Postiz channels (accounts.json). Rows are
     updated with their new status so nothing is posted twice."""
@@ -216,7 +235,8 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
 
     client = Postiz()
     by_id = {i["id"]: i for i in client.integrations() if not i.get("disabled")}
-    when = start
+    times = list(times or [])  # exact times (best-time scheduling), one per clip posted
+    when = times.pop(0) if times else start
     for row in todo:
         names = [a.strip() for a in row["account"].split(";") if a.strip()]
         unknown = [n for n in names if n not in accounts]
@@ -256,7 +276,7 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
         row["postiz_post_ids"] = ";".join(str(r.get("postId", "")) for r in result if isinstance(r, dict))
         write_sheet(sheet, rows)  # save after each clip
         print(f"[publish] {row['clip_id']} -> {', '.join(names)} ({len(targets)} channels), {mode} @ {body['date']}")
-        when += every
+        when = times.pop(0) if times else when + every
 
 
 def main() -> None:
@@ -270,6 +290,8 @@ def main() -> None:
     ap.add_argument("--mode", choices=["draft", "schedule", "now"], default=env("POST_MODE", "draft"))
     ap.add_argument("--start", help="ISO time of first post (UTC). Default: 1 hour from now")
     ap.add_argument("--every-hours", type=float, default=float(env("POST_EVERY_HOURS", "6")))
+    ap.add_argument("--at", help="with --sheet: exact ISO times, comma-separated, one per clip "
+                                 "(the app's best-time scheduling); --every-hours after they run out")
     ap.add_argument("--list-integrations", action="store_true")
     a = ap.parse_args()
 
@@ -281,7 +303,10 @@ def main() -> None:
              else datetime.now(timezone.utc) + timedelta(hours=1)).astimezone(timezone.utc)
     if a.sheet:
         ids = {i.strip() for i in a.clip_ids.split(",") if i.strip()} if a.clip_ids else None
-        publish_sheet(a.mode, start, timedelta(hours=a.every_hours), a.account, ids)
+        times = [datetime.fromisoformat(t.strip().replace("Z", "+00:00")).astimezone(timezone.utc)
+                 for t in (a.at or "").split(",") if t.strip()]
+        publish_sheet(a.mode, times[0] if times else start, timedelta(hours=a.every_hours),
+                      a.account, ids, times)
         return
     if not a.video_dir:
         ap.error("video_dir is required (or use --sheet)")

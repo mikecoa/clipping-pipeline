@@ -167,6 +167,13 @@
   #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
   .trans-row { gap: 12px; }
   .range-tools #clearRanges { margin-left: auto; }
+  .title-options { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .title-opt { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 100%;
+               min-height: 0; padding: 6px 12px; border-radius: 10px; font-size: .875rem; font-weight: 600;
+               text-align: left; white-space: normal; line-height: 1.3; }
+  .title-opt small { font-size: .6875rem; font-weight: 650; color: var(--muted); text-transform: uppercase;
+                     letter-spacing: .04em; }
+  .title-opt[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   button.danger { color: var(--bad, #e5484d); }
   button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad, #e5484d) 12%, transparent); }
   @media (max-width: 760px) { .title-look-grid { grid-template-columns: 130px minmax(0, 1fr); } }
@@ -331,6 +338,24 @@
            font-size: .9375rem; margin-bottom: 12px; }
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
+  .perf-body { display: grid; gap: 12px; }
+  .perf-tools { align-items: center; gap: 10px; }
+  .perf-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
+  .perf-top { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: .875rem; }
+  .perf-top li { overflow-wrap: anywhere; }
+  .perf-top .nums { display: block; color: var(--muted); font-size: .8125rem; }
+  .perf-top a { color: var(--accent); text-decoration: none; }
+  .perf-hours { display: grid; gap: 4px; margin-top: 6px; }
+  .perf-hour { display: grid; grid-template-columns: 52px minmax(0, 1fr) 90px; gap: 8px; align-items: center;
+               font-size: .8125rem; font-variant-numeric: tabular-nums; }
+  .perf-hour .bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .perf-hour .bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .perf-hour.best .bar span { background: var(--ok); }
+  .perf-hour .n { color: var(--muted); text-align: right; }
+  .pub-row .stats { font-size: .8125rem; color: var(--text); white-space: nowrap; overflow: hidden;
+                    text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .best-times { margin: 8px 0 0; }
+  @media (max-width: 760px) { .perf-grid { grid-template-columns: 1fr; } }
   .join-box { margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
   .join-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
                font-size: .9375rem; }
@@ -587,6 +612,7 @@
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
 </svg>
@@ -908,6 +934,34 @@
       </div>
     </details>
 
+    <details id="perf" class="pub-accounts perf" hidden>
+      <summary>
+        <span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-chart"/></svg></span>
+        <span class="acct-title">Performance</span>
+        <span id="perfSummary" class="acct-summary"></span>
+        <span class="acct-edit">Details<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>
+      </summary>
+      <div class="perf-body">
+        <div class="row perf-tools">
+          <button type="button" id="perfRefresh"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Update stats</button>
+          <span id="perfMsg" class="hint"></span>
+        </div>
+        <div class="perf-grid">
+          <div>
+            <span class="field-label">Top clips</span>
+            <ol id="perfTop" class="perf-top"></ol>
+          </div>
+          <div>
+            <span class="field-label">Average views by hour posted <span class="hint">(your time)</span></span>
+            <div id="perfHours" class="perf-hours"></div>
+            <p id="perfBest" class="hint"></p>
+          </div>
+        </div>
+        <p class="hint">Numbers come from YouTube and TikTok through Postiz, for clips that are live. TikTok
+          clips sent to your inbox (TIKTOK_METHOD=UPLOAD) are finished in the TikTok app, so Postiz may not get their numbers.</p>
+      </div>
+    </details>
+
     <div class="pub-browser">
       <nav id="pubTree" class="tree" aria-label="Clip folders"></nav>
       <div class="pub-main">
@@ -958,7 +1012,8 @@
       <label class="field">Send as
         <select id="pubMode">
           <option value="draft">Drafts: you approve each one in Postiz</option>
-          <option value="schedule">Scheduled: Postiz posts them automatically</option>
+          <option value="best">Scheduled at the best times</option>
+          <option value="schedule">Scheduled: one every few hours</option>
         </select>
       </label>
       <label class="field" id="everyWrap" hidden>One every … hours (first in 1 hour)
@@ -967,6 +1022,7 @@
       <button class="primary" id="pubSend" disabled>Send to Postiz</button>
       <span id="pubErr" class="err" role="alert"></span>
     </div>
+    <p id="bestTimes" class="hint best-times" hidden></p>
   </section>
 </main>
 
@@ -1098,6 +1154,29 @@ $("#clearRanges").onclick = async () => {
 };
 
 // --- title suggestions (local Ollama model, words from YouTube's captions) ---
+// three options in different styles; click one to use it (you can still edit it)
+const TITLE_STYLES = ["Hook", "Funny / dramatic", "Straight"];
+function showTitleOptions(row, options) {
+  let box = row.querySelector(".title-options");
+  if (!box) {
+    box = Object.assign(document.createElement("div"), { className: "title-options" });
+    row.querySelector(".title-row").after(box);
+  }
+  box.innerHTML = "";
+  if (options.length < 2) return;
+  const input = row.querySelector(".clip-title");
+  const mark = () => box.querySelectorAll("button").forEach((b) =>
+    b.setAttribute("aria-pressed", b.dataset.title === input.value));
+  options.forEach((t, k) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "title-opt" });
+    b.dataset.title = t;
+    b.append(Object.assign(document.createElement("small"), { textContent: TITLE_STYLES[k] || "" }), t);
+    b.onclick = () => { input.value = t; mark(); };
+    box.append(b);
+  });
+  input.addEventListener("input", mark);
+  mark();
+}
 async function suggestTitles(rows) {
   rows = rows.filter((r) => r.querySelector(".start").value && r.querySelector(".end").value);
   if (!rows.length) return;
@@ -1114,8 +1193,10 @@ async function suggestTitles(rows) {
       body: JSON.stringify({ url: $("#url").value.trim(), ranges }) })).json();
     if (d.error) throw new Error(d.error);
     d.results.forEach((res, i) => {
-      if (res.title) rows[i].querySelector(".clip-title").value = res.title;
-      else rows[i].querySelector(".title-err").textContent = res.error;
+      if (res.title) {
+        rows[i].querySelector(".clip-title").value = res.title;
+        showTitleOptions(rows[i], res.options || [res.title]);
+      } else rows[i].querySelector(".title-err").textContent = res.error;
     });
   } catch (e) {
     const msg = e instanceof TypeError ? "The app isn't running." : e.message;
@@ -1563,6 +1644,76 @@ async function loadPublish() {
   $("#pubAccounts").hidden = !d.configured;
   renderAccounts();
   renderPubClips();
+  loadStats();
+}
+
+// --- performance stats ---------------------------------------------------------
+let stats = { clips: {}, top: [], hours: [] }, statsAsked = false;
+const hh = (h) => `${String(h).padStart(2, "0")}:00`;
+async function loadStats(refresh = false) {
+  if (!pub.configured) { $("#perf").hidden = true; return; }
+  $("#perf").hidden = false;
+  const btn = $("#perfRefresh");
+  if (refresh) { btn.disabled = true; btn.classList.add("spin"); $("#perfMsg").textContent = "Asking Postiz for the latest numbers…"; }
+  try {
+    const r = await fetch(refresh ? "/api/stats/refresh" : "/api/stats", refresh ? { method: "POST" } : undefined);
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    stats = d;
+    $("#perfMsg").textContent = refresh
+      ? (d.asked ? `Updated ${d.updated} of ${d.asked} live post${d.asked > 1 ? "s" : ""}. ${d.note || ""}` : (d.note || "No live posts to update yet."))
+      : (d.updated_at ? `Last updated ${new Date(d.updated_at * 1000).toLocaleString()}` : "");
+  } catch (e) { $("#perfMsg").textContent = e.message; }
+  finally { btn.disabled = false; btn.classList.remove("spin"); }
+  renderPerf();
+  renderPubClips();
+  // stale (3+ hours) and something is posted: update once in the background
+  const posted = (pub.clips || []).some((c) => ["posted", "scheduled"].includes((c.status || "").toLowerCase()));
+  if (!refresh && !statsAsked && posted && Date.now() / 1000 - (stats.updated_at || 0) > 3 * 3600) {
+    statsAsked = true;
+    loadStats(true);
+  }
+}
+$("#perfRefresh").onclick = () => loadStats(true);
+function renderPerf() {
+  const s = stats;
+  $("#perfSummary").innerHTML = "";
+  const chip = (t) => Object.assign(document.createElement("span"), { className: "acct-chip", textContent: t });
+  if (s.counted) $("#perfSummary").append(chip(`${fNum(s.total_views)} views`), chip(`${s.counted} clip${s.counted > 1 ? "s" : ""} with stats`));
+  else $("#perfSummary").append(Object.assign(document.createElement("span"), { className: "hint",
+    textContent: "No numbers yet: they appear once your clips are live" }));
+  const top = $("#perfTop");
+  top.innerHTML = "";
+  (s.top || []).forEach((c) => {
+    const li = document.createElement("li");
+    li.append(c.caption);
+    const nums = Object.assign(document.createElement("span"), { className: "nums",
+      textContent: `${fNum(c.views)} views · ${fNum(c.likes)} likes · ${fNum(c.comments)} comments` +
+                   (c.posted_at ? ` · posted ${new Date(c.posted_at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "") });
+    Object.entries(c.platforms || {}).forEach(([p, n]) => {
+      if (!n.url) return;
+      nums.append(" · ", Object.assign(document.createElement("a"), { href: n.url, target: "_blank", rel: "noopener",
+        textContent: PLATFORM[p] || p }));
+    });
+    li.append(nums);
+    top.append(li);
+  });
+  if (!s.top?.length) top.innerHTML = '<li class="hint">Nothing live with numbers yet.</li>';
+  const box = $("#perfHours");
+  box.innerHTML = "";
+  const max = Math.max(1, ...(s.hours || []).map((h) => h.avg_views));
+  (s.hours || []).forEach((h) => {
+    const row = document.createElement("div");
+    row.className = "perf-hour" + (s.best_basis === "stats" && s.best_hours.includes(h.hour) ? " best" : "");
+    row.innerHTML = `<span>${hh(h.hour)}</span><span class="bar"><span style="width:${Math.max(3, 100 * h.avg_views / max)}%"></span></span>`;
+    row.append(Object.assign(document.createElement("span"), { className: "n",
+      textContent: `${fNum(h.avg_views)} · ${h.clips} clip${h.clips > 1 ? "s" : ""}` }));
+    box.append(row);
+  });
+  if (!s.hours?.length) box.innerHTML = '<p class="hint">Shows once posted clips have views.</p>';
+  $("#perfBest").textContent = s.best_basis === "stats"
+    ? `Your best hours: ${s.best_hours.map(hh).join(", ")}. "Scheduled at the best times" uses them.`
+    : `Not enough numbers yet to pick your best hours (it needs 8 clips with views), so "Scheduled at the best times" uses ${(s.best_hours || []).map(hh).join(", ")}.`;
 }
 
 function streamersInLibrary() {
@@ -1912,6 +2063,14 @@ function renderPubClips() {
       const sentTo = Object.assign(document.createElement("span"), { className: "sent-to",
         textContent: locked && sets.length ? `→ ${sets.join(", ")}` : "" });
       sentTo.title = sentTo.textContent;
+      const st = stats.clips?.[c.clip_id];
+      if (st && (st.views || st.likes)) {  // live: its numbers instead of where it went
+        sentTo.className = "stats";
+        sentTo.textContent = `${fNum(st.views)} views · ${fNum(st.likes)} likes · ${fNum(st.comments)} comments`;
+        sentTo.title = Object.entries(st.platforms || {}).map(([p, n]) =>
+          `${PLATFORM[p] || p}: ${fNum(n.views || 0)} views, ${fNum(n.likes || 0)} likes, ${fNum(n.comments || 0)} comments`
+          + (n.shares ? `, ${fNum(n.shares)} shares` : "")).join("\n") + (sets.length ? `\nSent to ${sets.join(", ")}` : "");
+      }
       const status = (c.status || "ready").toLowerCase();
       const badge = Object.assign(document.createElement("span"), {
         className: `badge ${status}`, textContent: locked ? `Uploaded · ${status}` : status,
@@ -2056,6 +2215,26 @@ function syncSend() {
     : `Send ${n} clip${n > 1 ? "s" : ""}` + (sets.length ? ` to ${sets.join(" + ")}` : "");
   $("#pubSend").disabled = !n || !sets.length || !pub.configured;
   $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
+  showBestTimes(n);
+}
+// "Scheduled at the best times": show when the ticked clips would go out
+let bestTimer = null, bestSlots = [];
+function showBestTimes(n) {
+  const p = $("#bestTimes");
+  if ($("#pubMode").value !== "best") { p.hidden = true; return; }
+  clearTimeout(bestTimer);
+  bestTimer = setTimeout(async () => {
+    try {
+      const d = await (await fetch(`/api/best-times?n=${Math.max(1, n)}`)).json();
+      bestSlots = d.slots;
+      const fmtT = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short",
+                                                          hour: "2-digit", minute: "2-digit" });
+      p.textContent = (n ? `Goes out ${d.slots.map(fmtT).join(", ")}` : `Next slot: ${fmtT(d.slots[0])}`) +
+        (d.basis === "stats" ? " (your best hours, from your stats)."
+                             : ` (evening defaults ${d.hours.map(hh).join(", ")}, until your stats show your best hours).`);
+      p.hidden = false;
+    } catch { p.hidden = true; }
+  }, 200);
 }
 $("#pubMode").onchange = syncSend;
 {
@@ -2079,6 +2258,8 @@ $("#pubSend").onclick = async () => {
   const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
   if (mode === "schedule" && !await confirmBox(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}?`, `Postiz will post them ` +
                                       `automatically, one every ${every} hour(s), starting in about an hour.`)) return;
+  if (mode === "best" && !await confirmBox(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}?`,
+      `Postiz will post them automatically: ${$("#bestTimes").textContent}`)) return;
   const ids = rows.map((c) => c.clip_id);
   // each ticked clip is saved as "ready", with its caption and the chosen sets, first
   const updates = rows.map((c) => ({ clip_id: c.clip_id, caption: c.caption,
@@ -2230,7 +2411,7 @@ function confirmBox(title, text, okLabel = "Schedule") {
 const OTHER = "__other";
 let find = { settings: { streamers: {} }, clippers: [], clips: [], results: {}, polling: null };
 const fNum = (n) => n == null ? "" : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M"
-  : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
+  : n >= 1e4 ? Math.round(n / 1e3) + "K" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
 const findName = () => $("#findStreamer").value === OTHER ? $("#findOther").value.trim() : $("#findStreamer").value;
 // a clipper's title, ready to reuse: hashtags and "| ..." tails removed
 const reuseTitle = (t) => (t || "").replace(/#[\p{L}\p{N}_]+/gu, "").replace(/\s*[|│].*$/, "")

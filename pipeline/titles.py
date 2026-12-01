@@ -122,8 +122,52 @@ def ollama_title(text: str, video_title: str, channel: str, keep_alive: int | st
     return _clean(reply.get("message", {}).get("content", ""))
 
 
+OPTIONS_PROMPT = (
+    "Write 3 different titles for this clip, each 3 to 8 words, in the streamer's language and slang:\n"
+    "1. a curiosity hook that makes people need to see what happens (don't give the ending away)\n"
+    "2. funny or dramatic, the strongest emotion of the moment\n"
+    "3. straightforward: what happens, clearly\n"
+    "True to the transcript. No hashtags, no quotes. Up to one emoji per title is fine.\n"
+    'Reply as JSON: {"titles": ["...", "...", "..."]}')
+
+
+def ollama_titles(text: str, video_title: str, channel: str) -> list[str]:
+    """Three title options in different styles (see OPTIONS_PROMPT)."""
+    base = env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    model = env("OLLAMA_MODEL", "gemma4:12b")
+    body = {"model": model, "stream": False, "think": False, "format": "json",
+            "options": {"temperature": 0.8},
+            "messages": [{"role": "system", "content": SYSTEM.replace("Write one title", "Write titles")
+                          .replace("reply with the title only", "follow the reply format")},
+                         {"role": "user", "content": f"Stream: {video_title} (channel: {channel})\n"
+                                                     f"What is said in the clip (auto captions, may contain "
+                                                     f"mistakes):\n{text}\n\n{OPTIONS_PROMPT}"}]}
+    req = urllib.request.Request(f"{base}/api/chat", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            reply = json.loads(r.read().decode("utf-8")).get("message", {}).get("content", "")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")
+        if e.code == 404 or "not found" in detail:
+            raise RuntimeError(f"The Ollama model {model} isn't downloaded. Run: ollama pull {model}")
+        raise RuntimeError(f"Ollama error {e.code}: {detail[:200]}")
+    except urllib.error.URLError:
+        raise RuntimeError("Ollama isn't running. Start the Ollama app, then try again.")
+    try:
+        got = json.loads(reply).get("titles") or []
+    except (ValueError, AttributeError):
+        got = []
+    out = []
+    for t in got if isinstance(got, list) else []:
+        t = _clean(str(t))
+        if t and t.lower() not in (x.lower() for x in out):
+            out.append(t)
+    return out[:3]
+
+
 def suggest_titles(url: str, ranges: list[dict]) -> list[dict]:
-    """One {"title": ...} or {"error": ...} per range ({start, end, peak?} in seconds).
+    """One {"title": ..., "options": [...]} or {"error": ...} per range ({start, end, peak?} in seconds).
     For an AI-trimmed range only the words around the peak are used, since the
     finished clip is the part nearest the peak."""
     info, lines = captions(url)
@@ -137,9 +181,12 @@ def suggest_titles(url: str, ranges: list[dict]) -> list[dict]:
             out.append({"error": "No words in YouTube's captions for this range."})
             continue
         try:
-            title = ollama_title(text[:4000], info.get("title") or "",
-                                 info.get("channel") or info.get("uploader") or "")
-            out.append({"title": title} if title else {"error": "Ollama returned no title."})
+            meta = (info.get("title") or "", info.get("channel") or info.get("uploader") or "")
+            options = ollama_titles(text[:4000], *meta)
+            if not options:  # a model that ignores the JSON format: one plain title
+                options = [t for t in [ollama_title(text[:4000], *meta)] if t]
+            out.append({"title": options[0], "options": options} if options
+                       else {"error": "Ollama returned no title."})
         except RuntimeError as e:
             out.append({"error": str(e)})
             if "isn't running" in str(e) or "isn't downloaded" in str(e):

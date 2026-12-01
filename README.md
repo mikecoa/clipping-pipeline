@@ -292,6 +292,19 @@ at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is lef
    with `--every-hours 6` to space posts out. Each row's status changes to
    `drafted` / `scheduled` / `posted`, so nothing is posted twice.
 
+## Performance and best times
+- **Performance** (Publish tab): views, likes, comments and shares of every clip that's
+  live, from YouTube/TikTok through Postiz, with your top clips and the average views
+  by the hour you posted. Press **Update stats** (it also updates by itself when the
+  numbers are over 3 hours old). Saved in `stats.json` in your Clipping folder. TikTok
+  clips sent to your inbox are finished in the TikTok app, so Postiz may not see them.
+- **Send as: Scheduled at the best times** posts each ticked clip at the next free
+  best hour (none within 2 hours of another scheduled clip). The hours come from your
+  stats once 8+ clips have views (`BEST_TIMES_MIN_CLIPS`), else `BEST_HOURS`
+  (12:00, 17:00, 19:00, 21:00 in this computer's time zone).
+- **Title options**: Suggest in Pick times writes 3 titles (a curiosity hook, a funny
+  or dramatic one, a straightforward one); click one to use it.
+
 ## Finding other clippers' clips
 The app's **Find clips from other clippers** section shows what other channels clipped,
 finds the exact moments in the original stream, and adds them to Pick times so you
