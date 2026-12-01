@@ -414,6 +414,13 @@
   .fpart { display: grid; grid-template-columns: 26px 34px 76px minmax(0, 1fr) auto; gap: 8px; align-items: center;
            padding: 4px 0; border-top: 1px solid var(--line); font-size: .875rem; }
   .fpart .ftick { display: flex; }
+  .fpart { cursor: pointer; border-radius: 6px; }
+  .fpart.on { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .fsrc-all { min-height: 0; }
+  .fsrc-head button:disabled { opacity: .55; }
+  input[type=checkbox]:indeterminate { background: var(--accent); border-color: var(--accent);
+    background-image: linear-gradient(var(--on-accent), var(--on-accent)); background-size: 10px 2px;
+    background-repeat: no-repeat; background-position: center; }
   .fpart .fplay { width: 34px; min-height: 34px; padding: 0; }
   .fpart.playing .fplay { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .fpart button.num { justify-self: start; min-height: 30px; padding: 2px 6px; border: 0; border-radius: 6px;
@@ -2679,18 +2686,47 @@ function drawResult(card, c) {
     name.className = "name";
     name.append("From ", Object.assign(document.createElement("strong"), { textContent: parts[0].source_title }));
     const add = Object.assign(document.createElement("button"), { type: "button", className: "primary" });
-    add.innerHTML = ico("plus") + "Add to Pick times";
-    head.append(name, add);
+    // tick all the moments from this stream at once (ticks start empty, except a single moment)
+    const allLab = Object.assign(document.createElement("label"), { className: "check fsrc-all",
+      title: "Tick or untick every moment from this stream" });
+    const all = Object.assign(document.createElement("input"), { type: "checkbox" });
+    all.setAttribute("aria-label", `Tick every moment from ${parts[0].source_title}`);
+    allLab.append(all);
+    head.append(allLab, name, add);
     box.append(head);
     const ticks = [];
-    parts.forEach((p) => {
+    let last = -1;  // the last tick clicked, for shift-click ranges
+    const sync = () => {
+      const n = ticks.filter(([cb]) => cb.checked).length;
+      all.checked = n === ticks.length;
+      all.indeterminate = n > 0 && n < ticks.length;
+      add.disabled = !n;
+      add.innerHTML = ico("plus") + (n ? `Add ${n} to Pick times` : "Tick moments to add");
+      box.querySelectorAll(".fpart").forEach((row, k) => row.classList.toggle("on", ticks[k][0].checked));
+    };
+    all.onchange = () => { ticks.forEach(([cb]) => { cb.checked = all.checked; }); sync(); };
+    parts.forEach((p, idx) => {
       const row = document.createElement("div");
       row.className = "fpart";
-      const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+      const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: parts.length === 1 });
       cb.setAttribute("aria-label", `Use moment ${p.n}`);
+      // shift-click ticks (or unticks) every moment between this one and the last one clicked
+      cb.addEventListener("click", (e) => {
+        if (e.shiftKey && last >= 0 && last !== idx) {
+          const [a, b] = [Math.min(last, idx), Math.max(last, idx)];
+          for (let k = a; k <= b; k++) ticks[k][0].checked = cb.checked;
+        }
+        last = idx;
+        sync();
+      });
       const tick = Object.assign(document.createElement("label"), { className: "ftick" });
       tick.append(cb);
       ticks.push([cb, p]);
+      // clicking the row's empty space ticks it too
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("a, button, input, label")) return;
+        cb.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: e.shiftKey }));
+      });
       // ▶ the moment in the stream (what you'd clip); "at 0:01:12" the same moment in their clip
       const play = Object.assign(document.createElement("button"), { type: "button", className: "icon fplay",
         title: "Play this moment in the stream" });
@@ -2725,6 +2761,7 @@ function drawResult(card, c) {
       box.append(row);
     });
     add.onclick = () => addFoundParts(sid, ticks.filter(([cb]) => cb.checked).map(([, p]) => p), r);
+    sync();
     res.append(box);
   });
 }
