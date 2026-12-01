@@ -26,14 +26,16 @@ from pathlib import Path
 
 from .common import WORK, env
 
-YOUTUBE_TEMPLATE = """Video source: {handle}
-Game Title: {game}
-Full stream: {stream_url}
+YOUTUBE_TEMPLATE = """{title}
 
-Hopefully, this video will entertain everyone. Don't forget to SUBSCRIBE🔔, LIKE👍, COMMENT💬, and SHARE🗣 with your friends and family. Stay safe, everyone🙏.
+🎮 Game: {game}
+🎥 Dari live {channel} ({handle})
+▶️ Momen lengkapnya di sini: {stream_url}
 
-❗️Disclaimer❗️
-This video is made for entertainment purposes only.
+Menurut kalian gimana? Tulis di kolom komentar 👇
+Follow buat momen {channel} lainnya tiap hari!
+
+Semua gameplay dan suara milik {channel}. Channel ini cuma memotong momen-momen seru untuk hiburan, jadi dukung terus streamer aslinya ya 🙏
 
 {hashtags}
 """

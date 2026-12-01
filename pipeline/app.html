@@ -2472,6 +2472,14 @@ function togglePreview(row, c, capInput, btn) {
   panel.append(video, side);
   row.after(panel);
   loadPostText(side, c, capInput);
+  // the post texts follow the title (caption) as you edit it
+  let t = null;
+  const follow = () => {
+    if (!side.isConnected) { capInput.removeEventListener("input", follow); return; }
+    clearTimeout(t);
+    t = setTimeout(() => loadPostText(side, c, capInput), 400);
+  };
+  capInput.addEventListener("input", follow);
 }
 
 async function loadPostText(side, c, capInput) {
