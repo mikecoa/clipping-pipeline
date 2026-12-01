@@ -233,6 +233,29 @@ video first. Once `POSTIZ_API_KEY` is in `.env` (restart the app after adding it
    Clips whose file you deleted are skipped. Posting immediately is left to the command
    line (`--mode now`).
 
+## TikTok with a self-hosted Postiz
+
+TikTok only works when Postiz is reachable on a public HTTPS domain you own (it fetches
+the videos from Postiz and only accepts https redirect addresses). The setup used here:
+
+- A cheap domain on Cloudflare (e.g. `klipmoment.fyi`), with a Cloudflare Tunnel
+  (`cloudflared tunnel create postiz`, config in `%USERPROFILE%\.cloudflared\config.yml`)
+  sending `postiz.<domain>` to `http://localhost:4007`. **Start Clipping Studio.bat** starts
+  the tunnel. In Postiz's `docker-compose.yaml`, `MAIN_URL` / `FRONTEND_URL` are
+  `https://postiz.<domain>`, `NEXT_PUBLIC_BACKEND_URL` is that plus `/api`, and
+  `DISABLE_REGISTRATION: 'true'` (it's public now). Add
+  `https://postiz.<domain>/integrations/social/youtube` to the Google OAuth client too.
+- Terms and privacy pages at the domain's root (Cloudflare Pages), which TikTok requires.
+- A TikTok developer app in **Sandbox** mode (no app review): Login Kit with redirect
+  `https://postiz.<domain>/integrations/social/tiktok`, Content Posting API, the domain
+  verified with a DNS TXT record, the scopes Postiz asks for (`user.info.basic`,
+  `user.info.profile`, `user.info.stats`, `video.list`, `video.upload`, `video.publish`;
+  a missing one gives TikTok's "scope" error), and your TikTok account as a Target user.
+  The Sandbox's own client key/secret go in `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET`.
+- `TIKTOK_METHOD=UPLOAD` in `.env`: clips arrive as drafts in your TikTok inbox and you
+  post them from the TikTok app with any privacy. That needs no TikTok audit; posting
+  directly (`DIRECT_POST`) stays private until TikTok audits the app.
+
 ## Managing several clipping accounts
 
 1. In Postiz, connect every account's YouTube/TikTok/Instagram channels, then list their ids:

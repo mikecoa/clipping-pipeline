@@ -77,6 +77,28 @@ if ((Test-Path $docker) -and (Test-Engine)) {
     }
 }
 
+# --- 2b. Cloudflare Tunnel (public HTTPS address for Postiz, needed by TikTok) -
+# Runs only if a tunnel is configured in %USERPROFILE%\.cloudflared\config.yml.
+$tunnelConfig = Join-Path $env:USERPROFILE '.cloudflared\config.yml'
+$cloudflared = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+if (-not $cloudflared) {
+    $cloudflared = @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if ((Test-Path $tunnelConfig) -and $cloudflared) {
+    $publicHost = (Select-String -Path $tunnelConfig -Pattern '^\s*-?\s*hostname:\s*(\S+)' |
+        Select-Object -First 1).Matches.Groups[1].Value
+    if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
+        Say "The tunnel is running: https://$publicHost" 'Green'
+    } else {
+        Say 'Starting the Cloudflare tunnel...'
+        Start-Process $cloudflared -ArgumentList 'tunnel', 'run' -WindowStyle Hidden
+        Start-Sleep 5
+        if (Get-Process cloudflared -ErrorAction SilentlyContinue) { Say "Postiz is online at https://$publicHost" 'Green' }
+        else { Say "The tunnel didn't start; run: cloudflared tunnel run" 'Yellow' }
+    }
+}
+
 # --- 3. Clipping app ---------------------------------------------------------
 if (Test-Url 'http://127.0.0.1:8765/api/config') {
     Say 'The Clipping app is already running; opening it.' 'Green'
