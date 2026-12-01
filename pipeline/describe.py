@@ -7,7 +7,7 @@ freely): youtube_description.txt and tiktok_caption.txt. Placeholders:
     {handle}      the streamer's YouTube handle, e.g. @WindahBasudara
     {channel}     the streamer's channel name, e.g. Windah Basudara
     {game}        the game, e.g. Grand Theft Auto VI | GTA 6
-    {stream_url}  the original stream, at the clip's moment
+    {stream_url}  the original stream's link (without a start time)
     {hashtags}    #streamer #game #streamergame, the account set's own tags, then HASHTAGS
 
 A line whose placeholder has no value (say the game is unknown) is left out.
@@ -159,8 +159,10 @@ def post_text(platform: str, clip_id: str, title: str, stream_url: str, brand_ta
     short = details.get("short", "")
     if game and short and short.lower() not in game.lower():
         game = f"{game} | {short}"
+    # the stream's plain link, without the "&t=358s" jump to the clip's moment
+    plain_url = re.sub(r"[?&]t=\d+s?(?=&|$)", "", stream_url or "").rstrip("?&")
     values = {"title": title, "handle": details.get("handle", ""), "channel": details.get("channel", ""),
-              "game": game, "stream_url": stream_url,
+              "game": game, "stream_url": plain_url,
               "hashtags": " ".join(hashtags(details, brand_tags))}
     if platform == "youtube":
         return _fill(_template("youtube_description.txt", YOUTUBE_TEMPLATE), values)
