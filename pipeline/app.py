@@ -707,6 +707,12 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/publish-info":
             try:
                 chans = postiz_channels()
+                if not JOB.running:  # joined videos made before they got a clips.csv row
+                    try:
+                        from .combine import register_joined_files
+                        register_joined_files()
+                    except Exception:  # noqa: BLE001  csv open in Excel: next time
+                        pass
                 synced = sync_postiz() if chans.get("configured") and not chans.get("error") else {}
                 self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips()})
             except Exception as e:  # noqa: BLE001

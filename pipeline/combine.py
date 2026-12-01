@@ -203,12 +203,84 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
         join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")),
              title_start)
+        # its own row in clips.csv, so it can be sent from Publish like any clip;
+        # the caption is its title, else the first clip's
+        try:
+            from .export import read_sheet
+            row = next((r for r in read_sheet(library_root() / "clips.csv")
+                        if first.get("clip_id") and r.get("clip_id") == first["clip_id"]), None)
+            base = row or {"video_id": vid, "channel": channel, "video_title": video_title,
+                           "video_date": date, "source_url": m.get("source_url", "")}
+            add_to_sheet(out, base, text or first.get("title_overlay") or first.get("caption") or video_title,
+                         _probe(str(out))[0], int(float(first.get("start_in_original", first.get("start", 0)))))
+        except (ValueError, OSError) as e:  # outside the library, csv open in Excel
+            print(f"[combine] not added to clips.csv: {e}", flush=True)
         try:
             print(f"[combine] {out.relative_to(library_root())}", flush=True)
         except ValueError:
             print(f"[combine] {out}", flush=True)
         made.append(out)
     return made
+
+
+JOINED = re.compile(r" - (all clips|joined( \w+)?( \d+)?)$")
+
+
+def add_to_sheet(out: Path, base: dict, caption: str, duration: float, start: int) -> str:
+    """Give a joined video its own clips.csv row ("<video>@<start>j<hash>"), so it
+    shows under Publish and can be sent like any clip. `base` is a row (or the
+    fields) of the video it came from. Returns the clip id."""
+    import hashlib
+
+    from .export import SHEET_COLUMNS, read_sheet, write_sheet
+    root = library_root()
+    sheet = root / "clips.csv"
+    rel = str(out.resolve().relative_to(root.resolve()))
+    rows = {r["clip_id"]: r for r in read_sheet(sheet)}
+    old = next((r for r in rows.values() if r.get("file") == rel), None)
+    if old:  # made again (same name): keep its row, statuses and edits
+        old["duration_s"] = f"{duration:.0f}"
+        write_sheet(sheet, list(rows.values()))
+        return old["clip_id"]
+    vid = (base.get("clip_id") or "").partition("@")[0] or base.get("video_id") or "video"
+    tag = hashlib.sha1(rel.encode("utf-8")).hexdigest()[:6]
+    caption = " ".join(caption.split())[:150]
+    row = {**{k: "" for k in SHEET_COLUMNS}, "clip_id": f"{vid}@{int(start)}j{tag}", "status": "ready",
+           "caption": caption, "auto_caption": caption, "channel": base.get("channel", ""),
+           "video_title": base.get("video_title", ""), "video_date": base.get("video_date", ""),
+           "start_in_video": base.get("start_in_video", ""), "duration_s": f"{duration:.0f}", "file": rel,
+           "source_url": base.get("source_url", "")}
+    rows[row["clip_id"]] = row
+    write_sheet(sheet, list(rows.values()))
+    return row["clip_id"]
+
+
+def register_joined_files() -> int:
+    """Joined videos in the library without a clips.csv row (made before joined
+    videos got one) are added, so they can be published. Returns how many."""
+    from .export import read_sheet
+    root = library_root()
+    rows = read_sheet(root / "clips.csv")
+    known = {r.get("file") for r in rows}
+    by_folder: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("file") and re.match(r"\d+$", (r.get("clip_id") or "").partition("@")[2]):
+            by_folder.setdefault(str(Path(r["file"]).parent), []).append(r)
+    added = 0
+    for folder, clips in by_folder.items():
+        d = root / folder
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.mp4")):
+            rel = str(f.relative_to(root))
+            m = JOINED.search(f.stem)
+            if not m or rel in known:
+                continue
+            base = min(clips, key=lambda r: int(r["clip_id"].partition("@")[2]))
+            caption = f"{base.get('video_title') or f.stem} ({m.group(1)})"
+            add_to_sheet(f, base, caption, _probe(str(f))[0], int(base["clip_id"].partition("@")[2]))
+            added += 1
+    return added
 
 
 def join_library(clip_ids: list[str], transition: str | None = None, title: str = "",
