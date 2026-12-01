@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import tempfile
@@ -208,18 +209,74 @@ def combine(video_dirs: list[Path], transition: str | None = None,
     return made
 
 
+def join_library(clip_ids: list[str], transition: str | None = None, title: str = "",
+                 caption: str = "") -> Path:
+    """Join clips already in your Clipping library (clips.csv ids, in this order)
+    into one video next to the first clip, and add it to clips.csv so it can be
+    published like any clip. `title` (optional) is shown over its start."""
+    import hashlib
+
+    from .export import read_sheet, write_sheet
+    transition = transition or env("COMBINE_TRANSITION", "fade")
+    if transition not in TRANSITIONS:
+        transition = "fade"
+    fade = float(env("COMBINE_FADE_SECONDS", "0.5"))
+    root = library_root()
+    sheet = root / "clips.csv"
+    rows = {r["clip_id"]: r for r in read_sheet(sheet)}
+    picked = [rows[i] for i in clip_ids if i in rows and (root / rows[i].get("file", "")).is_file()]
+    if len(picked) < 2:
+        raise SystemExit("[combine] tick at least 2 clips whose files still exist")
+    first = picked[0]
+    caption = " ".join((caption or title or first.get("caption") or "").split())[:150]
+    folder = (root / first["file"]).parent
+    out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + " - joined.mp4")
+    k = 2
+    while out.exists():
+        out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + f" - joined {k}.mp4")
+        k += 1
+    pieces = [(str(root / r["file"]), 0.0, _probe(str(root / r["file"]))[0]) for r in picked]
+    total = sum(p[2] for p in pieces)
+    how = "straight cuts" if transition == "cut" else f"{TRANSITIONS[transition][0].lower()}, {fade:g}s"
+    print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
+    join(pieces, out, transition, fade, title.strip(), float(env("COMBINE_TITLE_SECONDS", "3")))
+    # a row of its own: "<video>@<first start>j<hash>" keeps the source video for post texts
+    vid, _, at = first["clip_id"].partition("@")
+    start = re.match(r"\d*", at).group() or "0"  # digits before any "j..." of an earlier join
+    tag = hashlib.sha1("|".join(r["clip_id"] for r in picked).encode()).hexdigest()[:6]
+    row = {**{k: "" for k in first}, "clip_id": f"{vid}@{start}j{tag}",
+           "status": "ready", "caption": caption, "auto_caption": caption,
+           "channel": first.get("channel", ""), "video_title": first.get("video_title", ""),
+           "video_date": first.get("video_date", ""), "start_in_video": first.get("start_in_video", ""),
+           "duration_s": f"{total:.0f}", "file": str(out.relative_to(root)),
+           "source_url": first.get("source_url", "")}
+    rows[row["clip_id"]] = row
+    write_sheet(sheet, list(rows.values()))
+    print(f"[combine] {out.relative_to(root)}", flush=True)
+    return out
+
+
 def main() -> None:
     load_env()
     ap = argparse.ArgumentParser()
-    ap.add_argument("video_dirs", type=Path, nargs="+")
+    ap.add_argument("video_dirs", type=Path, nargs="*")
     ap.add_argument("--transition", choices=list(TRANSITIONS),
                     help="between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help='text over the start (default: the YouTube title)')
     ap.add_argument("--no-title", action="store_true", help="no title over the start")
     ap.add_argument("--keep-order", action="store_true",
                     help="join in the order the folders are given, not video order")
+    ap.add_argument("--clip-ids", help="join these clips.csv clips (comma-separated, in order) "
+                                       "instead of work folders")
+    ap.add_argument("--caption", default="", help="with --clip-ids: the joined video's post caption")
     a = ap.parse_args()
-    combine(a.video_dirs, a.transition, "" if a.no_title else a.title, a.keep_order)
+    if a.clip_ids:
+        join_library([i for i in a.clip_ids.split(",") if i], a.transition,
+                     "" if a.no_title else (a.title or ""), a.caption)
+    elif a.video_dirs:
+        combine(a.video_dirs, a.transition, "" if a.no_title else a.title, a.keep_order)
+    else:
+        ap.error("give work/<id> folders or --clip-ids")
 
 
 if __name__ == "__main__":

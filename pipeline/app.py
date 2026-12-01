@@ -114,7 +114,7 @@ class Job:
 
 def publish_progress(lines: list[str], total: int, state: str) -> dict:
     """Progress of a publish job: one '[publish] <clip_id> -> …' (or '…; skipped') line per clip."""
-    sent = sum(bool(re.match(r"\[publish\] \S+@\d+ -> ", ln)) for ln in lines)
+    sent = sum(bool(re.match(r"\[publish\] \S+@\d+\S* -> ", ln)) for ln in lines)
     skipped = sum(ln.startswith("[publish] ") and ln.endswith("skipped") for ln in lines)
     error = next((ln for ln in reversed(lines) if ln.startswith(("Postiz ", "Can't update"))
                   or re.match(r"\w+(Error|Exception): ", ln)), "")
@@ -139,6 +139,16 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     """
     if mode == "publish":
         return publish_progress(lines, sections, state)
+    if mode == "join":  # joining clips already in the library
+        out = next((ln.removeprefix("[combine] ").strip() for ln in lines
+                    if ln.startswith("[combine] ") and ln.endswith(".mp4")), "")
+        err = next((ln for ln in reversed(lines) if ln.startswith("[combine] tick") or
+                    re.match(r"\w+(Error|Exception): ", ln)), "")
+        stage = {"done": "Done — joined video saved and added to Publish", "cancelled": "Cancelled",
+                 "failed": "Failed — see the log below"}.get(state, "Joining the clips into one video")
+        return {"stage": stage, "percent": 100 if state == "done" else 50, "model": "",
+                "clips": [out] if out and state == "done" else [],
+                "error": (err or (lines[-1] if lines else "")) if state == "failed" else ""}
     downloads = transcribes = renders = exports = 0
     model, clips, stage, error, combined = "", [], "Starting…", "", ""
     for ln in lines:
@@ -189,6 +199,65 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
 JOB = Job()
 
 
+class Finder:
+    """Works out other clippers' clip sources one at a time in the background
+    (each takes a few seconds to a minute), so the page stays responsive."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.queue: list[tuple[str, str, bool]] = []   # (clip id, streamer channel, refresh)
+        self.current = ""
+        self.step = ""
+        self.errors: dict[str, str] = {}
+        self.thread: threading.Thread | None = None
+
+    def add(self, ids: list[str], streamer_url: str, refresh: bool) -> None:
+        with self.lock:
+            waiting = {q[0] for q in self.queue} | {self.current}
+            for vid in ids:
+                if re.fullmatch(r"[\w-]{11}", vid) and vid not in waiting:
+                    self.queue.append((vid, streamer_url, refresh))
+                    self.errors.pop(vid, None)
+            if not (self.thread and self.thread.is_alive()):
+                self.thread = threading.Thread(target=self._run, daemon=True)
+                self.thread.start()
+
+    def _log(self, msg: str) -> None:
+        self.step = msg.strip()
+
+    def _run(self) -> None:
+        from .discover import find_source_cached
+        while True:
+            with self.lock:
+                if not self.queue:
+                    self.current = self.step = ""
+                    return
+                vid, streamer_url, refresh = self.queue.pop(0)
+                self.current = vid
+            try:
+                find_source_cached(vid, streamer_url, refresh, self._log)
+            except Exception as e:  # noqa: BLE001  YouTube refused, network
+                self.errors[vid] = str(e)[:300]
+
+    def results(self, ids: list[str]) -> dict:
+        from .discover import CACHE
+        out = {}
+        for vid in ids:
+            path = CACHE / "sources" / f"{vid}.json"
+            if vid == self.current:
+                out[vid] = {"state": "working", "step": self.step}
+            elif any(q[0] == vid for q in self.queue):
+                out[vid] = {"state": "queued"}
+            elif vid in self.errors:
+                out[vid] = {"state": "error", "error": self.errors[vid]}
+            elif path.exists():
+                out[vid] = {"state": "done", **json.loads(path.read_text(encoding="utf-8"))}
+        return {"results": out, "busy": bool(self.current or self.queue), "queued": len(self.queue)}
+
+
+FINDER = Finder()
+
+
 def earlier_clips(video_id: str) -> dict:
     """Clips of this video already in the Clipping library, from clips.csv, counting
     only files that still exist (deleted clips don't count), plus joined videos."""
@@ -202,6 +271,8 @@ def earlier_clips(video_id: str) -> dict:
         if vid != video_id or not row.get("file") or not path.is_file():
             continue
         folders.add(path.parent)
+        if not at.isdigit():
+            continue  # a joined video ("@358j1a2b3c"), not one moment
         clips.append({"start": int(at or 0), "duration": float(row.get("duration_s") or 0),
                       "caption": row.get("caption") or path.stem, "file": row["file"]})
     clips.sort(key=lambda c: c["start"])
@@ -296,7 +367,8 @@ def library_clips() -> list[dict]:
     root = library_root()
     rows = [r for r in read_sheet(root / "clips.csv") if r.get("file") and (root / r["file"]).is_file()]
     rows.sort(key=lambda r: (r.get("video_date", ""), r.get("video_title", ""),
-                             -int((r.get("clip_id") or "@0").partition("@")[2] or 0)), reverse=True)
+                             -int(re.match(r"\d*", (r.get("clip_id") or "@0").partition("@")[2]).group() or 0)),
+              reverse=True)
     return [{k: r.get(k, "") for k in ("clip_id", "caption", "account", "status", "channel", "video_title",
                                         "video_date", "start_in_video", "duration_s", "file", "posted_at")}
             for r in rows]
@@ -485,6 +557,15 @@ class Handler(BaseHTTPRequestHandler):
             self._media(unquote(u.path.removeprefix("/media/")))
         elif u.path == "/api/stream":
             self._stream(q.get("id", [""])[0])
+        elif u.path == "/api/discover/settings":
+            from .discover import load_settings
+            from collections import Counter
+            counts = Counter(c.get("channel") for c in library_clips() if c.get("channel"))
+            names = [n for n, _ in counts.most_common()]  # the streamer you clip most first
+            self._json({**load_settings(), "library_streamers": names})
+        elif u.path == "/api/discover/results":
+            ids = [x for x in (q.get("ids", [""])[0]).split(",") if x]
+            self._json(FINDER.results(ids[:300]))
         else:
             self.send_error(404)
 
@@ -519,6 +600,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish":
             self._publish(self._body())
+        elif u.path == "/api/join":
+            self._join(self._body())
+        elif u.path.startswith("/api/discover/"):
+            try:
+                self._json(self._discover(u.path.removeprefix("/api/discover/"), self._body()))
+            except Exception as e:  # noqa: BLE001  YouTube refused, network
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/suggest-titles":
             req = self._body()
             try:
@@ -538,7 +626,7 @@ class Handler(BaseHTTPRequestHandler):
         """Send the ticked clips to Postiz as drafts (or scheduled posts)."""
         if JOB.running:
             return self._json({"error": "A job is already running."}, 409)
-        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+", str(i))]
+        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+)?", str(i))]
         if not ids:
             return self._json({"error": "Tick at least one clip."}, 400)
         mode = req.get("mode")
@@ -550,6 +638,37 @@ class Handler(BaseHTTPRequestHandler):
             every = 6.0
         args = ["--sheet", "--mode", mode, "--every-hours", f"{every:g}", "--clip-ids", ",".join(ids)]
         JOB.start(args, len(ids), "publish", {}, module="pipeline.publish")
+        self._json({"ok": True})
+
+    def _join(self, req: dict) -> None:
+        """Join clips already in the library into one video (its own job)."""
+        from .combine import TRANSITIONS
+        if JOB.running:
+            return self._json({"error": "A job is already running."}, 409)
+        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+)?", str(i))]
+        if len(ids) < 2:
+            return self._json({"error": "Tick at least 2 clips to join."}, 400)
+        args = ["--clip-ids", ",".join(ids)]
+        if req.get("transition") in TRANSITIONS:
+            args += ["--transition", req["transition"]]
+        title = " ".join(str(req.get("title") or "").split())[:200]
+        args += ["--title", title] if title else ["--no-title"]
+        caption = " ".join(str(req.get("caption") or "").split())[:150]
+        if caption:
+            args += ["--caption", caption]
+        settings = {}
+        try:
+            secs = float(req.get("transition_seconds") or 0)
+        except (TypeError, ValueError):
+            secs = 0
+        if 0.1 <= secs <= 2:
+            settings["COMBINE_FADE_SECONDS"] = f"{secs:g}"
+        from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
+        if req.get("title_font") in TITLE_FONTS:
+            settings["TITLE_FONT"] = req["title_font"]
+        if req.get("title_background") in TITLE_BACKGROUNDS:
+            settings["TITLE_BACKGROUND"] = req["title_background"]
+        JOB.start(args, 1, "join", settings, module="pipeline.combine")
         self._json({"ok": True})
 
     def _start(self, req: dict) -> None:
@@ -611,6 +730,65 @@ class Handler(BaseHTTPRequestHandler):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
         self._json({"ok": True})
+
+    def _discover(self, action: str, req: dict) -> dict:
+        from . import discover as dc
+        if action == "streamer":  # the streamer's channel, guessed from your clips
+            return {"channel_url": dc.streamer_channel(str(req.get("name") or ""))}
+        if action == "save":  # {name, channel_url, clippers: [{name, url, on}]}
+            name = " ".join(str(req.get("name") or "").split())[:80]
+            if not name:
+                raise ValueError("Pick a streamer first.")
+            data = dc.load_settings()
+            data.setdefault("streamers", {})[name] = {
+                "channel_url": str(req.get("channel_url") or "")[:300],
+                "clippers": [{"name": str(c.get("name") or "")[:80], "url": str(c.get("url") or "")[:300],
+                              "on": bool(c.get("on", True))}
+                             for c in req.get("clippers") or [] if c.get("url")][:60]}
+            dc.save_settings(data)
+            return {"ok": True}
+        if action == "clippers":  # search YouTube for channels clipping this streamer
+            name = str(req.get("name") or "").strip()
+            if not name:
+                raise ValueError("Pick a streamer first.")
+            mine = [c.get("name") or "" for c in postiz_channels().get("channels", [])]
+            cid = ""
+            if req.get("channel_url"):
+                m = re.search(r"/channel/(UC[\w-]{22})", req["channel_url"])
+                cid = m.group(1) if m else ""
+            return {"clippers": dc.find_clippers(name, cid, mine)[:40]}
+        if action == "channel":  # a channel you typed: its name and URL
+            import yt_dlp
+            url = dc._channel_url(str(req.get("url") or ""))
+            info = {}
+            for tab in ("shorts", "videos"):
+                with yt_dlp.YoutubeDL(dc._flat_opts(1)) as y:
+                    info = y.extract_info(f"{url}/{tab}", download=False) or {}
+                if info.get("entries"):
+                    break
+            if not (info.get("channel") or info.get("uploader")):
+                raise ValueError("No YouTube channel found at that address.")
+            return {"name": info.get("channel") or info.get("uploader"),
+                    "url": info.get("channel_url") or url}
+        if action == "clips":  # the ticked clippers' Shorts and videos
+            out = []
+            for url in [str(u) for u in req.get("channels") or []][:20]:
+                try:
+                    out += dc.list_clips(url, int(req.get("per_tab") or 30))
+                except Exception:  # noqa: BLE001  one bad channel doesn't stop the rest
+                    continue
+            return {"clips": out}
+        if action == "search":  # clips matching words like "Windah GTA"
+            q = " ".join(str(req.get("query") or "").split())[:100]
+            if not q:
+                raise ValueError("Type what to search for, e.g. Windah GTA.")
+            m = re.search(r"/channel/(UC[\w-]{22})", str(req.get("channel_url") or ""))
+            return {"clips": dc.search_clips(q, m.group(1) if m else "")}
+        if action == "find":  # queue source lookups
+            FINDER.add([str(x) for x in req.get("ids") or []][:200], str(req.get("streamer_url") or ""),
+                       bool(req.get("refresh")))
+            return FINDER.results([str(x) for x in req.get("ids") or []][:200])
+        raise ValueError(f"Unknown action {action}")
 
     def _stream(self, video_id: str) -> None:
         """Pass a YouTube video through to the page's own player, with Range

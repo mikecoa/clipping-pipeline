@@ -295,6 +295,85 @@
            font-size: .9375rem; margin-bottom: 12px; }
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
+  .join-box { margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
+  .join-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+               font-size: .9375rem; }
+  .join-form { display: grid; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .join-order { margin: 0; padding-left: 22px; font-size: .875rem; color: var(--muted); }
+  .join-order li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* --- find clips from other clippers --- */
+  .find-section { margin-top: 16px; }
+  .find-section .section-head { margin-bottom: 14px; }
+  .find-section .section-head h2 { margin: 0 0 2px; }
+  .find-section .section-head .hint { margin: 0; }
+  .find-query { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .find-query .search { flex: 1 1 260px; max-width: 520px; }
+  .find-query .search input { min-height: 44px; font-size: 1rem; }
+  .find-query button { min-height: 44px; }
+  .find-or { margin: 16px 0 8px; }
+  .fpart .t .otitle { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+  .fclip .otitle-clip { font-size: .8125rem; color: var(--text); }
+  .fclip .otitle-clip b { color: var(--muted); font-weight: 600; }
+  .find-setup { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+  .find-setup .field { flex: 0 1 230px; }
+  .find-setup .field.grow { flex: 1 1 280px; }
+  #clipperBox { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .clipper-list { margin: 6px 0 10px; }
+  .clipper-list .target { padding-right: 4px; }
+  .clipper-list .target .rm { width: 28px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); }
+  .clipper-list .target .rm svg.i { width: 14px; height: 14px; }
+  .add-clipper input { flex: 1 1 220px; max-width: 360px; }
+  .find-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-top: 14px; }
+  .find-bar .field { flex: 0 0 auto; }
+  .find-search { flex: 1 1 200px; max-width: 280px; }
+  .find-bar .find-others { min-height: 40px; align-self: center; }
+  #findStatus:empty, #findErr:empty { display: none; }
+  .find-clips { display: grid; gap: 10px; margin-top: 12px; }
+  .fclip { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 14px; padding: 10px;
+           border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .fclip .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden;
+                  background: #000; align-self: start; }
+  .fclip .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fclip .thumb span { position: absolute; bottom: 4px; padding: 1px 6px; border-radius: 6px; font-size: .75rem;
+                       font-weight: 650; background: rgba(0, 0, 0, .78); color: #fff; }
+  .fclip .thumb .dur { right: 4px; }
+  .fclip .thumb .kind { left: 4px; }
+  .fbody { min-width: 0; display: grid; gap: 4px; align-content: start; }
+  .ftitle { font-weight: 650; font-size: .9375rem; line-height: 1.35; overflow-wrap: anywhere; }
+  .fmeta { color: var(--muted); font-size: .8125rem; }
+  .factions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+  .factions button { min-height: 34px; padding: 4px 12px; font-size: .875rem; }
+  .fstate { font-size: .8125rem; color: var(--muted); }
+  .fstate.bad { color: var(--bad, #e5484d); }
+  .fsrc { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .fsrc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .875rem; }
+  .fsrc-head .name { flex: 1 1 220px; min-width: 0; }
+  .fsrc-head .name strong { overflow-wrap: anywhere; }
+  .fsrc-head button { min-height: 34px; padding: 4px 12px; font-size: .875rem; }
+  .fpart { display: grid; grid-template-columns: 26px 56px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+           padding: 4px 0; border-top: 1px solid var(--line); font-size: .875rem; }
+  .fpart:first-of-type { border-top: 0; }
+  .fpart .t { font-variant-numeric: tabular-nums; }
+  .fpart .num { color: var(--muted); font-size: .8125rem; }
+  .fpart .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .fpart .tag { white-space: nowrap; font-size: .75rem; font-weight: 650; padding: 2px 8px; border-radius: 999px;
+                background: var(--surface-2); color: var(--muted); }
+  .fpart .tag.good { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .fpart .tag.mine { background: var(--accent-soft); color: var(--accent); }
+  .fpart a { color: var(--accent); text-decoration: none; }
+  .fpart a:hover { text-decoration: underline; }
+  .fsrc-note { margin: 6px 0 0; font-size: .8125rem; color: var(--muted); }
+  @media (max-width: 760px) {
+    .fclip { grid-template-columns: 112px minmax(0, 1fr); gap: 4px 10px; }
+    /* the found moments get the card's full width under the thumbnail */
+    .fbody { display: contents; }
+    .fclip .thumb { grid-row: span 3; }
+    .fclip .ftitle, .fclip .fmeta, .fclip .factions { grid-column: 2; }
+    .fclip .fresult { grid-column: 1 / -1; }
+    .fpart { grid-template-columns: 26px minmax(0, 1fr); }
+    .fpart .num { display: none; }
+    .fpart .tags { grid-column: 2; justify-content: flex-start; }
+  }
   .publish-section .section-head { display: flex; align-items: flex-start; justify-content: space-between;
                                    gap: 12px; margin-bottom: 16px; }
   .publish-section .section-head h2 { margin: 0 0 2px; }
@@ -663,6 +742,73 @@
     </div>
   </div>
 
+  <section class="find-section" aria-labelledby="h-find">
+    <div class="section-head">
+      <div class="head-text">
+        <h2 id="h-find">Find clips from other clippers</h2>
+        <p class="hint">See what other channels clipped from a streamer, find the exact moments in the stream,
+          and clip your own version. Compilations are split into their separate moments.</p>
+      </div>
+    </div>
+    <div class="find-query">
+      <span class="search">
+        <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="text" id="findQuery" placeholder="Search clips, e.g. Windah GTA" autocomplete="off"
+               aria-label="Search YouTube for clips">
+      </span>
+      <button class="primary" id="findQueryGo">Search clips</button>
+    </div>
+    <p class="hint find-or">Or follow the channels that clip a streamer:</p>
+    <div class="find-setup">
+      <label class="field">Streamer
+        <select id="findStreamer"></select>
+      </label>
+      <label class="field" id="findOtherWrap" hidden>Streamer's name
+        <input type="text" id="findOther" placeholder="e.g. Windah Basudara">
+      </label>
+      <label class="field grow">Streamer's channel
+        <input type="text" id="findChannel" placeholder="https://www.youtube.com/@... (used when a clip links no source)">
+      </label>
+      <button id="findClippers"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clippers</button>
+    </div>
+    <div id="clipperBox" hidden>
+      <span class="field-label">Clippers <span class="hint" id="clipperCount"></span></span>
+      <div id="clipperList" class="chips clipper-list"></div>
+      <div class="row add-clipper">
+        <label for="addClipperUrl" class="sr-only">Add a clipper channel</label>
+        <input type="text" id="addClipperUrl" placeholder="Add a channel: @handle or link">
+        <button id="addClipper"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
+        <button class="primary" id="showClips">Show their clips</button>
+      </div>
+    </div>
+    <div id="findBarWrap" hidden>
+      <div class="find-bar">
+        <label class="field">Show
+          <select id="findKind">
+            <option value="all">Shorts and videos</option>
+            <option value="short">Shorts</option>
+            <option value="video">Videos (compilations)</option>
+          </select>
+        </label>
+        <label class="field">Sort
+          <select id="findSort">
+            <option value="views">Most viewed</option>
+            <option value="new">Newest</option>
+          </select>
+        </label>
+        <span class="search find-search">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="text" id="findSearch" placeholder="Search titles" autocomplete="off" aria-label="Search clip titles">
+        </span>
+        <label class="check find-others"><input type="checkbox" id="findOthers" checked> Only other channels</label>
+        <button id="findAll" hidden>Find sources for all shown</button>
+      </div>
+    </div>
+    <p class="err" id="findErr" role="alert"></p>
+    <p class="hint" id="findStatus" aria-live="polite"></p>
+    <div id="findClips" class="find-clips"></div>
+  </section>
+
   <section class="clips-section" aria-labelledby="h-clips">
     <h2 id="h-clips">Clips</h2>
     <div id="clips" class="clips"><p class="empty">Finished clips play here as soon as each one is
@@ -726,6 +872,32 @@
           </span>
         </div>
         <div id="pubClips"><p class="empty">Loading your clips…</p></div>
+      </div>
+    </div>
+
+    <div id="joinBox" class="join-box" hidden>
+      <div class="join-head">
+        <span><strong id="pubJoinCount"></strong> ticked: join them into one video?</span>
+        <button type="button" id="joinOpen">Join into one video</button>
+      </div>
+      <div id="joinForm" class="join-form" hidden>
+        <ol id="joinOrder" class="join-order"></ol>
+        <div class="row trans-row">
+          <label class="field">Between clips
+            <select id="joinTransition"></select>
+          </label>
+          <label class="field">Post caption
+            <input type="text" id="joinCaption" maxlength="150" placeholder="Caption for the joined video">
+          </label>
+        </div>
+        <label class="field">Title over the start (optional)
+          <input type="text" id="joinTitle" maxlength="120" placeholder="Leave empty if the first clip already shows its own title">
+        </label>
+        <div class="row">
+          <button type="button" class="primary" id="joinGo">Join</button>
+          <button type="button" class="ghost" id="joinCancel">Cancel</button>
+          <span class="hint">The joined video is saved next to the first clip and shows up here, ready to send.</span>
+        </div>
       </div>
     </div>
 
@@ -862,6 +1034,7 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
   $("#ranges").appendChild(row);
   upd();
   renumber();
+  return row;
 }
 $("#addRange").onclick = () => addRange();
 
@@ -1610,7 +1783,7 @@ function renderPubClips() {
     }
     all.disabled = up === clips.length;
     g.append(h);
-    clips.sort((a, b) => +a.clip_id.split("@")[1] - +b.clip_id.split("@")[1]).forEach((c) => {
+    clips.sort((a, b) => parseInt(a.clip_id.split("@")[1]) - parseInt(b.clip_id.split("@")[1])).forEach((c) => {
       const locked = isUploaded(c);
       const row = document.createElement("div");
       row.className = "pub-row" + (locked ? " locked" : "");
@@ -1739,7 +1912,50 @@ async function saveClip(c, change) {
 
 // ticked clips, including ones in folders that aren't open right now
 const pickedClips = () => pub.clips.filter((c) => picked.has(c.clip_id) && !isUploaded(c));
+// --- join clips that are already made ----------------------------------------
+// the ticked clips in video order (oldest video first, then by time in the video)
+const joinList = () => pickedClips().sort((a, b) =>
+  (a.video_date + a.video_title).localeCompare(b.video_date + b.video_title) ||
+  parseInt(a.clip_id.split("@")[1]) - parseInt(b.clip_id.split("@")[1]));
+function syncJoin() {
+  const list = joinList();
+  $("#joinBox").hidden = list.length < 2;
+  if (list.length < 2) { $("#joinForm").hidden = true; return; }
+  $("#pubJoinCount").textContent = `${list.length} clips`;
+  $("#joinOrder").innerHTML = "";
+  list.forEach((c) => $("#joinOrder").append(Object.assign(document.createElement("li"),
+    { textContent: `${c.caption} (${c.start_in_video}, ${c.duration_s} s)` })));
+}
+// the same transitions as "Between clips" when clipping
+$("#joinTransition").innerHTML = $("#transition").innerHTML;
+$("#joinOpen").onclick = () => {
+  $("#joinForm").hidden = !$("#joinForm").hidden;
+  if (!$("#joinForm").hidden && !$("#joinCaption").value) $("#joinCaption").value = joinList()[0]?.caption || "";
+};
+$("#joinCancel").onclick = () => { $("#joinForm").hidden = true; };
+$("#joinGo").onclick = async () => {
+  $("#pubErr").textContent = "";
+  const list = joinList();
+  try {
+    const d = await (await fetch("/api/join", { method: "POST", body: JSON.stringify({
+      clip_ids: list.map((c) => c.clip_id), transition: $("#joinTransition").value,
+      transition_seconds: +$("#transLen").value, caption: $("#joinCaption").value.trim(),
+      title: $("#joinTitle").value.trim(), title_font: $("#titleFont").value,
+      title_background: $("#titleBg").value }) })).json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) { $("#pubErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message; return; }
+  $("#joinForm").hidden = true;
+  $("#joinTitle").value = $("#joinCaption").value = "";
+  since = 0;
+  watching = true;
+  shownClips = new Set();
+  $("#log").textContent = "";
+  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  poll();
+};
+
 function syncSend() {
+  syncJoin();
   autoTargets();
   const n = pickedClips().length, sets = [...targets];
   $("#pubSend").textContent = !n ? "Send to Postiz"
@@ -1916,6 +2132,382 @@ function confirmBox(title, text, okLabel = "Schedule") {
   });
 }
 
+// --- find clips from other clippers ------------------------------------------
+const OTHER = "__other";
+let find = { settings: { streamers: {} }, clippers: [], clips: [], results: {}, polling: null };
+const fNum = (n) => n == null ? "" : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M"
+  : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n);
+const findName = () => $("#findStreamer").value === OTHER ? $("#findOther").value.trim() : $("#findStreamer").value;
+// a clipper's title, ready to reuse: hashtags and "| ..." tails removed
+const reuseTitle = (t) => (t || "").replace(/#[\p{L}\p{N}_]+/gu, "").replace(/\s*[|│].*$/, "")
+  .replace(/\s+/g, " ").trim().slice(0, 120);
+
+async function findApi(action, body) {
+  const r = await fetch("/api/discover/" + action, { method: "POST", body: JSON.stringify(body || {}) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+function findErr(msg) { $("#findErr").textContent = msg || ""; }
+
+async function loadFindSettings() {
+  try { find.settings = await (await fetch("/api/discover/settings")).json(); } catch { return; }
+  const names = [...new Set([...(find.settings.library_streamers || []), ...Object.keys(find.settings.streamers || {})])];
+  const sel = $("#findStreamer");
+  sel.innerHTML = "";
+  names.forEach((n) => sel.append(new Option(n, n)));
+  sel.append(new Option("Other streamer…", OTHER));
+  const last = store.get("findStreamer", names[0] || OTHER);
+  sel.value = names.includes(last) || last === OTHER ? last : (names[0] || OTHER);
+  await pickStreamer();
+}
+async function pickStreamer() {
+  store.set("findStreamer", $("#findStreamer").value);
+  $("#findOtherWrap").hidden = $("#findStreamer").value !== OTHER;
+  const name = findName(), saved = find.settings.streamers?.[name] || {};
+  $("#findChannel").value = saved.channel_url || "";
+  find.clippers = saved.clippers || [];
+  renderClippers();
+  renderFindClips();  // "Only other channels" depends on the streamer
+  if (name && !saved.channel_url) {  // guess it from a video of theirs in your library
+    try {
+      const d = await findApi("streamer", { name });
+      if (d.channel_url && !$("#findChannel").value) { $("#findChannel").value = d.channel_url; saveFind(); }
+    } catch {}
+  }
+}
+async function saveFind() {
+  const name = findName();
+  if (!name) return;
+  const entry = { channel_url: $("#findChannel").value.trim(), clippers: find.clippers };
+  find.settings.streamers = { ...(find.settings.streamers || {}), [name]: entry };
+  try { await findApi("save", { name, ...entry }); } catch (e) { findErr(e.message); }
+}
+function renderClippers() {
+  const box = $("#clipperList");
+  box.innerHTML = "";
+  $("#clipperBox").hidden = !find.clippers.length;
+  const on = find.clippers.filter((c) => c.on).length;
+  $("#clipperCount").textContent = find.clippers.length ? `(${on} of ${find.clippers.length} ticked)` : "";
+  find.clippers.forEach((c, i) => {
+    const lab = document.createElement("label");
+    lab.className = "target";
+    const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: c.on });
+    cb.onchange = () => { c.on = cb.checked; renderClippers(); saveFind(); };
+    lab.append(cb, " " + c.name);
+    if (c.found) lab.append(Object.assign(document.createElement("small"), { textContent: ` ${c.found} found` }));
+    const rm = Object.assign(document.createElement("button"), { type: "button", className: "rm",
+      title: "Remove this channel" });
+    rm.innerHTML = ico("x");
+    rm.setAttribute("aria-label", `Remove ${c.name}`);
+    rm.onclick = (e) => { e.preventDefault(); find.clippers.splice(i, 1); renderClippers(); saveFind(); };
+    lab.append(rm);
+    box.append(lab);
+  });
+  $("#showClips").disabled = !on;
+}
+
+$("#findStreamer").addEventListener("change", pickStreamer);
+$("#findOther").addEventListener("change", pickStreamer);
+$("#findChannel").addEventListener("change", saveFind);
+$("#findClippers").onclick = async () => {
+  findErr("");
+  const name = findName();
+  if (!name) return findErr("Pick or type a streamer first.");
+  const btn = $("#findClippers");
+  btn.disabled = true;
+  $("#findStatus").textContent = `Searching YouTube for channels clipping ${name}…`;
+  try {
+    const d = await findApi("clippers", { name, channel_url: $("#findChannel").value.trim() });
+    const known = new Set(find.clippers.map((c) => c.url));
+    d.clippers.forEach((c) => {
+      const old = find.clippers.find((x) => x.url === c.url);
+      if (old) old.found = c.found;
+      else if (!known.has(c.url)) find.clippers.push({ name: c.name, url: c.url, found: c.found, on: c.found >= 2 });
+    });
+    find.clippers.sort((a, b) => (b.found || 0) - (a.found || 0));
+    renderClippers();
+    saveFind();
+    $("#findStatus").textContent = d.clippers.length
+      ? `Found ${d.clippers.length} channels. The ones with 2+ clips are ticked: untick any that aren't clippers.`
+      : "No other channels found. Add clippers you know below.";
+  } catch (e) { findErr(e.message); $("#findStatus").textContent = ""; }
+  finally { btn.disabled = false; }
+};
+$("#addClipper").onclick = async () => {
+  findErr("");
+  const url = $("#addClipperUrl").value.trim();
+  if (!url) return;
+  if (!findName()) return findErr("Pick or type a streamer first.");
+  $("#addClipper").disabled = true;
+  try {
+    const d = await findApi("channel", { url });
+    if (!find.clippers.some((c) => c.url === d.url)) find.clippers.unshift({ name: d.name, url: d.url, on: true });
+    $("#addClipperUrl").value = "";
+    renderClippers();
+    saveFind();
+  } catch (e) { findErr(e.message); } finally { $("#addClipper").disabled = false; }
+};
+$("#addClipperUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#addClipper").click(); });
+
+$("#showClips").onclick = async () => {
+  findErr("");
+  const chans = find.clippers.filter((c) => c.on);
+  $("#showClips").disabled = true;
+  $("#findStatus").textContent = `Getting the latest clips of ${chans.length} channel${chans.length > 1 ? "s" : ""}…`;
+  try {
+    const d = await findApi("clips", { channels: chans.map((c) => c.url) });
+    const names = Object.fromEntries(find.clippers.map((c) => [c.url, c.name]));
+    find.clips = d.clips.map((c) => ({ ...c, channel: names[c.channel_url] || "" }));
+    $("#findStatus").textContent = `${find.clips.length} clips. Click "Find source" on one, or find them all.`;
+    renderFindClips();
+    pollFind(true);
+  } catch (e) { findErr(e.message); $("#findStatus").textContent = ""; }
+  finally { $("#showClips").disabled = false; }
+};
+["#findKind", "#findSort", "#findOthers"].forEach((s) => $(s).addEventListener("change", renderFindClips));
+$("#findSearch").addEventListener("input", () => { clearTimeout(find.t); find.t = setTimeout(renderFindClips, 150); });
+
+function findVisible() {
+  const kind = $("#findKind").value, q = $("#findSearch").value.trim().toLowerCase();
+  // "Only other channels": hide the streamers' own uploads (any streamer you clip)
+  const own = $("#findOthers").checked
+    ? new Set([findName(), ...(find.settings.library_streamers || []), ...Object.keys(find.settings.streamers || {})]
+        .filter(Boolean).map((n) => n.toLowerCase()))
+    : new Set();
+  const list = find.clips.filter((c) => (kind === "all" || c.kind === kind) &&
+                                        (!q || c.title.toLowerCase().includes(q)) &&
+                                        !own.has((c.channel || "").toLowerCase()) && !(own.size && c.streamer_own));
+  return $("#findSort").value === "views"
+    ? list.sort((a, b) => (b.views || 0) - (a.views || 0))
+    : list.sort((a, b) => a.order - b.order);  // each channel's newest first
+}
+$("#findQueryGo").onclick = async () => {
+  findErr("");
+  const query = $("#findQuery").value.trim();
+  if (!query) return findErr("Type what to search for, e.g. Windah GTA.");
+  $("#findQueryGo").disabled = true;
+  $("#findStatus").textContent = `Searching YouTube for "${query}"…`;
+  try {
+    const d = await findApi("search", { query, channel_url: $("#findChannel").value.trim() });
+    find.clips = d.clips;
+    if ($("#findSort").value !== "views") $("#findSort").value = "views";
+    $("#findStatus").textContent = d.clips.length
+      ? `${d.clips.length} clips, most viewed first. Click "Find source" on the ones you want to make.`
+      : "Nothing found. Try other words.";
+    renderFindClips();
+    pollFind(true);
+  } catch (e) { findErr(e.message); $("#findStatus").textContent = ""; }
+  finally { $("#findQueryGo").disabled = false; }
+};
+$("#findQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#findQueryGo").click(); });
+
+function renderFindClips() {
+  const box = $("#findClips");
+  box.innerHTML = "";
+  $("#findBarWrap").hidden = !find.clips.length;
+  const list = findVisible().slice(0, 120);
+  $("#findAll").hidden = !list.length;
+  list.forEach((c) => {
+    const card = document.createElement("article");
+    card.className = "fclip";
+    card.dataset.id = c.id;
+    const a = Object.assign(document.createElement("a"), { className: "thumb", target: "_blank", rel: "noopener",
+      href: `https://www.youtube.com/watch?v=${c.id}`, title: "Watch on YouTube" });
+    a.append(Object.assign(document.createElement("img"), { src: `https://i.ytimg.com/vi/${c.id}/mqdefault.jpg`,
+      alt: "", loading: "lazy" }));
+    if (c.duration) a.append(Object.assign(document.createElement("span"), { className: "dur", textContent: fmt(c.duration) }));
+    a.append(Object.assign(document.createElement("span"), { className: "kind", textContent: c.kind === "short" ? "Short" : "Video" }));
+    const body = document.createElement("div");
+    body.className = "fbody";
+    body.append(Object.assign(document.createElement("div"), { className: "ftitle", textContent: c.title }),
+                Object.assign(document.createElement("div"), { className: "fmeta",
+                  textContent: [c.channel, c.views != null && `${fNum(c.views)} views`].filter(Boolean).join(" · ") }));
+    const acts = document.createElement("div");
+    acts.className = "factions";
+    const res = document.createElement("div");
+    res.className = "fresult";
+    body.append(acts, res);
+    card.append(a, body);
+    box.append(card);
+    drawResult(card, c);
+  });
+  if (!list.length && find.clips.length) box.innerHTML = '<p class="empty">No clips match.</p>';
+}
+
+function drawResult(card, c) {
+  const acts = card.querySelector(".factions"), res = card.querySelector(".fresult");
+  const r = find.results[c.id];
+  acts.innerHTML = "";
+  res.innerHTML = "";
+  const btn = Object.assign(document.createElement("button"), { type: "button" });
+  const state = Object.assign(document.createElement("span"), { className: "fstate" });
+  if (!r) {
+    btn.textContent = "Find source";
+    btn.onclick = () => queueFind([c.id]);
+    acts.append(btn);
+    return;
+  }
+  if (r.state === "queued" || r.state === "working") {
+    state.textContent = r.state === "queued" ? "Waiting…" : (r.step || "Matching the words to the stream…");
+    acts.append(state);
+    return;
+  }
+  if (r.state === "error") {
+    state.classList.add("bad");
+    state.textContent = r.error;
+    btn.textContent = "Try again";
+    btn.onclick = () => queueFind([c.id], true);
+    acts.append(btn, state);
+    return;
+  }
+  // done: parts grouped by source video, in the clip's order
+  const groups = new Map();
+  (r.parts || []).forEach((p, i) => {
+    if (!groups.has(p.source_id)) groups.set(p.source_id, []);
+    groups.get(p.source_id).push({ ...p, n: i + 1 });
+  });
+  state.textContent = r.parts?.length
+    ? `${r.parts.length} moment${r.parts.length > 1 ? "s" : ""}` + (groups.size > 1 ? ` from ${groups.size} streams` : "")
+    : (r.note || "No source found.");
+  const again = Object.assign(document.createElement("button"), { type: "button", className: "ghost",
+    textContent: "Search again", title: "Look for the source again (e.g. after setting the streamer's channel)" });
+  again.onclick = () => queueFind([c.id], true);
+  acts.append(state, again);
+  if (r.overlay_title && !(r.parts || []).length) {
+    const ot = Object.assign(document.createElement("div"), { className: "otitle-clip" });
+    ot.append(Object.assign(document.createElement("b"), { textContent: "Title in the clip: " }), r.overlay_title);
+    res.append(ot);
+  }
+  groups.forEach((parts, sid) => {
+    const box = document.createElement("div");
+    box.className = "fsrc";
+    const head = document.createElement("div");
+    head.className = "fsrc-head";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.append("From ", Object.assign(document.createElement("strong"), { textContent: parts[0].source_title }));
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "primary" });
+    add.innerHTML = ico("plus") + "Add to Pick times";
+    head.append(name, add);
+    box.append(head);
+    const ticks = [];
+    parts.forEach((p) => {
+      const row = document.createElement("label");
+      row.className = "fpart";
+      const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+      cb.setAttribute("aria-label", `Use moment ${p.n}`);
+      ticks.push([cb, p]);
+      const t = document.createElement("span");
+      t.className = "t";
+      const link = Object.assign(document.createElement("a"), { target: "_blank", rel: "noopener",
+        href: `https://www.youtube.com/watch?v=${sid}&t=${Math.floor(p.start)}s`,
+        textContent: `${fmt(p.start)}–${fmt(p.end)}`, title: "Open this moment on YouTube" });
+      if (p.overlay_title) {
+        const ot = Object.assign(document.createElement("span"), { className: "otitle",
+          textContent: `“${p.overlay_title}”`, title: "The title written on their clip at this moment" });
+        t.append(ot);
+      }
+      t.append(link, ` (${Math.round(p.end - p.start)} s)`);
+      const tags = document.createElement("span");
+      tags.className = "tags";
+      const sure = p.score >= .6;
+      tags.append(Object.assign(document.createElement("span"), { className: "tag" + (sure ? " good" : ""),
+        textContent: sure ? "Good match" : "Check it",
+        title: `${Math.round(p.score * 100)}% of the words in this part matched the stream` }));
+      if (alreadyClipped(sid, p)) tags.append(Object.assign(document.createElement("span"),
+        { className: "tag mine", textContent: "You clipped this" }));
+      row.append(cb, Object.assign(document.createElement("span"), { className: "num",
+        textContent: `at ${fmt(p.clip_start)}`, title: "Where it is in their clip" }), t, tags);
+      box.append(row);
+    });
+    add.onclick = () => addFoundParts(sid, ticks.filter(([cb]) => cb.checked).map(([, p]) => p), r);
+    res.append(box);
+  });
+}
+function alreadyClipped(sid, p) {
+  return (pub.clips || []).some((c) => {
+    const [vid, at] = (c.clip_id || "").split("@");
+    if (!/^\d+$/.test(at || "")) return false;  // a joined video, not one moment
+    const s = +at, e = s + (+c.duration_s || 0);
+    return vid === sid && s < p.end && e > p.start;
+  });
+}
+
+async function queueFind(ids, refresh = false) {
+  findErr("");
+  ids.forEach((id) => { find.results[id] = { state: "queued" }; });
+  renderFindClips();
+  try {
+    const d = await findApi("find", { ids, refresh, streamer_url: $("#findChannel").value.trim() });
+    Object.assign(find.results, d.results);
+  } catch (e) { findErr(e.message); }
+  renderFindClips();
+  pollFind();
+}
+$("#findAll").onclick = () => {
+  const ids = findVisible().slice(0, 120).map((c) => c.id).filter((id) => !find.results[id] || find.results[id].state === "error");
+  if (ids.length) queueFind(ids);
+};
+// results come in one at a time: refresh the cards that are still waiting
+async function pollFind(once = false) {
+  clearTimeout(find.polling);
+  const ids = find.clips.map((c) => c.id);
+  if (!ids.length) return;
+  let d;
+  try { d = await (await fetch("/api/discover/results?ids=" + ids.join(","))).json(); } catch { return; }
+  let changed = false;
+  ids.forEach((id) => {
+    const r = d.results[id];
+    if (JSON.stringify(r) !== JSON.stringify(find.results[id])) {
+      if (r) find.results[id] = r; else delete find.results[id];
+      changed = true;
+    }
+  });
+  if (changed) {
+    document.querySelectorAll("#findClips .fclip").forEach((card) => {
+      const c = find.clips.find((x) => x.id === card.dataset.id);
+      if (c) drawResult(card, c);
+    });
+  }
+  $("#findStatus").textContent = d.busy ? `Finding sources… ${d.queued ? d.queued + " more waiting" : ""}`
+    : $("#findStatus").textContent.startsWith("Finding") ? "Done." : $("#findStatus").textContent;
+  if (d.busy && !once) find.polling = setTimeout(pollFind, 1500);
+}
+
+// the chosen moments become Pick times ranges, titled like the clipper's clip: the
+// title written on it at that moment, else the clip's YouTube title
+async function addFoundParts(sourceId, parts, r) {
+  if (!parts.length) return;
+  const url = `https://www.youtube.com/watch?v=${sourceId}`;
+  if (ytId($("#url").value) !== sourceId || !$("#info strong")) {
+    const filled = rangeItems().length;
+    if (filled && !await confirmBox("Switch to another video?",
+        `Pick times has ${filled} range${filled > 1 ? "s" : ""} for the video that's loaded now. They'll be cleared.`)) return;
+    document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
+    $("#url").value = url;
+    await $("#load").onclick();
+  }
+  $(".tabs button[data-mode=ranges]").click();
+  const fallback = reuseTitle(r.overlay_title || r.title);
+  let added = 0;
+  parts.forEach((p) => {
+    const key = `${fmt(p.start)}-${fmt(p.end)}`;
+    if (rangeKeys().has(key)) return;
+    document.querySelectorAll("#ranges .range").forEach((row) => {
+      if (!row.querySelector(".start").value && !row.querySelector(".end").value) row.remove();
+    });
+    const row = addRange(fmt(p.start), fmt(p.end));
+    row.querySelector(".clip-title").value = reuseTitle(p.overlay_title) || fallback;
+    added++;
+  });
+  renumber();
+  $("#whatCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#findStatus").textContent = added
+    ? `Added ${added} range${added > 1 ? "s" : ""} to Pick times with their titles (edit any title before clipping).`
+    : "Those moments are already in Pick times.";
+}
+
 // --- title style: font + background, with a preview drawn like the video ---
 let titleLook = { fonts: [], backgrounds: [] };
 function setupTitleLook(c) {
@@ -1971,6 +2563,7 @@ if (location.protocol !== "file:") {
     .catch(offline);
   poll();
   loadPublish();
+  loadFindSettings();
 }
 </script>
 </body>

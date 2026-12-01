@@ -292,6 +292,34 @@ at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is lef
    with `--every-hours 6` to space posts out. Each row's status changes to
    `drafted` / `scheduled` / `posted`, so nothing is posted twice.
 
+## Finding other clippers' clips
+The app's **Find clips from other clippers** section shows what other channels clipped,
+finds the exact moments in the original stream, and adds them to Pick times so you
+can make your own version:
+
+- **Search clips**: type e.g. `Windah GTA` to see matching clips from any channel,
+  most viewed first ("Only other channels" hides the streamers' own uploads).
+- **Or follow clippers**: pick a streamer, press **Find clippers** (hashtag pages and
+  searches), tick the real clip channels (or add one by `@handle`), then **Show their clips**.
+- **Find source** on a clip: the videos linked in its description (or, if none, the
+  streamer's streams from the 30 days before it) are compared word for word with the
+  clip using YouTube's captions. You get the source stream and start–end of every
+  moment; a compilation is split into its separate moments, even from different streams.
+  Ranges get 2 s spare on each end; check them with ▶ in Pick times.
+- **Titles**: the title written on their clip at each moment is read from a single
+  frame by your local Ollama model (it must be able to see images, e.g. `gemma4:12b`),
+  and used as the range's title, else their YouTube title. Edit any of them before clipping.
+- **Add to Pick times** loads the source video and adds the ticked moments as separate
+  ranges. Clip them on their own; to join some later, tick them under Publish and
+  use **Join into one video** (the result is saved next to the first clip and can be
+  sent like any clip).
+
+Nothing is downloaded to find a source, only captions, video details and single
+frames; results are cached in `work/_discover`. Your streamers and clipper lists are
+saved in `discover.json` in your Clipping folder. Settings: `DISCOVER_CANDIDATES`
+(streams checked when a clip links none, default 8), `DISCOVER_READ_TITLES=0` to skip
+reading titles, `OLLAMA_VISION_MODEL` to read them with another model.
+
 ## Age-restricted videos
 YouTube only shows age-restricted videos to a signed-in adult account, so the app
 needs your YouTube sign-in as a cookies file:
