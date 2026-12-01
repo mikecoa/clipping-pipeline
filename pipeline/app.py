@@ -333,6 +333,25 @@ def save_accounts(accounts: dict[str, dict]) -> None:
     path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+_last_sync = 0.0
+
+
+def sync_postiz() -> dict:
+    """Bring clips.csv in line with Postiz (drafts you deleted there become
+    ready again; approved ones show scheduled/posted). At most every 30 s, and
+    never while a job runs (a send in progress writes clips.csv itself)."""
+    global _last_sync
+    if JOB.running or time.time() - _last_sync < 30:
+        return {}
+    _last_sync = time.time()
+    from .publish import sync_statuses
+    try:
+        n = sync_statuses(library_root() / "clips.csv")
+    except (Exception, SystemExit) as e:  # noqa: BLE001  Postiz down, rate limit, csv open in Excel
+        return {"sync_error": f"Couldn't check Postiz for changes: {str(e)[:200]}"}
+    return {"synced": n} if n else {}
+
+
 def post_preview(clip_id: str, sets: list[str], caption: str | None = None) -> dict:
     """The YouTube description and TikTok/Instagram caption a clip would be posted
     with, for the chosen account sets (their brand hashtags)."""
@@ -544,7 +563,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish-info":
             try:
-                self._json({**postiz_channels(), "accounts": load_accounts(), "clips": library_clips()})
+                chans = postiz_channels()
+                synced = sync_postiz() if chans.get("configured") and not chans.get("error") else {}
+                self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/status":

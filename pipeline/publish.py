@@ -59,6 +59,59 @@ class Postiz:
     def create_posts(self, body: dict) -> list:
         return self._check(self.s.post(f"{self.base}/posts", json=body, timeout=60))
 
+    def list_posts(self, start: str, end: str) -> list[dict]:
+        """Posts dated between start and end (ISO). Drafts included; posts you
+        deleted in Postiz are not."""
+        d = self._check(self.s.get(f"{self.base}/posts", params={"startDate": start, "endDate": end},
+                                   timeout=30))
+        return d.get("posts", []) if isinstance(d, dict) else d
+
+
+# Postiz post state -> clips.csv status
+STATES = {"DRAFT": "drafted", "QUEUE": "scheduled", "PUBLISHED": "posted", "ERROR": "error"}
+
+
+def sync_statuses(sheet: Path) -> int:
+    """Make clips.csv match Postiz: a clip whose posts were all deleted (or
+    cancelled) in Postiz is ready to send again; otherwise its status follows
+    Postiz (a draft you approved becomes scheduled or posted). Returns the
+    number of clips changed. Read-only towards Postiz."""
+    from datetime import datetime, timedelta
+
+    from .export import read_sheet, write_sheet
+    rows = read_sheet(sheet)
+    sent = [r for r in rows if r.get("postiz_post_ids") and r.get("status") in ("drafted", "scheduled", "posted", "error")]
+    if not sent:
+        return 0
+    dates = []
+    for r in sent:
+        try:
+            dates.append(datetime.fromisoformat((r.get("posted_at") or "").replace("Z", "+00:00")))
+        except ValueError:
+            pass
+    if not dates:
+        return 0
+    start = (min(dates) - timedelta(days=2)).isoformat()
+    end = (max(dates) + timedelta(days=2)).isoformat()
+    posts = {str(p.get("id")): p for p in Postiz().list_posts(start, end)}
+    changed = 0
+    for r in sent:
+        ids = [i for i in r["postiz_post_ids"].split(";") if i]
+        alive = [posts[i] for i in ids if i in posts]
+        if not alive:  # every post of this clip was deleted in Postiz
+            r.update(status="ready", posted_at="", postiz_post_ids="")
+            changed += 1
+            continue
+        states = {STATES.get(str(p.get("state") or "").upper(), "") for p in alive} - {""}
+        status = next((s for s in ("posted", "error", "scheduled", "drafted") if s in states), r["status"])
+        keep = ";".join(str(p.get("id")) for p in alive)
+        if status != r["status"] or keep != r["postiz_post_ids"]:
+            r.update(status=status, postiz_post_ids=keep)
+            changed += 1
+    if changed:
+        write_sheet(sheet, rows)
+    return changed
+
 
 def settings_for(identifier: str, title: str) -> dict:
     """Per-platform settings. Tweak privacy/flags here."""

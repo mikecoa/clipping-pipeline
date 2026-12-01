@@ -1556,9 +1556,10 @@ async function loadPublish() {
   const live = (d.channels || []).filter((c) => c.supported && !c.disabled).length;
   if (!d.configured) pubStatus("Not set up", "");
   else if (d.error) pubStatus("Postiz not reachable", "bad");
-  else pubStatus(`Connected · ${live} channel${live === 1 ? "" : "s"}`, "ok");
+  else pubStatus(`Connected · ${live} channel${live === 1 ? "" : "s"}` +
+                 (d.synced ? ` · ${d.synced} clip${d.synced > 1 ? "s" : ""} updated from Postiz` : ""), "ok");
   $("#pubSetup").hidden = d.configured;
-  if (d.error) $("#pubError").textContent = d.error;
+  if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
   $("#pubAccounts").hidden = !d.configured;
   renderAccounts();
   renderPubClips();
