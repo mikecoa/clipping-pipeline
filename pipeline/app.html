@@ -1570,12 +1570,20 @@ $("#jobPill").onclick = () => {
   setView("clip");
   $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
 };
+// "about 4 min left", rounded so it doesn't jitter
+function timeLeft(s) {
+  if (s < 60) return "less than a minute left";
+  const m = Math.round(s / 60);
+  if (m < 60) return `about ${m} min left`;
+  return `about ${Math.floor(m / 60)} h ${m % 60} min left`;
+}
 function showJobPill(d) {
   const pill = $("#jobPill");
   if (!watching || d.state === "idle") { pill.hidden = true; return; }
   pill.hidden = false;
   pill.className = "job-pill" + (d.state === "done" ? " done" : d.state === "failed" ? " failed" : "");
-  $("#jobPillText").textContent = d.state === "running" ? `${d.percent}% · ${d.stage}` : d.stage;
+  $("#jobPillText").textContent = d.state === "running"
+    ? `${d.percent}%` + (d.eta != null ? ` · ${timeLeft(d.eta)}` : "") + ` · ${d.stage}` : d.stage;
   pill.title = `${d.stage} (click to see the progress)`;
 }
 
@@ -1623,7 +1631,15 @@ async function poll() {
   const running = d.state === "running";
   $("#progress").dataset.state = d.state;
   $("#stage").textContent = d.state === "idle" ? "Idle" : d.stage;
-  $("#elapsed").textContent = d.elapsed ? `${Math.floor(d.elapsed / 60)} min ${d.elapsed % 60} s elapsed` : "";
+  // elapsed · time left · clips made
+  const bits = [];
+  if (d.elapsed) bits.push(`${Math.floor(d.elapsed / 60)} min ${d.elapsed % 60} s elapsed`);
+  if (running) bits.push(d.eta == null ? (d.percent > 0 ? "working out the time left…" : "") : timeLeft(d.eta));
+  if (d.made != null && (d.total_clips || d.made)) {
+    bits.push(d.total_clips ? `${d.made} of ${d.total_clips} clip${d.total_clips > 1 ? "s" : ""} made`
+                            : `${d.made} clip${d.made === 1 ? "" : "s"} made`);
+  }
+  $("#elapsed").textContent = bits.filter(Boolean).join(" · ");
   $("#barFill").style.width = d.percent + "%";
   $("#bar").setAttribute("aria-valuenow", d.percent);
   $("#pct").textContent = d.percent + "%";

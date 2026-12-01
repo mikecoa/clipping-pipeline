@@ -194,6 +194,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
         picked = [{"start": 0.0, "end": dur, "text": _words_text(transcription, 0.0, dur)}]
     else:
         picked = pick_clips(transcription, top, min_len, max_len, manifest.get("peak_center"))
+    print(f"[clip] {len(picked)} clip(s) to make", flush=True)  # the app's "N of M clips made"
 
     facecam_box = None
     if layout == "split" and env("FACECAM_BOX", "") == "auto":

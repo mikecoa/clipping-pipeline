@@ -39,6 +39,7 @@ class Job:
         self.lock = threading.Lock()
         self.proc: subprocess.Popen | None = None
         self.lines: list[str] = []
+        self.times: list[float] = []  # when each log line arrived (for the time-left estimate)
         self.sections = 1
         self.mode = ""
         self.started = 0.0
@@ -65,6 +66,7 @@ class Job:
                    "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", **settings}
         with self.lock:
             self.lines = [f"$ {' '.join(cmd[2:])}"]
+            self.times = [time.time()]
             self.sections, self.mode = sections, mode
             self.started, self.finished = time.time(), 0.0
             self.exit_code, self.cancelled = None, False
@@ -80,6 +82,7 @@ class Job:
             if line:
                 with self.lock:
                     self.lines.append(line)
+                    self.times.append(time.time())
         proc.wait()
         with self.lock:
             self.exit_code = proc.returncode
@@ -97,7 +100,7 @@ class Job:
 
     def status(self, since: int) -> dict:
         with self.lock:
-            lines = list(self.lines)
+            lines, times = list(self.lines), list(self.times)
             state = ("running" if self.running else
                      "idle" if self.proc is None else
                      "cancelled" if self.cancelled else
@@ -108,7 +111,7 @@ class Job:
                 "elapsed": round(end - self.started) if self.started else 0,
                 "lines": lines[since:],
                 "next": len(lines),
-                **progress(lines, self.sections, self.mode, state),
+                **progress(lines, self.sections, self.mode, state, times),
             }
 
 
@@ -130,12 +133,23 @@ def publish_progress(lines: list[str], total: int, state: str) -> dict:
     return {"stage": stage, "percent": pct, "model": "", "clips": [], "error": error}
 
 
-def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
-    """Turn the pipeline's log into a stage label, a 0-100 bar and the clips so far.
+def _eta(t0: float | None, done0: float, done: float, total: float, now: float) -> int | None:
+    """Seconds left, from how fast the work has gone since t0 (None until it can tell)."""
+    if t0 is None or done <= done0 or now - t0 < 15 or done >= total:
+        return None
+    rate = (done - done0) / (now - t0)
+    return round((total - done) / rate)
+
+
+def progress(lines: list[str], sections: int, mode: str, state: str,
+             times: list[float] | None = None) -> dict:
+    """Turn the pipeline's log into a stage label, a 0-100 bar, the clips so far,
+    how many clips are made (of how many) and an estimate of the time left.
 
     Per section the log goes: [fetch] (all downloads first), then for each one
     [clip] transcribing -> [clip] #N (render) -> [export]. Weights: download 1,
-    transcribe 1, render + export 2.
+    transcribe 1, render + export 2. The time left is measured from the first
+    transcription on: downloads and loading Whisper would make the start look slow.
     """
     if mode == "publish":
         return publish_progress(lines, sections, state)
@@ -151,7 +165,22 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
                 "error": (err or (lines[-1] if lines else "")) if state == "failed" else ""}
     downloads = transcribes = renders = exports = 0
     model, clips, stage, error, combined = "", [], "Starting…", "", ""
-    for ln in lines:
+    times = times if times and len(times) == len(lines) else [time.time()] * len(lines)
+    to_make = 0            # whole video: clips the AI picked (from "[clip] N clip(s) to make")
+    cuts = 0               # whole video: "[clip] #N" lines (one per clip being made)
+    t0 = None              # when the first transcription started
+    done0 = 0.0
+    cut_t0 = cut_last = None  # whole video: when the first and the latest clip started
+    for ln, at in zip(lines, times):
+        if (ln.startswith("[clip] transcribing") or ln.startswith("[clip] reusing saved")) and t0 is None:
+            t0 = at
+            done0 = sections  # all downloads are done by then
+        if m := re.match(r"\[clip\] (\d+) clip\(s\) to make", ln):
+            to_make += int(m.group(1))
+        if ln.startswith("[clip] #"):
+            cuts += 1
+            cut_t0 = cut_t0 or at
+            cut_last = at
         if m := re.match(r"\[fetch\] (peak|range) (\d+)", ln):
             downloads = int(m.group(2))
             stage = f"Downloading {m.group(1)} {m.group(2)} of {sections}"
@@ -193,7 +222,25 @@ def progress(lines: list[str], sections: int, mode: str, state: str) -> dict:
     elif state == "failed":
         stage = "Failed — see the log below"
         error = error or (lines[-1] if lines else "")
-    return {"stage": stage, "percent": pct, "model": model, "clips": clips, "error": error}
+    # clips made so far, of how many: one per section for Most replayed / Pick times;
+    # a whole video makes as many as the AI picks (known once it has picked them)
+    made = len([c for c in clips if c != combined])
+    if mode == "whole" and state == "running":
+        made = max(made, cuts - 1)  # its clips are exported at the end; each new cut means one more done
+    total_clips = sections if mode in ("peaks", "ranges") else (to_make or None)
+    eta = None
+    if state == "running":
+        now = time.time()
+        if mode == "whole" and to_make:
+            # the bar moves per clip; the time left comes from how long each finished clip took
+            pct = min(99, 50 + round(50 * max(0, cuts - 1) / to_make))
+            if cuts >= 2:
+                per = (cut_last - cut_t0) / (cuts - 1)
+                eta = round(per * (to_make - cuts) + max(0.0, per - (now - cut_last)))
+        else:
+            eta = _eta(t0, done0, done, sections * 4, now)
+    return {"stage": stage, "percent": pct, "model": model, "clips": clips, "error": error,
+            "made": made, "total_clips": total_clips, "eta": eta}
 
 
 JOB = Job()
