@@ -21,6 +21,26 @@ from .common import env, load_env, read_manifest
 from .export import _video_id, _video_meta, library_root, safe_name
 
 
+# transitions between joined clips: our name -> (label, ffmpeg xfade transition).
+# "cut" has no xfade: the clips are butted straight together.
+TRANSITIONS = {
+    "fade": ("Crossfade", "fade"),
+    "fadeblack": ("Dip to black", "fadeblack"),
+    "fadewhite": ("Flash to white", "fadewhite"),
+    "dissolve": ("Dissolve", "dissolve"),
+    "slideleft": ("Slide left", "slideleft"),
+    "slideup": ("Slide up", "slideup"),
+    "smoothleft": ("Smooth swipe", "smoothleft"),
+    "wipeleft": ("Wipe", "wipeleft"),
+    "circleopen": ("Circle open", "circleopen"),
+    "radial": ("Clock wipe", "radial"),
+    "zoomin": ("Zoom in", "zoomin"),
+    "pixelize": ("Pixelate", "pixelize"),
+    "hblur": ("Blur", "hblur"),
+    "cut": ("Straight cut", None),
+}
+
+
 def _pieces(clips: list[dict], keep_order: bool = False) -> list[tuple[str, float, float]]:
     """(file, trim from start, length) for each clip, without overlaps.
 
@@ -84,9 +104,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def join(pieces: list[tuple[str, float, float]], out: Path,
          transition: str = "fade", fade: float = 0.5, title: str = "",
          title_seconds: float = 3.0, title_start: float = 0.0) -> None:
-    """Concatenate the pieces. transition="fade" cross-fades picture and sound
-    for `fade` seconds between clips; "cut" butts them straight together.
+    """Concatenate the pieces. `transition` is one of TRANSITIONS: the picture
+    changes with that effect over `fade` seconds while the sound cross-fades;
+    "cut" butts the clips straight together.
     A non-empty `title` is shown from `title_start` for `title_seconds`."""
+    effect = TRANSITIONS.get(transition, TRANSITIONS["fade"])[1]
     inputs, graph = [], []
     fps = _probe(pieces[0][0])[1]
     lengths = []
@@ -98,7 +120,7 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
         graph.append(f"[{i}:a]atrim=start={skip:.3f},asetpts=PTS-STARTPTS,"
                      f"aresample=44100,aformat=channel_layouts=stereo[a{i}]")
     # a fade can't be longer than half the shortest clip
-    fade = min(fade, min(lengths) / 2) if transition == "fade" else 0
+    fade = min(fade, min(lengths) / 2) if effect else 0
     if fade < 0.05:
         labels = "".join(f"[v{i}][a{i}]" for i in range(len(pieces)))
         graph.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[vj][a]")
@@ -107,7 +129,7 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
         for i in range(1, len(pieces)):
             last = i == len(pieces) - 1
             nv, na = ("[vj]", "[a]") if last else (f"[vx{i}]", f"[ax{i}]")
-            graph.append(f"{v}[v{i}]xfade=transition=fade:duration={fade:.3f}:"
+            graph.append(f"{v}[v{i}]xfade=transition={effect}:duration={fade:.3f}:"
                          f"offset={t - fade:.3f}{nv}")
             graph.append(f"{a}[a{i}]acrossfade=d={fade:.3f}{na}")
             v, a, t = nv, na, t - fade + lengths[i]
@@ -133,10 +155,14 @@ def combine(video_dirs: list[Path], transition: str | None = None,
     """One combined video per source video (peak sections of the same video join up).
     keep_order: play clips in the order of video_dirs (hand-arranged ranges)
     instead of the order they happen in the video.
-    transition: "fade" or "cut" (default COMBINE_TRANSITION, else fade).
+    transition: a TRANSITIONS name (default COMBINE_TRANSITION, else fade);
+    its length is COMBINE_FADE_SECONDS (default 0.5).
     title: shown over the first few seconds. None = the YouTube title (unless
     COMBINE_TITLE=0), "" = no title."""
     transition = transition or env("COMBINE_TRANSITION", "fade")
+    if transition not in TRANSITIONS:
+        print(f"[combine] unknown transition {transition!r}, using a crossfade")
+        transition = "fade"
     fade = float(env("COMBINE_FADE_SECONDS", "0.5"))
     groups: dict[str, list[tuple[Path, dict, dict]]] = {}
     for d in video_dirs:
@@ -160,7 +186,8 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         out = folder / (safe_name(f"{date} {video_title}", 80) + " - all clips.mp4")
         pieces = _pieces(clips, keep_order)
         total = sum(p[2] for p in pieces)
-        how = f"{fade:g}s fades" if transition == "fade" else "straight cuts"
+        how = ("straight cuts" if transition == "cut"
+               else f"{TRANSITIONS[transition][0].lower()}, {fade:g}s")
         how += ", your order" if keep_order else ", video order"
         text = title if title is not None else (title_default if env("COMBINE_TITLE", "1") == "1" else "")
         text = text.replace("{title}", video_title)
@@ -185,7 +212,7 @@ def main() -> None:
     load_env()
     ap = argparse.ArgumentParser()
     ap.add_argument("video_dirs", type=Path, nargs="+")
-    ap.add_argument("--transition", choices=["fade", "cut"],
+    ap.add_argument("--transition", choices=list(TRANSITIONS),
                     help="between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help='text over the start (default: the YouTube title)')
     ap.add_argument("--no-title", action="store_true", help="no title over the start")

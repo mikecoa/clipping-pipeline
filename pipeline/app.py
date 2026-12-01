@@ -549,7 +549,8 @@ class Handler(BaseHTTPRequestHandler):
             join =[int(n) for n in req.get("join") or [] if str(n).isdigit()]
             if mode == "ranges" and join and len(join) < sections:
                 args += ["--join", ",".join(map(str, join))]
-            if req.get("transition") in ("fade", "cut"):
+            from .combine import TRANSITIONS
+            if req.get("transition") in TRANSITIONS:
                 args += ["--transition", req["transition"]]
             if req.get("show_title") is False:
                 args.append("--no-title")
@@ -558,6 +559,12 @@ class Handler(BaseHTTPRequestHandler):
         settings = {}
         if req.get("speakers") in ("all", "streamer", "split"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]
+        try:
+            secs = float(req.get("transition_seconds") or 0)
+        except (TypeError, ValueError):
+            secs = 0
+        if req.get("combine") and 0.1 <= secs <= 2:
+            settings["COMBINE_FADE_SECONDS"] = f"{secs:g}"
         if isinstance(req.get("ai_titles"), bool):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)

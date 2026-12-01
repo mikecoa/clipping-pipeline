@@ -12,6 +12,7 @@ import argparse
 import json
 from datetime import datetime, timedelta, timezone
 
+from .combine import TRANSITIONS
 from .common import env, load_env, read_manifest, write_manifest
 
 
@@ -32,7 +33,7 @@ def main() -> None:
                     help="clip exactly these start-end ranges, e.g. 1:47:36-1:48:30,2:03:00-2:04:10")
     ap.add_argument("--combine", action="store_true",
                     help="also join each video's clips into one video (in time order)")
-    ap.add_argument("--transition", choices=["fade", "cut"],
+    ap.add_argument("--transition", choices=list(TRANSITIONS),
                     help="with --combine: between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help="with --combine: text over the start (default: the YouTube title)")
     ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
