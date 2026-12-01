@@ -320,11 +320,9 @@ def update_clips(updates: list[dict]) -> None:
 
 def video_info(url: str) -> dict:
     """Title, length and 'Most replayed' peaks, for the form (no download)."""
-    import yt_dlp
-    from .fetch import _hms, _section_opts, peak_sections
+    from .fetch import _hms, peak_sections, probe
 
-    with yt_dlp.YoutubeDL({**_section_opts(), "quiet": True, "no_warnings": True}) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = probe(url)  # RuntimeError with YouTube's reason in plain words
     duration = float(info.get("duration") or 0)
     heat = info.get("heatmap") or []
     # the same sections --peaks N downloads (N up to 10), hottest first

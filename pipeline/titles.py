@@ -42,13 +42,13 @@ def captions(url: str) -> tuple[dict, list[tuple[float, float, str]]]:
     """(video info, [(start, end, text), ...]) from YouTube's captions, cached per video."""
     import yt_dlp
 
-    from .fetch import _section_opts
+    from .fetch import _section_opts, probe
 
     if url in _captions_cache:  # same link again: no YouTube request at all
         return _captions_cache[url]
 
+    info = probe(url)  # RuntimeError with YouTube's reason in plain words
     with yt_dlp.YoutubeDL({**_section_opts(), "quiet": True, "no_warnings": True}) as ydl:
-        info = ydl.extract_info(url, download=False)
         vid = info["id"]
         if vid in _captions_cache:
             return _captions_cache[vid]

@@ -108,11 +108,8 @@ def video_details(video_id: str) -> dict:
     cache = WORK / "_meta" / f"{video_id}.json"
     if cache.exists():
         return json.loads(cache.read_text(encoding="utf-8"))
-    import yt_dlp
-
-    from .fetch import _section_opts
-    with yt_dlp.YoutubeDL({**_section_opts(), "quiet": True, "no_warnings": True}) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+    from .fetch import probe
+    info = probe(f"https://www.youtube.com/watch?v={video_id}")
     handle = info.get("uploader_id") or ""
     if handle and not handle.startswith("@"):
         handle = ""  # an old-style channel id, not a handle

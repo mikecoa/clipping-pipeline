@@ -37,10 +37,69 @@ def build_opts(max_items: int | None, date_after: str | None) -> dict:
         opts["playlistend"] = max_items
     if date_after:
         opts["daterange"] = yt_dlp.utils.DateRange(date_after)
+    # Your YouTube sign-in, for age-restricted (and members-only) videos: a
+    # cookies.txt you export (YTDLP_COOKIES, default youtube_cookies.txt in the
+    # project folder), or cookies read from a browser (YTDLP_COOKIES_FROM_BROWSER).
+    cookie_file = cookies_file()
+    if cookie_file:
+        opts["cookiefile"] = str(cookie_file)
     cookies_browser = env("YTDLP_COOKIES_FROM_BROWSER")
-    if cookies_browser:
+    if cookies_browser and not cookie_file:
         opts["cookiesfrombrowser"] = (cookies_browser,)
     return opts
+
+
+def cookies_file() -> Path | None:
+    """The exported YouTube cookies file, if there is one."""
+    path = Path(env("YTDLP_COOKIES") or WORK.parent / "youtube_cookies.txt").expanduser()
+    return path if path.is_file() and path.stat().st_size > 0 else None
+
+
+SIGN_IN_HELP = ("Export your YouTube cookies to youtube_cookies.txt in the project folder "
+                "(see README: Age-restricted videos), then try again.")
+
+
+def explain(error: Exception | str) -> str:
+    """YouTube's reason a video can't be read, in plain words."""
+    msg = str(error)
+    low = msg.lower()
+    signed_in = bool(cookies_file() or env("YTDLP_COOKIES_FROM_BROWSER"))
+    if "confirm your age" in low or "age-restricted" in low or "inappropriate for some users" in low:
+        return ("This video is age-restricted: YouTube only shows it to a signed-in adult account. " +
+                ("Your saved YouTube sign-in didn't work (it may have expired): export the cookies again."
+                 if signed_in else SIGN_IN_HELP))
+    if "sign in to confirm you" in low and "bot" in low:
+        return ("YouTube is asking to confirm you're not a bot. " +
+                ("Export fresh cookies and try again." if signed_in else SIGN_IN_HELP))
+    if "members-only" in low or "join this channel" in low:
+        return "This video is for channel members only: export cookies from an account that's a member."
+    if "private video" in low:
+        return "This video is private."
+    if "unavailable" in low or "not available" in low:
+        return "This video isn't available (removed, blocked in your country, or the link is wrong)."
+    if "could not copy chrome cookie" in low or "failed to decrypt" in low or "cookie database" in low:
+        return ("Couldn't read the browser's cookies (Chrome locks and encrypts them). "
+                "Leave YTDLP_COOKIES_FROM_BROWSER empty and use youtube_cookies.txt instead.")
+    return msg.removeprefix("ERROR: ").split("\n")[0]
+
+
+def probe(url: str) -> dict:
+    """The video's details (no download), or a RuntimeError saying why YouTube refused."""
+    class _Quiet:  # the error comes back as an exception; don't also print it
+        def debug(self, msg): pass
+        def warning(self, msg): pass
+        def error(self, msg): pass
+
+    opts = {**_section_opts(), "quiet": True, "no_warnings": True, "ignoreerrors": False,
+            "logger": _Quiet()}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:  # yt-dlp DownloadError / cookie errors
+        raise RuntimeError(explain(e)) from None
+    if not info:
+        raise RuntimeError("YouTube returned nothing for this link.")
+    return info
 
 
 def _entries(info: dict | None):
@@ -193,12 +252,18 @@ def _download_section(url: str, info: dict, opts: dict, video_dir: Path,
     return video_dir
 
 
+def _probe_or_exit(url: str) -> dict:
+    try:
+        return probe(url)
+    except RuntimeError as e:
+        raise SystemExit(f"[fetch] {e}") from None
+
+
 def fetch_peaks(url: str, n: int, pad: float) -> list[Path]:
     """Download only the n most-replayed sections of one video."""
     WORK.mkdir(parents=True, exist_ok=True)
     opts = _section_opts()
-    with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = _probe_or_exit(url)
     heatmap = info.get("heatmap")
     if not heatmap:
         raise SystemExit("This video has no 'Most replayed' data (new or low-view videos "
@@ -228,8 +293,7 @@ def fetch_ranges(url: str, ranges: list[tuple[float, float, float | None]],
     tell which range is which)."""
     WORK.mkdir(parents=True, exist_ok=True)
     opts = _section_opts()
-    with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = _probe_or_exit(url)
     duration = float(info.get("duration") or 0)
     dirs: list[Path] = []
     for k, (start, end, peak) in enumerate(ranges, 1):

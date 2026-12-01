@@ -1,4 +1,7 @@
 .env
+# your YouTube sign-in (exported cookies): never commit
+youtube_cookies.txt
+*cookies*.txt
 .venv/
 work/
 __pycache__/

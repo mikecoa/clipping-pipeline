@@ -292,6 +292,26 @@ at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is lef
    with `--every-hours 6` to space posts out. Each row's status changes to
    `drafted` / `scheduled` / `posted`, so nothing is posted twice.
 
+## Age-restricted videos
+YouTube only shows age-restricted videos to a signed-in adult account, so the app
+needs your YouTube sign-in as a cookies file:
+
+1. In Chrome, install the **Get cookies.txt LOCALLY** extension (it keeps the
+   cookies on your PC).
+2. Open a **new Incognito window** (allow the extension in Incognito), sign in to
+   YouTube there, and open any video.
+3. Click the extension, choose **youtube.com**, and **Export**.
+4. Save the file as `youtube_cookies.txt` in the project folder, then **close the
+   Incognito window** without signing out (signing out ends that session and
+   the file stops working).
+
+The app picks it up on the next Load. If age-restricted videos stop working
+later, the session expired: export again. The file is your YouTube login, so
+never share it (it's in `.gitignore`). A separate Google account just for
+clipping is safest. Reading cookies straight from Chrome or Edge
+(`YTDLP_COOKIES_FROM_BROWSER`) usually fails on Windows because they encrypt
+and lock them; Firefox works.
+
 ## Gotchas
 - **ClipsAI is unmaintained** (last commit Jan 2024). `pipeline/compat.py`
   patches it at runtime for pyannote 4, multilingual clip finding and newer
