@@ -167,6 +167,10 @@
   #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
   .trans-row { gap: 12px; }
   .range-tools #clearRanges { margin-left: auto; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+  .card-head h2 { margin: 0; }
+  .card-head .small-btn { min-height: 34px; padding: 0 12px; font-size: .875rem; }
+  .card-head .small-btn svg.i { width: 16px; height: 16px; }
   .title-options { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
   .title-opt { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 100%;
                min-height: 0; padding: 6px 12px; border-radius: 10px; font-size: .875rem; font-weight: 600;
@@ -249,8 +253,9 @@
   .range button.suggest[aria-busy=true] { opacity: .6; cursor: progress; }
   .range .title-err:empty { display: none; }
   .range .title-err { flex: 1 1 100%; color: var(--bad); }
-  .range button.join { display: none; }
-  body.joining .range button.join { display: inline-flex; }
+  .range button.join { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px;
+                       font-size: .875rem; font-weight: 600; }
+  .range button.join svg.i { width: 16px; height: 16px; }
   .range button.join[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .range button.ai[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .moments .ai-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--accent); }
@@ -708,7 +713,11 @@
 
     <div class="main-col">
       <section id="whatCard" aria-labelledby="h-what">
-        <h2 id="h-what">What to clip</h2>
+        <div class="card-head">
+          <h2 id="h-what">What to clip</h2>
+          <button type="button" id="resetDraft" class="ghost small-btn" title="Clear the video, ranges, titles and settings">
+            <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Start over</button>
+        </div>
         <div class="tabs" role="group" aria-label="What to clip">
           <button data-mode="peaks" aria-pressed="true">Most replayed</button>
           <button data-mode="ranges" aria-pressed="false">Pick times</button>
@@ -1097,8 +1106,8 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     <button class="icon setEnd" title="Use the player's current time" aria-label="Set end to the player's current time">${ico("timer")}</button>
     <button class="icon ai" aria-pressed="${ai}" title="Let the AI pick the best part of this range"
             aria-label="Let the AI pick the best part of this range">${ico("ai")}</button>
-    <button class="icon join" aria-pressed="true" title="In the joined video (click to keep it as its own clip only)"
-            aria-label="Include this range in the joined video">${ico("link")}</button>
+    <button class="join" aria-pressed="false" title="Also put this clip in a joined video with the other ranges marked Join"
+            aria-label="Put this range in the joined video">${ico("link")}<span>Join</span></button>
     <button class="icon preview" title="Play this range (stops at the end time)" aria-label="Play this range from its start to its end time">${ico("play")}</button>
     <button class="icon small ghost moveUp" title="Move up" aria-label="Move this range up">${ico("up")}</button>
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
@@ -1137,8 +1146,8 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     const b = e.currentTarget, on = b.getAttribute("aria-pressed") !== "true";
     b.setAttribute("aria-pressed", on);
     b.title = on ? "In the joined video (click to keep it as its own clip only)"
-                 : "Own clip only (click to add it to the joined video)";
-    syncJoinCount();
+                 : "Also put this clip in a joined video with the other ranges marked Join";
+    joinFromRanges();
   };
   row.querySelector(".suggest").onclick = () => suggestTitles([row]);
   row.querySelector(".remove").onclick = () => { row.remove(); renumber(); };
@@ -1186,6 +1195,7 @@ function showTitleOptions(row, options) {
     row.querySelector(".title-row").after(box);
   }
   box.innerHTML = "";
+  row.dataset.options = JSON.stringify(options);  // saved with the draft
   if (options.length < 2) return;
   const input = row.querySelector(".clip-title");
   const mark = () => box.querySelectorAll("button").forEach((b) =>
@@ -1354,7 +1364,75 @@ $("#momentsToggle").onclick = () =>
   setMomentsOpen($("#momentsToggle").getAttribute("aria-expanded") !== "true");
 try { if (localStorage.getItem("momentsOpen") === "0") setMomentsOpen(false); } catch {}
 
+// --- your work in progress survives a reload ------------------------------------
+// The video, the mode, every range (times, AI, Join, title, title options) and the
+// clip settings are saved in this browser as you edit and put back when the page opens.
+// nothing is saved until the saved draft is back (the page's empty start would overwrite it)
+let restoring = true, draftTimer = null;
+function draftNow() {
+  return {
+    url: $("#url").value.trim(), mode,
+    speakers: $("#speakers").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
+    transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
+    title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
+    ranges: [...document.querySelectorAll("#ranges .range")].map((r) => ({
+      start: r.querySelector(".start").value, end: r.querySelector(".end").value,
+      ai: r.querySelector(".ai").getAttribute("aria-pressed") === "true", peak: r.dataset.peak || "",
+      join: r.querySelector(".join").getAttribute("aria-pressed") === "true",
+      title: r.querySelector(".clip-title").value, options: r.dataset.options || "",
+    })),
+  };
+}
+function saveDraft() {
+  if (restoring) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => store.set("clipDraft", { ...draftNow(), saved: Date.now() }), 300);
+}
+async function restoreDraft() {
+  const d = store.get("clipDraft", null);
+  if (!d) { restoring = false; return; }
+  restoring = true;
+  try {
+    const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
+    set("#speakers", d.speakers); set("#transition", d.transition); set("#transLen", d.transLen);
+    set("#title", d.title); set("#peaks", d.peaks); set("#top", d.top);
+    if (d.aiTitles != null) $("#aiTitles").checked = d.aiTitles;
+    if (d.showTitle != null) $("#showTitle").checked = d.showTitle;
+    if (d.url) {
+      $("#url").value = d.url;
+      try { await $("#load").onclick(); } catch {}
+    }
+    if (d.mode) $(`.tabs button[data-mode=${d.mode}]`)?.click();
+    const ranges = (d.ranges || []).filter((r) => r.start || r.end || r.title);
+    if (ranges.length) {
+      document.querySelectorAll("#ranges .range").forEach((r) => r.remove());
+      ranges.forEach((x) => {
+        const row = addRange(x.start, x.end, { ai: x.ai, peak: x.peak === "" ? null : x.peak });
+        row.querySelector(".join").setAttribute("aria-pressed", !!x.join);
+        row.querySelector(".clip-title").value = x.title || "";
+        try { if (x.options) showTitleOptions(row, JSON.parse(x.options)); } catch {}
+      });
+    }
+    $("#combine").checked = !!d.combine;
+    syncCombine();
+    renumber();
+  } finally { restoring = false; }
+}
+// Start over: forget the draft and open the page fresh (settings back to your .env defaults)
+$("#resetDraft").onclick = async () => {
+  if (!await confirmBox("Start over?", "The video, every range and title, and the clip settings are cleared. " +
+                        "Clips you've already made aren't touched.", "Start over")) return;
+  restoring = true;  // nothing is saved on the way out
+  clearTimeout(draftTimer);
+  try { localStorage.removeItem("clipDraft"); } catch {}
+  location.reload();
+};
+// any edit in the Video or What to clip cards saves the draft
+["input", "change", "click"].forEach((ev) =>
+  ["#videoCard", "#whatCard"].forEach((sel) => $(sel)?.addEventListener(ev, saveDraft)));
+
 function renumber() {
+  saveDraft();
   syncMoments();
   syncJoinCount();
   const rows = [...document.querySelectorAll("#ranges .range")];
@@ -1393,10 +1471,26 @@ function syncJoinCount() {
   const el = $("#joinCount");
   if (!el) return;
   const items = rangeItems(), n = items.filter((x) => x.join).length;
-  el.textContent = mode === "ranges" && items.length
-    ? `${n} of ${items.length} ranges go in the joined video; use the link button on a range to change it. Every range is also saved as its own clip.`
-    : "";
+  el.textContent = mode !== "ranges" || !items.length ? ""
+    : n >= 2 ? `${n} of ${items.length} ranges are marked Join and go in the joined video, in list order. Every range is also made as its own clip.`
+    : "Mark at least 2 ranges with Join to put them in one video. Every range is also made as its own clip.";
 }
+// Pick times: the Join marks decide. 2+ marked turns "Also join" on, none turns it off.
+function joinFromRanges() {
+  if (mode === "ranges") {
+    const n = rangeItems().filter((x) => x.join).length;
+    if (n >= 2 && !$("#combine").checked) { $("#combine").checked = true; syncCombine(); }
+    if (n === 0 && $("#combine").checked) { $("#combine").checked = false; syncCombine(); }
+  }
+  syncJoinCount();
+  saveDraft();
+}
+// ticking "Also join" yourself in Pick times marks every range; unticking clears the marks
+$("#combine").addEventListener("change", () => {
+  if (mode !== "ranges") return;
+  document.querySelectorAll("#ranges .range .join").forEach((b) => b.setAttribute("aria-pressed", $("#combine").checked));
+  syncJoinCount();
+});
 
 // --- video info + YouTube player ---
 function ytId(url) {
@@ -1525,7 +1619,7 @@ $("#start").onclick = async () => {
     $("#startErr").textContent = "This video has no 'Most replayed' data: use Pick times or Whole video.";
     return;
   }
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && !joinNumbers().length),
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && joinNumbers().length < 2),
                  join: mode === "ranges" ? joinNumbers() : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
@@ -3000,6 +3094,7 @@ if (location.protocol !== "file:") {
     $("#speakers").value = c.caption_speakers;
     $("#aiTitles").checked = c.ai_titles;
     setupTitleLook(c);
+    restoreDraft();  // after the .env defaults, so your own choices win
   })
     .catch(offline);
   poll();
