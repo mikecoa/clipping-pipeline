@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
 
 from .common import env, load_env, read_manifest, write_manifest
+from .describe import post_text
 
 SUPPORTED = {"youtube", "tiktok", "instagram", "instagram-standalone"}
 
@@ -103,13 +105,15 @@ def publish(video_dir: Path, mode: str, start: datetime, every: timedelta) -> No
         return
     client = Postiz()
     integrations = pick_integrations(client)
-    hashtags = env("HASHTAGS", "")
-    credit = f"Source: {manifest.get('uploader')} — {manifest.get('source_url')}" if env("CREDIT_SOURCE", "1") == "1" else ""
+    video_id = manifest.get("video_id") or video_dir.name.split("_")[0]
 
     when = start
     for clip in clips:
         media = client.upload(Path(clip["file"]))
-        content = "\n\n".join(p for p in (clip["caption"], hashtags, credit) if p)
+        start_s = int(float(clip.get("start_in_original", clip["start"])))
+        url = re.sub(r"([?&])t=\d+s?", r"\1", manifest.get("source_url") or "").rstrip("?&")
+        url = f"{url}{'&' if '?' in url else '?'}t={start_s}s" if url else ""
+        clip_id = f"{video_id}@{start_s}"
         body = {
             "type": mode,
             "date": when.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
@@ -117,7 +121,9 @@ def publish(video_dir: Path, mode: str, start: datetime, every: timedelta) -> No
             "tags": [],
             "posts": [{
                 "integration": {"id": integ["id"]},
-                "value": [{"content": content, "image": [{"id": media["id"], "path": media["path"]}]}],
+                "value": [{"content": post_text("youtube" if integ["identifier"] == "youtube" else "short",
+                                                clip_id, clip["caption"], url, []),
+                           "image": [{"id": media["id"], "path": media["path"]}]}],
                 "settings": settings_for(integ["identifier"], clip["caption"]),
             } for integ in integrations],
         }
@@ -155,7 +161,6 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
 
     client = Postiz()
     by_id = {i["id"]: i for i in client.integrations() if not i.get("disabled")}
-    hashtags = env("HASHTAGS", "")
     when = start
     for row in todo:
         names = [a.strip() for a in row["account"].split(";") if a.strip()]
@@ -170,8 +175,15 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
             print(f"[publish] {row['clip_id']}: no connected YouTube/TikTok/Instagram channels for {names}; skipped")
             continue
         media = client.upload(root / row["file"])
-        credit = f"Source: {row['channel']} — {row['source_url']}" if env("CREDIT_SOURCE", "1") == "1" else ""
-        content = "\n\n".join(p for p in (row["caption"], hashtags, credit) if p)
+
+        def text_for(t: dict) -> str:
+            # YouTube: the description template; TikTok/Instagram: the caption template.
+            # Brand hashtags come from the account sets this channel belongs to.
+            brand = [tag for n in names if t["id"] in accounts[n].get("postiz_integration_ids", [])
+                     for tag in accounts[n].get("hashtags", [])]
+            platform = "youtube" if t["identifier"] == "youtube" else "short"
+            return post_text(platform, row["clip_id"], row["caption"], row["source_url"], brand)
+
         body = {
             "type": mode,
             "date": when.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
@@ -179,7 +191,7 @@ def publish_sheet(mode: str, start: datetime, every: timedelta, only_account: st
             "tags": [],
             "posts": [{
                 "integration": {"id": t["id"]},
-                "value": [{"content": content, "image": [{"id": media["id"], "path": media["path"]}]}],
+                "value": [{"content": text_for(t), "image": [{"id": media["id"], "path": media["path"]}]}],
                 "settings": settings_for(t["identifier"], row["caption"]),
             } for t in targets],
         }

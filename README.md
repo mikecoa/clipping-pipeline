@@ -256,6 +256,22 @@ the videos from Postiz and only accepts https redirect addresses). The setup use
   post them from the TikTok app with any privacy. That needs no TikTok audit; posting
   directly (`DIRECT_POST`) stays private until TikTok audits the app.
 
+## Post text (descriptions and captions)
+
+Each post's text is built per clip from two templates in your Clipping folder, created on
+first use: **`youtube_description.txt`** (the YouTube description) and
+**`tiktok_caption.txt`** (TikTok and Instagram). Placeholders: `{title}`, `{handle}`
+(the streamer's YouTube handle), `{channel}`, `{game}`, `{stream_url}` (the original stream
+at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is left out.
+
+- The handle and the game are looked up once per video (yt-dlp, and your local Ollama model
+  reading the stream's title) and cached in `work/_meta/<video id>.json`. In the app's
+  Publish list, the play button opens the clip with its post text and lets you correct the
+  game.
+- Hashtags: `#<streamer> #<game> #<streamer><game>`, then the account set's **brand
+  hashtags** (set them under Account sets, e.g. `#windahclipped #klipmoment`), then
+  `HASHTAGS` from `.env`; at most 12.
+
 ## Managing several clipping accounts
 
 1. In Postiz, connect every account's YouTube/TikTok/Instagram channels, then list their ids:

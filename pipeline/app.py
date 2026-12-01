@@ -238,7 +238,8 @@ def load_accounts() -> dict[str, dict]:
     "streamers": [source channels this set is for, e.g. "Windah Basudara"]}}."""
     data = json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
     return {k: {"ids": list(v.get("postiz_integration_ids", [])),
-                "streamers": list(v.get("for_channels", []))}
+                "streamers": list(v.get("for_channels", [])),
+                "hashtags": list(v.get("hashtags", []))}
             for k, v in data.items() if not k.startswith("_") and k != "ExampleAccount"}
 
 
@@ -251,9 +252,42 @@ def save_accounts(accounts: dict[str, dict]) -> None:
         if name and not name.startswith("_") and ";" not in name:
             if isinstance(acct, list):  # older shape: just the channel ids
                 acct = {"ids": acct}
+            tags = acct.get("hashtags", [])
+            if isinstance(tags, str):
+                tags = tags.split()
+            tags = ["#" + t.lstrip("#") for t in (str(t).strip() for t in tags) if t.lstrip("#")]
             keep[name] = {"postiz_integration_ids": [str(i) for i in acct.get("ids", [])],
-                          "for_channels": [str(s) for s in acct.get("streamers", [])]}
+                          "for_channels": [str(s) for s in acct.get("streamers", [])],
+                          "hashtags": tags}
     path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def post_preview(clip_id: str, sets: list[str], caption: str | None = None) -> dict:
+    """The YouTube description and TikTok/Instagram caption a clip would be posted
+    with, for the chosen account sets (their brand hashtags)."""
+    from .describe import post_text, video_details
+    from .export import read_sheet
+    row = next((r for r in read_sheet(library_root() / "clips.csv") if r.get("clip_id") == clip_id), None)
+    if not row:
+        raise ValueError(f"No clip {clip_id} in clips.csv")
+    accounts = load_accounts()
+    brand = [t for n in sets if n in accounts for t in accounts[n].get("hashtags", [])]
+    title = caption if caption is not None else row.get("caption", "")
+    return {"youtube": post_text("youtube", clip_id, title, row.get("source_url", ""), brand),
+            "short": post_text("short", clip_id, title, row.get("source_url", ""), brand),
+            "details": video_details(clip_id.split("@")[0])}
+
+
+def set_video_game(video_id: str, game: str, short: str, hashtag: str) -> dict:
+    """Correct the game the post text uses for one source video."""
+    from .describe import video_details
+    from .common import WORK
+    details = video_details(video_id)
+    details.update(game=game.strip(), short=short.strip(),
+                   hashtag=re.sub(r"[^A-Za-z0-9]", "", hashtag or short or game)[:30])
+    (WORK / "_meta" / f"{video_id}.json").write_text(json.dumps(details, ensure_ascii=False, indent=2),
+                                                     encoding="utf-8")
+    return details
 
 
 def library_clips() -> list[dict]:
@@ -393,6 +427,13 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/config":
             self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all"),
                         "ai_titles": env("CLIP_TITLES", "") == "ollama"})
+        elif u.path == "/api/post-preview":
+            try:
+                sets = [s for s in (q.get("sets", [""])[0]).split(";") if s]
+                cap = q["caption"][0] if "caption" in q else None
+                self._json(post_preview(q["clip_id"][0], sets, cap))
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish-info":
             try:
                 self._json({**postiz_channels(), "accounts": load_accounts(), "clips": library_clips()})
@@ -417,6 +458,16 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/cancel":
             JOB.cancel()
             self._json({"ok": True})
+        elif u.path == "/api/video-game":
+            req = self._body()
+            vid = str(req.get("video_id", ""))
+            if not re.fullmatch(r"[\w-]{6,20}", vid):
+                return self._json({"error": "Bad video id"}, 400)
+            try:
+                self._json({"details": set_video_game(vid, str(req.get("game", "")), str(req.get("short", "")),
+                                                      str(req.get("hashtag", "")))})
+            except Exception as e:  # noqa: BLE001
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/accounts":
             try:
                 save_accounts(self._body().get("accounts") or {})
