@@ -74,6 +74,8 @@ def settings_for(identifier: str, title: str) -> dict:
                 "duet": True, "stitch": True, "comment": True,
                 "brand_content_toggle": False, "brand_organic_toggle": False,
                 "video_made_with_ai": False,
+                # required by Postiz ("yes"/"no"); TikTok's own music on top of a clip with sound: no
+                "autoAddMusic": "no",
                 # UPLOAD = goes to your TikTok inbox to finish manually; DIRECT_POST = publish.
                 "content_posting_method": env("TIKTOK_METHOD", "DIRECT_POST")}
     if identifier in ("instagram", "instagram-standalone"):
