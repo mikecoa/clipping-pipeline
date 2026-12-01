@@ -597,6 +597,14 @@ class Handler(BaseHTTPRequestHandler):
             hours, basis = best_hours()
             self._json({"slots": [t.isoformat() for t in next_slots(n, hours, scheduled_times())],
                         "hours": hours, "basis": basis})
+        elif u.path == "/api/discover/embeddable":  # YouTube's player, or the app's own?
+            vid = q.get("id", [""])[0]
+            try:
+                from .discover import embeddable
+                ok = embeddable(vid) if re.fullmatch(r"[\w-]{11}", vid) else True
+            except Exception:  # noqa: BLE001  can't tell: try YouTube's player
+                ok = True
+            self._json({"embeddable": ok})
         elif u.path == "/api/discover/results":
             ids = [x for x in (q.get("ids", [""])[0]).split(",") if x]
             self._json(FINDER.results(ids[:300]))

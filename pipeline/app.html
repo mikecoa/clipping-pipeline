@@ -411,8 +411,23 @@
   .fsrc-head .name { flex: 1 1 220px; min-width: 0; }
   .fsrc-head .name strong { overflow-wrap: anywhere; }
   .fsrc-head button { min-height: 34px; padding: 4px 12px; font-size: .875rem; }
-  .fpart { display: grid; grid-template-columns: 26px 56px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  .fpart { display: grid; grid-template-columns: 26px 34px 76px minmax(0, 1fr) auto; gap: 8px; align-items: center;
            padding: 4px 0; border-top: 1px solid var(--line); font-size: .875rem; }
+  .fpart .ftick { display: flex; }
+  .fpart .fplay { width: 34px; min-height: 34px; padding: 0; }
+  .fpart.playing .fplay { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .fpart button.num { justify-self: start; min-height: 30px; padding: 2px 6px; border: 0; border-radius: 6px;
+                      background: none; color: var(--muted); font: inherit; font-size: .8125rem; cursor: pointer;
+                      white-space: nowrap; }
+  .fpart button.num:hover { color: var(--accent); text-decoration: underline; }
+  .fplayer { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000;
+             max-width: 640px; }
+  .fplayer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px;
+                  background: var(--surface); font-size: .8125rem; font-weight: 600; }
+  .fplayer-head button { width: 32px; min-height: 32px; padding: 0; }
+  .fplayer-frame { aspect-ratio: 16 / 9; }
+  .fplayer-frame iframe, .fplayer-frame video { width: 100%; height: 100%; display: block; border: 0; background: #000; }
+  .fplayer-err { margin: 0; padding: 20px; color: #fff; font-size: .875rem; }
   .fpart:first-of-type { border-top: 0; }
   .fpart .t { font-variant-numeric: tabular-nums; }
   .fpart .num { color: var(--muted); font-size: .8125rem; }
@@ -431,9 +446,10 @@
     .fclip .thumb { grid-row: span 3; }
     .fclip .ftitle, .fclip .fmeta, .fclip .factions { grid-column: 2; }
     .fclip .fresult { grid-column: 1 / -1; }
-    .fpart { grid-template-columns: 26px minmax(0, 1fr); }
-    .fpart .num { display: none; }
-    .fpart .tags { grid-column: 2; justify-content: flex-start; }
+    .fpart { grid-template-columns: 26px 34px minmax(0, 1fr); }
+    .fpart button.num { grid-column: 3; grid-row: 1; justify-self: end; }
+    .fpart .t { grid-column: 2 / -1; }
+    .fpart .tags { grid-column: 2 / -1; justify-content: flex-start; }
   }
   .publish-section .section-head { display: flex; align-items: flex-start; justify-content: space-between;
                                    gap: 12px; margin-bottom: 16px; }
@@ -2668,11 +2684,24 @@ function drawResult(card, c) {
     box.append(head);
     const ticks = [];
     parts.forEach((p) => {
-      const row = document.createElement("label");
+      const row = document.createElement("div");
       row.className = "fpart";
       const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
       cb.setAttribute("aria-label", `Use moment ${p.n}`);
+      const tick = Object.assign(document.createElement("label"), { className: "ftick" });
+      tick.append(cb);
       ticks.push([cb, p]);
+      // ▶ the moment in the stream (what you'd clip); "at 0:01:12" the same moment in their clip
+      const play = Object.assign(document.createElement("button"), { type: "button", className: "icon fplay",
+        title: "Play this moment in the stream" });
+      play.innerHTML = ico("play");
+      play.setAttribute("aria-label", `Play moment ${p.n} in the stream`);
+      play.onclick = () => playMoment(card, sid, p.start, p.end,
+        `Stream · ${fmt(p.start)}–${fmt(p.end)}`, row);
+      const theirs = Object.assign(document.createElement("button"), { type: "button", className: "num linkish",
+        textContent: `at ${fmt(p.clip_start)}`, title: "Play this moment in their clip" });
+      theirs.onclick = () => playMoment(card, c.id, p.clip_start, p.clip_end,
+        `Their clip · ${fmt(p.clip_start)}–${fmt(p.clip_end)}`, row);
       const t = document.createElement("span");
       t.className = "t";
       const link = Object.assign(document.createElement("a"), { target: "_blank", rel: "noopener",
@@ -2692,14 +2721,94 @@ function drawResult(card, c) {
         title: `${Math.round(p.score * 100)}% of the words in this part matched the stream` }));
       if (alreadyClipped(sid, p)) tags.append(Object.assign(document.createElement("span"),
         { className: "tag mine", textContent: "You clipped this" }));
-      row.append(cb, Object.assign(document.createElement("span"), { className: "num",
-        textContent: `at ${fmt(p.clip_start)}`, title: "Where it is in their clip" }), t, tags);
+      row.append(tick, play, theirs, t, tags);
       box.append(row);
     });
     add.onclick = () => addFoundParts(sid, ticks.filter(([cb]) => cb.checked).map(([, p]) => p), r);
     res.append(box);
   });
 }
+// --- watch a found moment right in its card -----------------------------------
+// One player at a time on the page. YouTube's embedded player plays start..end;
+// a video YouTube won't embed (age-restricted) plays through the app instead.
+let momentPlayer = null;
+function stopMoment() {
+  if (!momentPlayer) return;
+  try { momentPlayer.yt?.destroy(); } catch {}
+  momentPlayer.video?.pause();
+  momentPlayer.box.remove();
+  momentPlayer.row?.classList.remove("playing");
+  momentPlayer = null;
+}
+function ytApi() {  // the YouTube player API, loaded once
+  return new Promise((resolve) => {
+    if (window.YT?.Player) return resolve();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { try { prev?.(); } catch {} resolve(); };
+    if (!document.querySelector("script[src*='iframe_api']")) {
+      document.head.append(Object.assign(document.createElement("script"), { src: "https://www.youtube.com/iframe_api" }));
+    }
+  });
+}
+async function playMoment(card, videoId, start, end, label, row) {
+  const same = momentPlayer && momentPlayer.card === card && momentPlayer.key === `${videoId}@${start}`;
+  stopMoment();
+  if (same) return;  // a second click on the same moment closes the player
+  const box = Object.assign(document.createElement("div"), { className: "fplayer" });
+  const head = Object.assign(document.createElement("div"), { className: "fplayer-head" });
+  const close = Object.assign(document.createElement("button"), { type: "button", className: "icon ghost",
+    title: "Close the player" });
+  close.innerHTML = ico("x");
+  close.setAttribute("aria-label", "Close the player");
+  close.onclick = stopMoment;
+  head.append(Object.assign(document.createElement("span"), { textContent: label }), close);
+  const frame = Object.assign(document.createElement("div"), { className: "fplayer-frame" });
+  const slot = document.createElement("div");
+  frame.append(slot);
+  box.append(head, frame);
+  card.querySelector(".fresult").prepend(box);
+  row?.classList.add("playing");
+  momentPlayer = { card, box, row, key: `${videoId}@${start}` };
+  const mine = momentPlayer;
+  const ownPlayer = () => {  // through the app (/api/stream), stopping at the end
+    if (momentPlayer !== mine) return;
+    try { mine.yt?.destroy(); } catch {}
+    mine.yt = null;
+    frame.innerHTML = "";
+    const v = Object.assign(document.createElement("video"), { controls: true, autoplay: true,
+      src: "/api/stream?id=" + encodeURIComponent(videoId) });
+    v.setAttribute("playsinline", "");
+    v.addEventListener("loadedmetadata", () => { v.currentTime = start; });
+    v.addEventListener("timeupdate", () => { if (v.currentTime >= end) v.pause(); });
+    v.addEventListener("error", async () => {
+      // most often an age-restricted video and an expired YouTube sign-in: say so
+      let why = "Couldn't play this video here.";
+      try {
+        const d = await (await fetch("/api/info?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + videoId))).json();
+        if (d.error) why = d.error;
+      } catch {}
+      frame.innerHTML = "";
+      frame.append(Object.assign(document.createElement("p"), { className: "fplayer-err", textContent: why }));
+    });
+    frame.append(v);
+    mine.video = v;
+  };
+  // YouTube shows "sign in to confirm your age" inside its player without an
+  // error, so ask first which player can play this video
+  let embed = true;
+  try { embed = (await (await fetch("/api/discover/embeddable?id=" + encodeURIComponent(videoId))).json()).embeddable; } catch {}
+  if (momentPlayer !== mine) return;
+  if (!embed) { ownPlayer(); box.scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
+  await ytApi();
+  if (momentPlayer !== mine) return;
+  mine.yt = new YT.Player(slot, {
+    videoId, width: "100%", height: "100%",
+    playerVars: { start: Math.floor(start), end: Math.ceil(end), autoplay: 1, rel: 0, playsinline: 1 },
+    events: { onError: ownPlayer },  // 101/150: not allowed embedded (age-restricted)
+  });
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 function alreadyClipped(sid, p) {
   return (pub.clips || []).some((c) => {
     const [vid, at] = (c.clip_id || "").split("@");
@@ -2731,20 +2840,20 @@ async function pollFind(once = false) {
   if (!ids.length) return;
   let d;
   try { d = await (await fetch("/api/discover/results?ids=" + ids.join(","))).json(); } catch { return; }
-  let changed = false;
+  const changed = new Set();
   ids.forEach((id) => {
     const r = d.results[id];
     if (JSON.stringify(r) !== JSON.stringify(find.results[id])) {
       if (r) find.results[id] = r; else delete find.results[id];
-      changed = true;
+      changed.add(id);
     }
   });
-  if (changed) {
-    document.querySelectorAll("#findClips .fclip").forEach((card) => {
-      const c = find.clips.find((x) => x.id === card.dataset.id);
-      if (c) drawResult(card, c);
-    });
-  }
+  // only the cards whose result changed (a moment playing in another card keeps playing)
+  document.querySelectorAll("#findClips .fclip").forEach((card) => {
+    if (!changed.has(card.dataset.id)) return;
+    const c = find.clips.find((x) => x.id === card.dataset.id);
+    if (c) drawResult(card, c);
+  });
   $("#findStatus").textContent = d.busy ? `Finding sources… ${d.queued ? d.queued + " more waiting" : ""}`
     : $("#findStatus").textContent.startsWith("Finding") ? "Done." : $("#findStatus").textContent;
   if (d.busy && !once) find.polling = setTimeout(pollFind, 1500);

@@ -116,6 +116,21 @@ def _words(info: dict, track: list[dict] | None) -> list[list]:
     return out
 
 
+def embeddable(video_id: str) -> bool:
+    """Whether YouTube plays this video in an embedded player (age-restricted and
+    embed-blocked videos don't). Cached; a finished video doesn't change."""
+    def make():
+        from .fetch import probe
+        try:
+            info = probe(f"https://www.youtube.com/watch?v={video_id}")
+        except RuntimeError as e:
+            if "age-restricted" in str(e):  # refused for age: YouTube won't embed it either
+                return {"ok": False}
+            raise
+        return {"ok": int(info.get("age_limit") or 0) < 18 and info.get("playable_in_embed") is not False}
+    return bool(_cached("embed", video_id, None, make)["ok"])
+
+
 # --- matching ----------------------------------------------------------------
 N = 3  # words in a row that must match
 
