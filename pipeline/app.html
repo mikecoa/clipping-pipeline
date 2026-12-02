@@ -188,6 +188,8 @@
   .edit-info { flex: 1; min-width: 0; display: grid; font-size: .875rem; }
   .edit-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .edit-info .hint { font-size: .8125rem; }
+  .edit-rename { width: 100%; min-width: 0; min-height: 34px; }
+  .edit-actions { display: flex; align-items: center; gap: 6px; flex: none; }
   .edits-list button { min-height: 34px; padding: 0 12px; font-size: .875rem; }
   .edits-list button.icon { width: 34px; padding: 0; }
   .card-head h2 { margin: 0; }
@@ -1601,6 +1603,46 @@ async function showEdits() {
       $("#editsMsg").textContent = `Loaded "${e.name}".`;
       closeEdits();
     };
+    const actions = Object.assign(document.createElement("div"), { className: "edit-actions" });
+    const rename = Object.assign(document.createElement("button"), { type: "button", className: "ghost",
+      textContent: "Rename", title: `Rename ${e.name}` });
+    rename.onclick = () => {
+      const input = Object.assign(document.createElement("input"), { type: "text", className: "edit-rename",
+        value: e.name, maxLength: 100, "aria-label": `New name for ${e.name}` });
+      info.replaceChild(input, info.querySelector("strong"));
+      load.hidden = true;
+      del.hidden = true;
+      rename.textContent = "Save";
+      rename.title = "Save the new name";
+      const cancel = Object.assign(document.createElement("button"), { type: "button", className: "ghost",
+        textContent: "Cancel" });
+      cancel.onclick = () => showEdits();
+      actions.insertBefore(cancel, del);
+      const saveName = async () => {
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        rename.disabled = true;
+        try {
+          const r = await fetch("/api/edits/rename", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: e.id, name }) });
+          const d = await r.json();
+          if (!r.ok || d.error) throw new Error(d.error || "Couldn't rename this edit.");
+          $("#editsMsg").textContent = `Renamed to "${d.name}".`;
+          showEdits();
+        } catch (err) {
+          $("#editsMsg").textContent = err instanceof TypeError
+            ? "The app connection was lost. Start Clipping Studio.bat and try again."
+            : err.message;
+          rename.disabled = false;
+        }
+      };
+      rename.onclick = saveName;
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") saveName();
+        if (ev.key === "Escape") showEdits();
+      });
+      input.focus(); input.select();
+    };
     const del = Object.assign(document.createElement("button"), { type: "button", className: "ghost icon",
       title: "Delete this saved edit" });
     del.innerHTML = ico("x");
@@ -1610,7 +1652,8 @@ async function showEdits() {
       await fetch("/api/edits/delete", { method: "POST", body: JSON.stringify({ id: e.id }) });
       showEdits();
     };
-    li.append(info, load, del);
+    actions.append(load, rename, del);
+    li.append(info, actions);
     list.append(li);
   });
 }

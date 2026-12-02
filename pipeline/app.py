@@ -520,6 +520,24 @@ def save_edit(name: str, edit: dict, auto: bool = False) -> dict:
     return item
 
 
+def rename_edit(edit_id: str, name: str) -> dict:
+    """Rename a saved edit without changing its snapshot or saved date."""
+    name = " ".join(str(name or "").split())[:100]
+    if not name:
+        raise ValueError("Enter a name for this edit.")
+    edits = load_edits()
+    item = next((e for e in edits if e.get("id") == str(edit_id)), None)
+    if not item:
+        raise ValueError("That saved edit is gone. Refresh the list and try again.")
+    item["name"] = name
+    path = _edits_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return item
+
+
 def delete_edit(edit_id: str) -> None:
     edits = [e for e in load_edits() if e.get("id") != edit_id]
     tmp = _edits_path().with_suffix(".tmp")
@@ -864,6 +882,13 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._body()
                 item = save_edit(b.get("name") or "", b.get("edit"), bool(b.get("auto")))
                 self._json({"ok": True, "id": item["id"]})
+            except (ValueError, OSError) as e:
+                self._json({"error": str(e)[:200]}, 400)
+        elif u.path == "/api/edits/rename":
+            try:
+                b = self._body()
+                item = rename_edit(str(b.get("id") or ""), str(b.get("name") or ""))
+                self._json({"ok": True, "id": item["id"], "name": item["name"]})
             except (ValueError, OSError) as e:
                 self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/edits/delete":

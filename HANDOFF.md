@@ -37,12 +37,15 @@ isolated temporary clips library.
 - Manual Save now queues named snapshots in browser localStorage if the app
   server disconnects, then retries syncing them when the server is back. Saved
   edit snapshots also include title font, background, and design.
+- Saved edits now have a Rename action. The app uses `/api/edits/rename` to
+  update only the saved name, preserving the snapshot and original save time.
 - Pick times joined groups omit their member clips from exported files;
   ungrouped ranges still export individually. Progress counts joined and solo
   outputs together.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
-- Latest local changes are in `pipeline/app.html` and `HANDOFF.md`. Earlier
+- Latest local rename changes are in `pipeline/app.html`, `pipeline/app.py`,
+  and this file. Earlier
   feature changes were pushed in `3cc93ef`; `.env` is untouched.
 
 ## Recent repository state
@@ -51,8 +54,9 @@ isolated temporary clips library.
   videos played in the browser after the iframe/proxy fixes.
 - Commit `3cc93ef` includes Find Clips TikTok source lookup, grouped join-only
   exports, title designs, and the prior saved edit recovery.
-- Current Save reliability fix is uncommitted. Run a JavaScript syntax check
-  and `git diff --check` before committing. Never stage `.env`.
+- Save reliability and Rename changes are uncommitted. JavaScript syntax check,
+  Python compile, and `git diff --check` passed. Never stage `.env`.
+
 ## Find Clips playback design
 
 - `playMoment()` in `pipeline/app.html` chooses YouTube's iframe player when
