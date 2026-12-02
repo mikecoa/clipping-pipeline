@@ -25,10 +25,16 @@ isolated temporary clips library.
 
 - The local **Send clips** page now offers Telegram delivery only. The old
   destination picker and Postiz scheduling controls are gone from this page.
-  It previews a month calendar and an editable date/time row for each selected
-  clip. Videos per day is 1–6 (default 1, remembered locally). Suggestions
+  The month calendar is always visible above the clip library, even with no
+  selection. It shows confirmed Telegram reminder dates from
+  `Desktop/Clipping/posting_calendar.json` and proposed dates for selected
+  clips. Successful Telegram deliveries update that local JSON (latest date
+  per clip, no credentials). Older Telegram batches sent before this file
+  existed cannot be reconstructed from receipt markers. Proposed clips have
+  editable date/time rows. Videos per day is 1–6 (default 1, remembered locally). Suggestions
   use the highest historical view hours when the saved stats meet the existing
-  threshold, or starter hours otherwise; they are heuristics. Manual changes
+  threshold, or starter hours otherwise, and avoid filled days from confirmed
+  reminders; they are heuristics. Manual changes
   are remembered in browser storage until changed again. The reviewed times
   go to Telegram as calendar reminders when the user confirms the send;
   videos and posting details arrive immediately, and uploads remain manual.
@@ -111,6 +117,11 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Always-visible calendar work adds `pipeline/posting_calendar.py`, records
+  confirmed reminders at the end of Telegram delivery, loads them with
+  `/api/publish-info`, and merges them into the UI calendar. Tested round-trip
+  persistence in an isolated temporary library and checked that a new
+  suggested slot avoids a saved reminder. No live Telegram send was made.
 - Scheduling-calendar work changes `pipeline/app.html`, `README.md`, and
   this handoff. One-off checks covered 1, 2, 3, and 6 clips per day, manual
   overrides, and historical-hour selection. The isolated localhost server

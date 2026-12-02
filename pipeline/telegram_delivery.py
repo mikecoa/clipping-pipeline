@@ -191,6 +191,9 @@ def deliver(plan):
             call(token, "sendDocument", {"chat_id": chat, "caption": "Import into your phone calendar for posting reminders."},
                  {"document": ("posting-times.ics", io.BytesIO(calendar(events)), "text/calendar")})
             save_receipt(batch, True)
+    from .posting_calendar import record_calendar
+
+    record_calendar(plan["clips"], rows)
 
 
 def deliver_exports(paths):

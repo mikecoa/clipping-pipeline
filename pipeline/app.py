@@ -807,6 +807,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish-info":
             try:
+                from .posting_calendar import load_calendar
+
                 tg = q.get("destination") == ["telegram"]
                 chans = {"configured": False, "channels": []} if tg else postiz_channels()
                 if not JOB.running:  # joined videos made before they got a clips.csv row
@@ -817,7 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 synced = sync_postiz() if chans.get("configured") and not chans.get("error") else {}
                 self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips(),
-                            "telegram_ready": telegram_ready()})
+                            "telegram_ready": telegram_ready(), "posting_calendar": load_calendar()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/status":
