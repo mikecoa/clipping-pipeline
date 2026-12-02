@@ -44,6 +44,9 @@ isolated temporary clips library.
 - Pick times joined groups omit their member clips from exported files;
   ungrouped ranges still export individually. Progress counts joined and solo
   outputs together.
+- Joined Pick times ranges now use a single group title for the whole output;
+  member title controls are hidden while joined, and member videos are rendered
+  without individual title overlays. The group title appears at the start.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,
@@ -55,8 +58,9 @@ isolated temporary clips library.
   videos played in the browser after the iframe/proxy fixes.
 - Commits `3cc93ef`, `5f31c63`, and `530a88a` add source lookup, joins, saved
   edit recovery, offline saves, and Rename.
-- Caption-default changes are uncommitted. `git diff --check` passed. Never
-  stage `.env`.
+- Caption-default changes were committed in `5e2509e`. Never stage `.env`.
+- Joined-video title simplification is the current change; verify UI script and
+  Python syntax, then commit and push without staging `.env`.
 
 ## Find Clips playback design
 

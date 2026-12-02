@@ -153,7 +153,7 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
 
 def combine(video_dirs: list[Path], transition: str | None = None,
             title: str | None = None, keep_order: bool = False,
-            label: str = "all clips") -> list[Path]:
+            label: str = "all clips", title_start_override: float | None = None) -> list[Path]:
     """One combined video per source video (peak sections of the same video join up).
     keep_order: play clips in the order of video_dirs (hand-arranged ranges)
     instead of the order they happen in the video.
@@ -196,10 +196,11 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         text = text.replace("{title}", video_title)
         if text:
             how += f', title "{text}"'
-        # the first clip may already show its own title (Pick times): show the
-        # joined video's title after that one instead of on top of it
+        # Preserve legacy behavior for general combines. Pick-times joined
+        # groups pass an override because their source clips have no titles.
         first = next((c for c in clips if c["file"] == pieces[0][0]), {})
-        title_start = float(env("TITLE_SECONDS", "3")) if first.get("title_overlay") else 0.0
+        title_start = (title_start_override if title_start_override is not None else
+                       float(env("TITLE_SECONDS", "3")) if first.get("title_overlay") else 0.0)
         print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
         join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")),
              title_start)

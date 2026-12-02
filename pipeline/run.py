@@ -68,7 +68,10 @@ def main() -> None:
         for i, d in enumerate(slots):
             if d:  # stored in the section's manifest; clip.py burns it in
                 m = read_manifest(d)
-                m["clip_title"] = titles[i % len(ranges)]
+                range_number = i % len(ranges) + 1
+                # Joined outputs use one group title from combine.py. Keep
+                # member clips title-free so no per-range title is baked in.
+                m["clip_title"] = "" if range_number in joined_ranges else titles[range_number - 1]
                 write_manifest(d, m)
         top = 1
     elif a.peaks:
@@ -92,7 +95,8 @@ def main() -> None:
         for k, (nums, title) in enumerate(groups):
             dirs = [d for n in nums for i, d in enumerate(slots) if d and i % len(ranges) + 1 == n]
             label = f"joined {chr(65 + k)}" if len(groups) > 1 else "joined"
-            combine(dirs, a.transition, "" if a.no_title else title, keep_order=True, label=label)
+            combine(dirs, a.transition, "" if a.no_title else title, keep_order=True,
+                    label=label, title_start_override=0.0)
     elif a.combine:
         from .combine import combine
         # --ranges: join in the order the ranges were given (arranged in the app)
