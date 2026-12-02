@@ -22,6 +22,12 @@ isolated temporary clips library.
 
 ## Current work
 
+- The local **Send clips** page now offers Telegram delivery only. The old
+  destination picker and Postiz scheduling controls are gone from this page.
+  The Telegram fields sit in a responsive panel with app-styled text inputs
+  for optional reminder date/time and post spacing. Existing Postiz code is
+  retained for older data and the separate Performance page. Telegram sending
+  still requires the owner's bot credentials in local `.env`.
 - The local UI now has a separate Performance tab. The existing statistics card
   was moved out of the publishing pane and given responsive inner cards. It
   currently reads the existing Postiz statistics endpoint; it needs a new data

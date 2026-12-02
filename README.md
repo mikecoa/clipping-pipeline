@@ -234,7 +234,7 @@ TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
 
 Run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` to look up the ID after starting that bot. Repeat with a different suffix for another streamer. A named bot can also use the shared `TELEGRAM_CHAT_ID` for your own Telegram account. Both automatic and selected batches route each video by its source channel. Unassigned streamers use the default bot if configured; otherwise the delivery stops and identifies the missing route. Restart the app after changing a route.
 
-For existing files, use **Publish → Telegram**, tick clips in posting order, and send. Optionally enter a first posting time and interval to get a calendar file with reminders. Import it into a calendar that syncs to your phone and enable event notifications. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
+For existing files, use **Send clips**, tick clips in posting order, and send them to Telegram. Optionally enter a future date and time plus the hours between posts to get a calendar file with reminders. Import it into a calendar that syncs to your phone and enable event notifications. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
 
 ## Publishing from the app
 

@@ -691,7 +691,21 @@
     .pub-detail video { width: 100%; max-width: 280px; }
   }
   .pub-row.locked input[type=text], .pub-row.locked select { opacity: .6; }
-  .pub-actions { align-items: flex-end; }
+  .pub-actions { display: grid; gap: 14px; margin-top: 18px; }
+  .pub-actions #tgOptions { display: grid;
+                            grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr) minmax(110px, 150px);
+                            gap: 14px; padding: 16px; border: 1px solid var(--line);
+                            border-radius: 12px; background: var(--bg); }
+  .pub-actions #tgOptions .field { min-width: 0; }
+  .pub-actions #tgOptions input { width: 100%; min-height: 44px; }
+  .pub-actions #tgOptions .tg-reminder { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; }
+  .pub-actions #tgHint { grid-column: 1 / -1; line-height: 1.45; }
+  .pub-actions #pubSend { justify-self: start; }
+  @media (max-width: 720px) {
+    .pub-actions #tgOptions { grid-template-columns: 1fr; }
+    .pub-actions #tgOptions { padding: 14px; }
+    .pub-actions #pubSend { width: 100%; justify-content: center; }
+  }
   .acct .sub-label { font-size: .8125rem; color: var(--muted); margin: 6px 0 0; }
   .pub-targets { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
   .field-label { display: block; font-size: .875rem; font-weight: 600; margin-bottom: 6px; }
@@ -758,7 +772,7 @@
     <button type="button" role="tab" data-go="find" aria-selected="false">
       <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clips</button>
     <button type="button" role="tab" data-go="publish" aria-selected="false">
-      <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Publish</button>
+      <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Send clips</button>
     <button type="button" role="tab" data-go="performance" aria-selected="false">
       <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Performance</button>
   </nav>
@@ -1089,8 +1103,8 @@
   <section class="publish-section" aria-labelledby="h-publish" data-view="publish" hidden>
     <div class="section-head">
       <div class="head-text">
-        <h2 id="h-publish">Finished clips</h2>
-        <p class="hint">Send videos and posting details to your phone, or choose a publishing destination.</p>
+        <h2 id="h-publish">Send clips to Telegram</h2>
+        <p class="hint">Pick the finished clips in order. Each video and its YouTube and TikTok text will go to your private chat.</p>
       </div>
       <div class="head-tools">
         <span id="pubStatus" class="status-pill" hidden></span>
@@ -1199,36 +1213,29 @@
       </div>
     </div>
 
-    <div class="pub-targets">
+    <div class="pub-targets" hidden>
       <span class="field-label">Send the ticked clips to</span>
       <div id="pubTargets" class="chips"></div>
     </div>
-    <div class="actions pub-actions">
-      <label class="field">Send as
-        <select id="pubMode">
-          <option value="telegram">Telegram · upload manually</option>
-          <option value="draft">Drafts: you approve each one in Postiz</option>
-          <option value="best">Scheduled at the best times</option>
-          <option value="schedule">Scheduled: one every few hours</option>
-        </select>
-      </label>
-      <label class="field" id="everyWrap" hidden>One every … hours (first in 1 hour)
-        <input type="number" id="pubEvery" min="0.25" max="168" step="0.5" value="6">
-      </label>
-      <label class="field" id="tgAccountWrap" hidden>Account label (optional)
-        <input id="tgAccount" placeholder="@windah.clipped" maxlength="80">
-      </label>
-      <label class="field" id="tgStartWrap" hidden>First reminder (optional, local time)
-        <input type="datetime-local" id="tgStart">
-      </label>
-      <label class="field" id="tgIntervalWrap" hidden>Hours between posts
-        <input type="number" id="tgInterval" min="0.25" max="720" step="0.25" value="24">
-      </label>
-      <button class="primary" id="pubSend" disabled>Send to Postiz</button>
+    <div class="pub-actions">
+      <div id="tgOptions">
+        <label class="field">Account label (optional)
+          <input type="text" id="tgAccount" placeholder="@windah.clipped" maxlength="80">
+        </label>
+        <label class="field">First reminder (optional, your time)
+          <span class="tg-reminder">
+            <input type="text" id="tgDate" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10" aria-label="Reminder date, year month day">
+            <input type="text" id="tgTime" placeholder="HH:MM" inputmode="numeric" maxlength="5" aria-label="Reminder time, 24-hour clock">
+          </span>
+        </label>
+        <label class="field">Hours between posts
+          <input type="text" id="tgInterval" inputmode="decimal" value="24" aria-label="Hours between posts">
+        </label>
+        <p id="tgHint" class="hint"></p>
+      </div>
+      <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
     </div>
-    <p id="bestTimes" class="hint best-times" hidden></p>
-    <p id="tgHint" class="hint" hidden></p>
   </section>
   <section class="perf-page" data-view="performance" hidden>
     <div class="section-head"><div class="head-text"><h2>Performance</h2>
@@ -2226,7 +2233,7 @@ async function poll() {
   if (running) polling = setTimeout(poll, 1500);
   else if (watching) loadPublish();  // a job just finished: new clips or new post statuses
 }
-// --- Publish to Postiz -------------------------------------------------------
+// --- Finished clips and Telegram delivery ------------------------------------
 const PLATFORM = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram",
                    "instagram-standalone": "Instagram" };
 let pub = { configured: false, channels: [], accounts: {}, clips: [] };
@@ -2242,22 +2249,15 @@ async function loadPublish() {
   const btn = $("#pubRefresh");
   btn.classList.add("spin");
   let d;
-  const tg = telegramMode();
-  try { d = await (await fetch("/api/publish-info" + (tg ? "?destination=telegram" : ""))).json(); }
+  try { d = await (await fetch("/api/publish-info?destination=telegram")).json(); }
   catch { return; }  // the offline banner already explains
   finally { btn.classList.remove("spin"); }
-  if (d.error && !d.clips) { $("#pubError").textContent = d.error; pubStatus("Postiz not reachable", "bad"); return; }
-  if (tg !== telegramMode()) return;
+  if (d.error && !d.clips) { $("#pubError").textContent = d.error; pubStatus("Could not load clips", "bad"); return; }
   pub = d;
-  const live = (d.channels || []).filter((c) => c.supported && !c.disabled).length;
-  if (tg) pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
-  else if (!d.configured) pubStatus("Not set up", "");
-  else if (d.error) pubStatus("Postiz not reachable", "bad");
-  else pubStatus(`Connected · ${live} channel${live === 1 ? "" : "s"}` +
-                 (d.synced ? ` · ${d.synced} clip${d.synced > 1 ? "s" : ""} updated from Postiz` : ""), "ok");
-  $("#pubSetup").hidden = tg || d.configured;
+  pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
+  $("#pubSetup").hidden = true;
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
-  $("#pubAccounts").hidden = !d.configured;
+  $("#pubAccounts").hidden = true;
   renderAccounts();
   renderPubClips();
   loadStats();
@@ -2473,8 +2473,7 @@ function autoTargets() {
 
 const LOCKED = new Set(["drafted", "scheduled", "posted"]);
 const isUploaded = (c) => LOCKED.has((c.status || "").toLowerCase());
-const telegramMode = () => $("#pubMode").value === "telegram";
-const canPick = (c) => telegramMode() || !isUploaded(c);
+const canPick = () => true;
 // --- folder tree: the Clipping folder as it is on disk, any depth ---
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -2861,44 +2860,15 @@ function syncSend() {
   syncJoin();
   syncPickOrder();
   autoTargets();
-  const n = pickedClips().length, sets = [...targets];
-  $("#pubSend").textContent = !n ? "Send to Postiz"
-    : `Send ${n} clip${n > 1 ? "s" : ""}` + (sets.length ? ` to ${sets.join(" + ")}` : "");
-  $("#pubSend").disabled = !n || !sets.length || !pub.configured;
-  $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
-  const tg = telegramMode();
-  for (const id of ["tgAccountWrap", "tgStartWrap", "tgIntervalWrap", "tgHint"]) $("#" + id).hidden = !tg;
-  if (tg) {
-    $("#pubSend").textContent = n ? `Send ${n} to Telegram now` : "Send to Telegram";
-    $("#pubSend").disabled = !n || !pub.telegram_ready;
-    $("#tgHint").textContent = pub.telegram_ready
-      ? "Videos and copyable YouTube and TikTok details arrive now. Choose a first reminder to include a calendar file."
-      : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
-      : "Configure a default bot or a bot per streamer in .env. See Telegram setup in the README.";
-    if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
-  }
-  showBestTimes(n);
+  const n = pickedClips().length;
+  $("#pubSend").textContent = n ? `Send ${n} to Telegram now` : "Send to Telegram";
+  $("#pubSend").disabled = !n || !pub.telegram_ready;
+  $("#tgHint").textContent = pub.telegram_ready
+    ? "Videos and copyable YouTube and TikTok details arrive now. Choose a first reminder to include a calendar file."
+    : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
+    : "Configure a default bot or a bot per streamer in .env. See Telegram setup in the README.";
+  if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
 }
-// "Scheduled at the best times": show when the ticked clips would go out
-let bestTimer = null, bestSlots = [];
-function showBestTimes(n) {
-  const p = $("#bestTimes");
-  if ($("#pubMode").value !== "best") { p.hidden = true; return; }
-  clearTimeout(bestTimer);
-  bestTimer = setTimeout(async () => {
-    try {
-      const d = await (await fetch(`/api/best-times?n=${Math.max(1, n)}`)).json();
-      bestSlots = d.slots;
-      const fmtT = (t) => new Date(t).toLocaleString([], { weekday: "short", day: "numeric", month: "short",
-                                                          hour: "2-digit", minute: "2-digit" });
-      p.textContent = (n ? `Goes out ${d.slots.map(fmtT).join(", ")}` : `Next slot: ${fmtT(d.slots[0])}`) +
-        (d.basis === "stats" ? " (your best hours, from your stats)."
-                             : ` (evening defaults ${d.hours.map(hh).join(", ")}, until your stats show your best hours).`);
-      p.hidden = false;
-    } catch { p.hidden = true; }
-  }, 200);
-}
-$("#pubMode").onchange = () => { renderPubClips(); loadPublish(); };
 {
   let t;
   const search = $("#pubSearch"), clear = $("#pubSearchClear");
@@ -2915,13 +2885,25 @@ $("#pubRefresh").onclick = loadPublish;
 $("#pubSend").onclick = async () => {
   $("#pubErr").textContent = "";
   const rows = pickedClips(), sets = [...targets];
-  if (telegramMode()) {
-    const start = new Date($("#tgStart").value), hours = Number($("#tgInterval").value);
+    const day = $("#tgDate").value.trim(), clock = $("#tgTime").value.trim();
+    const hours = Number($("#tgInterval").value);
     const account = $("#tgAccount").value.trim();
-    const timed = !!$("#tgStart").value;
-    if (timed && (!Number.isFinite(+start) || +start <= Date.now() || hours < .25 || hours > 720)) {
-      $("#pubErr").textContent = "Choose a future first reminder and a spacing of 0.25–720 hours.";
-      return;
+    const timed = !!(day || clock);
+    let start;
+    if (timed) {
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+      const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
+      if (dateMatch && timeMatch) {
+        const [year, month, date] = dateMatch.slice(1).map(Number);
+        const [hour, minute] = timeMatch.slice(1).map(Number);
+        start = new Date(year, month - 1, date, hour, minute);
+        if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== date ||
+            start.getHours() !== hour || start.getMinutes() !== minute) start = null;
+      }
+      if (!start || +start <= Date.now() || !Number.isFinite(hours) || hours < .25 || hours > 720) {
+        $("#pubErr").textContent = "Enter a future date (YYYY-MM-DD), time (HH:MM), and 0.25–720 hours between posts.";
+        return;
+      }
     }
     const clips = rows.map((row, i) => {
       if (!timed) return {id: row.clip_id, title: row.caption};
@@ -2948,31 +2930,6 @@ $("#pubSend").onclick = async () => {
     $("#progress").scrollIntoView({behavior: "smooth", block: "nearest"});
     poll();
     return;
-  }
-  const empty = sets.filter((n) => !pub.accounts[n]?.ids.length);
-  if (empty.length) { $("#pubErr").textContent = `${empty.join(", ")} has no channels: tick its channels under Account sets and save.`; return; }
-  const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
-  if (mode === "schedule" && !await confirmBox(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}?`, `Postiz will post them ` +
-                                      `automatically, one every ${every} hour(s), starting in about an hour.`)) return;
-  if (mode === "best" && !await confirmBox(`Schedule ${rows.length} clip(s) to ${sets.join(" + ")}?`,
-      `Postiz will post them automatically: ${$("#bestTimes").textContent}`)) return;
-  const ids = rows.map((c) => c.clip_id);
-  // each ticked clip is saved as "ready", with its caption and the chosen sets, first
-  const updates = rows.map((c) => ({ clip_id: c.clip_id, caption: c.caption,
-                                     account: sets.join(";"), status: "ready" }));
-  try {
-    let d = await (await fetch("/api/clips", { method: "POST", body: JSON.stringify({ updates }) })).json();
-    if (d.error) throw new Error(d.error);
-    d = await (await fetch("/api/publish", { method: "POST",
-      body: JSON.stringify({ clip_ids: ids, mode, every_hours: every }) })).json();
-    if (d.error) throw new Error(d.error);
-  } catch (e) { $("#pubErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message; return; }
-  since = 0;
-  watching = true;
-  shownClips = new Set();
-  $("#log").textContent = "";
-  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  poll();
 };
 
 // --- app-drawn dropdowns ----------------------------------------------------
