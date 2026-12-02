@@ -82,26 +82,30 @@ def main() -> None:
         video_dirs = fetch(a.urls, a.max, a.after)
         join_dirs = video_dirs
         top = a.top or int(env("CLIPS_PER_VIDEO", "5"))
-    from .export import export
+    from .export import export, library_root
+    outputs = []
     if env("CAPTION_SPEAKERS", "streamer") != "all" and env("CAPTIONS", "1") == "1":
         from .speakers import prepare
         prepare(video_dirs)  # learn the streamer's voice from all sections together
     for d in video_dirs:
         process(d, top)
         if not (a.ranges and a.combine and (i := slots.index(d) % len(ranges) + 1) in joined_ranges):
-            export(d)  # joined source clips stay as intermediates; only the joined result is exported
+            outputs.extend(library_root() / row["file"] for row in export(d))
     if a.combine and groups:
         from .combine import combine
         for k, (nums, title) in enumerate(groups):
             dirs = [d for n in nums for i, d in enumerate(slots) if d and i % len(ranges) + 1 == n]
             label = f"joined {chr(65 + k)}" if len(groups) > 1 else "joined"
-            combine(dirs, a.transition, "" if a.no_title else title, keep_order=True,
-                    label=label, title_start_override=0.0)
+            outputs.extend(combine(dirs, a.transition, "" if a.no_title else title, keep_order=True,
+                                   label=label, title_start_override=0.0))
     elif a.combine:
         from .combine import combine
         # --ranges: join in the order the ranges were given (arranged in the app)
-        combine(join_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges))
+        outputs.extend(combine(join_dirs, a.transition, "" if a.no_title else a.title, keep_order=bool(a.ranges)))
 
+    if env("TG_JOB_DELIVERY") == "1":
+        from .telegram_delivery import deliver_exports
+        deliver_exports(outputs)
     if a.skip_publish:
         return
     from .publish import publish

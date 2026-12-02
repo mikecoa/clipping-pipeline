@@ -346,8 +346,11 @@ def main() -> None:
     ap.add_argument("--caption", default="", help="with --clip-ids: the joined video's post caption")
     a = ap.parse_args()
     if a.clip_ids:
-        join_library([i for i in a.clip_ids.split(",") if i], a.transition,
-                     "" if a.no_title else (a.title or ""), a.caption)
+        out = join_library([i for i in a.clip_ids.split(",") if i], a.transition,
+                           "" if a.no_title else (a.title or ""), a.caption)
+        if env("TG_JOB_DELIVERY") == "1":
+            from .telegram_delivery import deliver_exports
+            deliver_exports([out])
     elif a.video_dirs:
         combine(a.video_dirs, a.transition, "" if a.no_title else a.title, a.keep_order)
     else:

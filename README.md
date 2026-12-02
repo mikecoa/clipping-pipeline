@@ -216,6 +216,26 @@ Re-export everything already processed to the Desktop library:
 python -m pipeline.export --all
 ```
 
+## Telegram setup for manual YouTube and TikTok uploads
+
+1. Open [BotFather](https://t.me/BotFather) in Telegram, use `/newbot`, and follow its prompts. Save the token privately in the repository's `.env` as `TELEGRAM_BOT_TOKEN=...`.
+2. Open your new bot's private chat and send `/start`. From PowerShell in this repository run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id`. Match your own Telegram account in the output and save its number in `.env` as `TELEGRAM_CHAT_ID=...`.
+3. Run **Start Clipping Studio.bat**. It starts the local clipping app. Every completed app clipping run or library join delivers its final videos to your private chat. Set `TELEGRAM_AUTO_SEND=0` to use manual batches only. To start the legacy Postiz stack as well, set `START_POSTIZ=1` before launching.
+
+Each MP4 comes with copyable YouTube title, description and keyword tags, and a TikTok caption with hashtags. Oversized videos get a smaller delivery copy for Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching fields into each platform.
+
+**One chat per streamer.** One default bot is enough if you want all videos in one conversation. For separate chats, create a bot for each streamer and send each bot `/start`. Add a block like this to your private `.env`, using the streamer's source channel name as shown in the clip library:
+
+```dotenv
+TELEGRAM_STREAMER_WINDAH=Windah Basudara
+TELEGRAM_BOT_TOKEN_WINDAH=<Windah bot token>
+TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
+```
+
+Run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` to look up the ID after starting that bot. Repeat with a different suffix for another streamer. A named bot can also use the shared `TELEGRAM_CHAT_ID` for your own Telegram account. Both automatic and selected batches route each video by its source channel. Unassigned streamers use the default bot if configured; otherwise the delivery stops and identifies the missing route. Restart the app after changing a route.
+
+For existing files, use **Publish → Telegram**, tick clips in posting order, and send. Optionally enter a first posting time and interval to get a calendar file with reminders. Import it into a calendar that syncs to your phone and enable event notifications. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
+
 ## Publishing from the app
 
 The app's **Publish to Postiz** section lists every clip in your Clipping folder, newest

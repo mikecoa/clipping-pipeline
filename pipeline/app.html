@@ -392,6 +392,11 @@
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
   .perf-body { display: grid; gap: 12px; }
+  .perf-page { margin-top: 16px; }
+  .perf-page .perf { margin: 0; }
+  .perf-page .perf-grid > div { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .perf-page .perf-body { padding: 4px 4px 14px; }
+  .perf-page .perf-top { line-height: 1.5; }
   .perf-tools { align-items: center; gap: 10px; }
   .perf-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
   .perf-top { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: .875rem; }
@@ -754,6 +759,8 @@
       <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clips</button>
     <button type="button" role="tab" data-go="publish" aria-selected="false">
       <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Publish</button>
+    <button type="button" role="tab" data-go="performance" aria-selected="false">
+      <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Performance</button>
   </nav>
   <button type="button" id="jobPill" class="job-pill" hidden title="Show the job's progress">
     <span class="dot" aria-hidden="true"></span><span id="jobPillText"></span>
@@ -960,6 +967,7 @@
 
         <div class="actions">
           <button class="primary" id="start"><svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Start clipping</button>
+          <span id="autoTelegramHint" class="hint" hidden>Finished videos and posting details go to your Telegram bot.</span>
           <button id="cancel" disabled><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Cancel</button>
           <span id="startErr" class="err" role="alert"></span>
         </div>
@@ -1081,8 +1089,8 @@
   <section class="publish-section" aria-labelledby="h-publish" data-view="publish" hidden>
     <div class="section-head">
       <div class="head-text">
-        <h2 id="h-publish">Publish to Postiz</h2>
-        <p class="hint">Pick finished clips and send them to your channels as drafts or scheduled posts.</p>
+        <h2 id="h-publish">Finished clips</h2>
+        <p class="hint">Send videos and posting details to your phone, or choose a publishing destination.</p>
       </div>
       <div class="head-tools">
         <span id="pubStatus" class="status-pill" hidden></span>
@@ -1122,7 +1130,7 @@
       </div>
     </details>
 
-    <details id="perf" class="pub-accounts perf" hidden>
+    <details id="perf" class="pub-accounts perf" open>
       <summary>
         <span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-chart"/></svg></span>
         <span class="acct-title">Performance</span>
@@ -1145,8 +1153,7 @@
             <p id="perfBest" class="hint"></p>
           </div>
         </div>
-        <p class="hint">Numbers come from YouTube and TikTok through Postiz, for clips that are live. TikTok
-          clips sent to your inbox (TIKTOK_METHOD=UPLOAD) are finished in the TikTok app, so Postiz may not get their numbers.</p>
+        <p class="hint">Connected channel statistics appear here when an analytics source is linked.</p>
       </div>
     </details>
 
@@ -1199,6 +1206,7 @@
     <div class="actions pub-actions">
       <label class="field">Send as
         <select id="pubMode">
+          <option value="telegram">Telegram · upload manually</option>
           <option value="draft">Drafts: you approve each one in Postiz</option>
           <option value="best">Scheduled at the best times</option>
           <option value="schedule">Scheduled: one every few hours</option>
@@ -1207,10 +1215,25 @@
       <label class="field" id="everyWrap" hidden>One every … hours (first in 1 hour)
         <input type="number" id="pubEvery" min="0.25" max="168" step="0.5" value="6">
       </label>
+      <label class="field" id="tgAccountWrap" hidden>Account label (optional)
+        <input id="tgAccount" placeholder="@windah.clipped" maxlength="80">
+      </label>
+      <label class="field" id="tgStartWrap" hidden>First reminder (optional, local time)
+        <input type="datetime-local" id="tgStart">
+      </label>
+      <label class="field" id="tgIntervalWrap" hidden>Hours between posts
+        <input type="number" id="tgInterval" min="0.25" max="720" step="0.25" value="24">
+      </label>
       <button class="primary" id="pubSend" disabled>Send to Postiz</button>
       <span id="pubErr" class="err" role="alert"></span>
     </div>
     <p id="bestTimes" class="hint best-times" hidden></p>
+    <p id="tgHint" class="hint" hidden></p>
+  </section>
+  <section class="perf-page" data-view="performance" hidden>
+    <div class="section-head"><div class="head-text"><h2>Performance</h2>
+      <p class="hint">Views and engagement across connected channels.</p></div></div>
+    <div id="performanceHome"></div>
   </section>
 </main>
 
@@ -2099,7 +2122,7 @@ $("#openFolder").onclick = () => fetch("/api/open-folder", { method: "POST" });
 
 // --- one view at a time: Clip a video / Find clips / Publish ---
 function setView(v) {
-  if (!["clip", "find", "publish"].includes(v)) v = "clip";
+  if (!["clip", "find", "publish", "performance"].includes(v)) v = "clip";
   document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
   document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
   store.set("view", v);
@@ -2219,17 +2242,20 @@ async function loadPublish() {
   const btn = $("#pubRefresh");
   btn.classList.add("spin");
   let d;
-  try { d = await (await fetch("/api/publish-info")).json(); }
+  const tg = telegramMode();
+  try { d = await (await fetch("/api/publish-info" + (tg ? "?destination=telegram" : ""))).json(); }
   catch { return; }  // the offline banner already explains
   finally { btn.classList.remove("spin"); }
   if (d.error && !d.clips) { $("#pubError").textContent = d.error; pubStatus("Postiz not reachable", "bad"); return; }
+  if (tg !== telegramMode()) return;
   pub = d;
   const live = (d.channels || []).filter((c) => c.supported && !c.disabled).length;
-  if (!d.configured) pubStatus("Not set up", "");
+  if (tg) pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
+  else if (!d.configured) pubStatus("Not set up", "");
   else if (d.error) pubStatus("Postiz not reachable", "bad");
   else pubStatus(`Connected · ${live} channel${live === 1 ? "" : "s"}` +
                  (d.synced ? ` · ${d.synced} clip${d.synced > 1 ? "s" : ""} updated from Postiz` : ""), "ok");
-  $("#pubSetup").hidden = d.configured;
+  $("#pubSetup").hidden = tg || d.configured;
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
   $("#pubAccounts").hidden = !d.configured;
   renderAccounts();
@@ -2241,9 +2267,15 @@ async function loadPublish() {
 let stats = { clips: {}, top: [], hours: [] }, statsAsked = false;
 const hh = (h) => `${String(h).padStart(2, "0")}:00`;
 async function loadStats(refresh = false) {
-  if (!pub.configured) { $("#perf").hidden = true; return; }
+  if (!pub.configured) {
+    $("#perf").hidden = false;
+    $("#perfRefresh").disabled = true;
+    $("#perfMsg").textContent = "Connect an analytics source to see channel performance here.";
+    return;
+  }
   $("#perf").hidden = false;
   const btn = $("#perfRefresh");
+  btn.disabled = false;
   if (refresh) { btn.disabled = true; btn.classList.add("spin"); $("#perfMsg").textContent = "Asking Postiz for the latest numbers…"; }
   try {
     const r = await fetch(refresh ? "/api/stats/refresh" : "/api/stats", refresh ? { method: "POST" } : undefined);
@@ -2441,6 +2473,8 @@ function autoTargets() {
 
 const LOCKED = new Set(["drafted", "scheduled", "posted"]);
 const isUploaded = (c) => LOCKED.has((c.status || "").toLowerCase());
+const telegramMode = () => $("#pubMode").value === "telegram";
+const canPick = (c) => telegramMode() || !isUploaded(c);
 // --- folder tree: the Clipping folder as it is on disk, any depth ---
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -2559,7 +2593,7 @@ function renderCrumbs() {
 function renderPubClips() {
   const box = $("#pubClips");
   // forget ticks on clips that are gone or uploaded since
-  const live = new Set(pub.clips.filter((c) => !isUploaded(c)).map((c) => c.clip_id));
+  const live = new Set(pub.clips.filter(canPick).map((c) => c.clip_id));
   [...picked].forEach((id) => { if (!live.has(id)) picked.delete(id); });
   const root = buildTree();
   if (pubPath && !findNode(root, pubPath)) pubPath = "";
@@ -2595,7 +2629,9 @@ function renderPubClips() {
     const all = Object.assign(document.createElement("input"), { type: "checkbox", className: "pick-all",
       title: "Tick every clip in this folder that isn't uploaded yet" });
     all.setAttribute("aria-label", `Tick every clip of ${clips[0].video_title} not uploaded yet`);
-    const open = clips.filter((c) => !isUploaded(c));
+    const open = clips.filter(canPick);
+    all.title = "Select all available clips in this folder";
+    all.setAttribute("aria-label", all.title);
     all.checked = open.length > 0 && open.every((c) => picked.has(c.clip_id));
     all.onchange = () => {
       g.querySelectorAll(".pick:not(:disabled)").forEach((cb) => {
@@ -2604,7 +2640,7 @@ function renderPubClips() {
       });
       syncSend();
     };
-    const up = clips.length - open.length;
+    const up = clips.filter(isUploaded).length;
     h.append(all, " ", clips[0].video_title || "Untitled");
     h.append(Object.assign(document.createElement("small"), { textContent:
       `${clips[0].channel} · ${clips[0].video_date} · ${clips.length} clips` + (up ? `, ${up} uploaded` : "") }));
@@ -2616,7 +2652,7 @@ function renderPubClips() {
       where.onclick = () => openFolder(folder);
       h.append(where);
     }
-    all.disabled = up === clips.length;
+    all.disabled = !open.length;
     g.append(h);
     clips.sort((a, b) => parseInt(a.clip_id.split("@")[1]) - parseInt(b.clip_id.split("@")[1])).forEach((c) => {
       const locked = isUploaded(c);
@@ -2626,7 +2662,7 @@ function renderPubClips() {
       row.dataset.channel = c.channel || "";
       const sets = (c.account || "").split(";").map((x) => x.trim()).filter(Boolean);
       let tick;
-      if (locked) {  // uploaded: a check mark instead of a tick box
+      if (!canPick(c)) {  // already sent to Postiz
         tick = document.createElement("span");
         tick.className = "uploaded";
         tick.innerHTML = ico("check");
@@ -2768,7 +2804,7 @@ async function saveClip(c, change) {
 // in the order you ticked them (a Set keeps insertion order): that's the send order
 const pickedClips = () => {
   const byId = Object.fromEntries((pub.clips || []).map((c) => [c.clip_id, c]));
-  return [...picked].map((id) => byId[id]).filter((c) => c && !isUploaded(c));
+  return [...picked].map((id) => byId[id]).filter((c) => c && canPick(c));
 };
 // the number on each ticked clip: its place in the send order
 function syncPickOrder() {
@@ -2830,6 +2866,17 @@ function syncSend() {
     : `Send ${n} clip${n > 1 ? "s" : ""}` + (sets.length ? ` to ${sets.join(" + ")}` : "");
   $("#pubSend").disabled = !n || !sets.length || !pub.configured;
   $("#everyWrap").hidden = $("#pubMode").value !== "schedule";
+  const tg = telegramMode();
+  for (const id of ["tgAccountWrap", "tgStartWrap", "tgIntervalWrap", "tgHint"]) $("#" + id).hidden = !tg;
+  if (tg) {
+    $("#pubSend").textContent = n ? `Send ${n} to Telegram now` : "Send to Telegram";
+    $("#pubSend").disabled = !n || !pub.telegram_ready;
+    $("#tgHint").textContent = pub.telegram_ready
+      ? "Videos and copyable YouTube and TikTok details arrive now. Choose a first reminder to include a calendar file."
+      : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
+      : "Configure a default bot or a bot per streamer in .env. See Telegram setup in the README.";
+    if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
+  }
   showBestTimes(n);
 }
 // "Scheduled at the best times": show when the ticked clips would go out
@@ -2851,7 +2898,7 @@ function showBestTimes(n) {
     } catch { p.hidden = true; }
   }, 200);
 }
-$("#pubMode").onchange = syncSend;
+$("#pubMode").onchange = () => { renderPubClips(); loadPublish(); };
 {
   let t;
   const search = $("#pubSearch"), clear = $("#pubSearchClear");
@@ -2868,6 +2915,40 @@ $("#pubRefresh").onclick = loadPublish;
 $("#pubSend").onclick = async () => {
   $("#pubErr").textContent = "";
   const rows = pickedClips(), sets = [...targets];
+  if (telegramMode()) {
+    const start = new Date($("#tgStart").value), hours = Number($("#tgInterval").value);
+    const account = $("#tgAccount").value.trim();
+    const timed = !!$("#tgStart").value;
+    if (timed && (!Number.isFinite(+start) || +start <= Date.now() || hours < .25 || hours > 720)) {
+      $("#pubErr").textContent = "Choose a future first reminder and a spacing of 0.25–720 hours.";
+      return;
+    }
+    const clips = rows.map((row, i) => {
+      if (!timed) return {id: row.clip_id, title: row.caption};
+      const date = new Date(+start + i * hours * 3600000);
+      const offset = -date.getTimezoneOffset(), abs = Math.abs(offset);
+      const local = new Date(+date + offset * 60000).toISOString().slice(0, 19);
+      const pad = (v) => String(v).padStart(2, "0");
+      return {id: row.clip_id, title: row.caption, when: local + (offset < 0 ? "-" : "+") +
+        pad(Math.floor(abs / 60)) + ":" + pad(abs % 60)};
+    });
+    if (!await confirmBox(`Send ${clips.length} clip(s) to Telegram now?`,
+      timed ? `Posting reminders start ${start.toLocaleString()}, one every ${hours} hours.`
+            : "Each video goes to its streamer's bot, or your default bot, with both platforms’ posting details.", "Send videos")) return;
+    store.set("telegramAccount", account);
+    try {
+      const response = await fetch("/api/telegram", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({account, sets: targetsTouched ? sets : [], clips})});
+      if (response.status === 404) throw new Error("Restart the Clipping app server to enable Telegram delivery.");
+      const d = await response.json();
+      if (!response.ok || d.error) throw new Error(d.error || "Could not start delivery.");
+    } catch (e) { $("#pubErr").textContent = e.message; return; }
+    since = 0; watching = true; shownClips = new Set();
+    $("#log").textContent = "";
+    $("#progress").scrollIntoView({behavior: "smooth", block: "nearest"});
+    poll();
+    return;
+  }
   const empty = sets.filter((n) => !pub.accounts[n]?.ids.length);
   if (empty.length) { $("#pubErr").textContent = `${empty.join(", ")} has no channels: tick its channels under Account sets and save.`; return; }
   const mode = $("#pubMode").value, every = +$("#pubEvery").value || 6;
@@ -3836,12 +3917,14 @@ $("#titleFont").addEventListener("change", () => { store.set("titleFont", $("#ti
 $("#titleBg").addEventListener("change", () => { store.set("titleBg", $("#titleBg").value); renderTitlePreview(); });
 $("#title").addEventListener("input", renderTitlePreview);
 
+$("#performanceHome").append($("#perf"));
 setView(store.get("view", "clip"));  // the tab you had open last time
 
 if (location.protocol !== "file:") {
   fetch("/api/config").then((r) => r.json()).then((c) => {
     $("#speakers").value = c.caption_speakers;
     $("#aiTitles").checked = c.ai_titles;
+    $("#autoTelegramHint").hidden = !c.auto_telegram;
     setupTitleLook(c);
     restoreDraft();  // after the .env defaults, so your own choices win
   })

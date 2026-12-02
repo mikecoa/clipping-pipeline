@@ -24,26 +24,8 @@ function Test-Url($url) {
 }
 
 function Test-CurrentClippingApp {
-    # An empty unregister request is a safe capability probe: current code rejects
-    # it before touching discover.json; older servers reply "Unknown action".
-    $request = [Net.HttpWebRequest]::Create('http://127.0.0.1:8765/api/discover/unregister')
-    $request.Method = 'POST'
-    $request.ContentType = 'application/json'
-    $request.Timeout = 5000
-    $bytes = [Text.Encoding]::UTF8.GetBytes('{}')
-    $request.ContentLength = $bytes.Length
-    $stream = $request.GetRequestStream()
-    $stream.Write($bytes, 0, $bytes.Length)
-    $stream.Dispose()
-    $response = $null
-    try { $response = $request.GetResponse() }
-    catch [Net.WebException] { $response = $_.Exception.Response }
-    if (-not $response) { return $false }
-    $reader = New-Object IO.StreamReader($response.GetResponseStream())
-    $body = $reader.ReadToEnd()
-    $reader.Dispose()
-    $response.Dispose()
-    return $body.Contains('Select a registered channel first.')
+    $config = Invoke-RestMethod 'http://127.0.0.1:8765/api/config' -TimeoutSec 5
+    return $config.server_version -eq (Get-FileHash (Join-Path $repo 'pipeline\app.py')).Hash
 }
 
 # Docker Desktop on this PC leaves socket files behind that Windows can't open or delete,
@@ -65,6 +47,7 @@ function Clear-StaleDockerSockets {
     }
 }
 
+function Start-PublishingServices {
 # --- 1. Docker ---------------------------------------------------------------
 if (-not (Test-Path $docker)) {
     Say 'Docker Desktop is not installed, so Postiz (publishing) is skipped.' 'Yellow'
@@ -122,6 +105,13 @@ if ((Test-Path $tunnelConfig) -and $cloudflared) {
     }
 }
 
+}
+
+# The Telegram workflow only needs the local clipping app. Start the old Postiz
+# stack only when explicitly requested.
+if ($env:START_POSTIZ -eq '1') { Start-PublishingServices }
+else { Say 'Starting Clipping Studio.' }
+
 # --- 3. Clipping app ---------------------------------------------------------
 if (Test-Url 'http://127.0.0.1:8765/api/config') {
     if (Test-CurrentClippingApp) {
@@ -130,7 +120,15 @@ if (Test-Url 'http://127.0.0.1:8765/api/config') {
         Start-Sleep 3
         exit 0
     }
+    $active = Invoke-RestMethod 'http://127.0.0.1:8765/api/status' -TimeoutSec 5 -ErrorAction Stop
+    if ($active.state -eq 'running') {
+        Say 'An older Clipping app is finishing a job. Run this launcher again after it finishes.' 'Yellow'
+        exit 1
+    }
     Say 'An older Clipping app is still using port 8765; restarting it with the current code.' 'Yellow'
+    $servedPage = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8765/' -TimeoutSec 5).Content
+    $currentPage = Get-Content (Join-Path $repo 'pipeline\app.html') -Raw -Encoding UTF8
+    $sameProjectPage = $servedPage -eq $currentPage
     $listeners = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
     foreach ($processId in @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)) {
         $listenerProcess = Get-Process -Id $processId -ErrorAction SilentlyContinue
@@ -139,10 +137,11 @@ if (Test-Url 'http://127.0.0.1:8765/api/config') {
         $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
         $commandLine = if ($processInfo) { [string]$processInfo.CommandLine } else { '' }
         $isPython = $listenerProcess -and $listenerProcess.ProcessName -like 'python*'
-        $isAppCommand = $commandLine.Contains('pipeline.app')
+        $isAppCommand = $commandLine -match '(?:^|\s)-m\s+pipeline\.app(?:\s|$)' -or
+                        $commandLine.Contains('import pipeline.app')
         $isExpectedPython = $pythonPath -and [IO.Path]::GetFullPath($pythonPath) -ieq [IO.Path]::GetFullPath($expectedPython)
         $mentionsThisRepo = $commandLine.IndexOf($repo, [StringComparison]::OrdinalIgnoreCase) -ge 0
-        if ($isPython -and $isAppCommand -and ($isExpectedPython -or $mentionsThisRepo)) {
+        if ($isPython -and $isAppCommand -and ($isExpectedPython -or $mentionsThisRepo -or $sameProjectPage)) {
             Stop-Process -Id $processId -Force
         } else {
             Say "Port 8765 is held by a process that doesn't identify as this repository's app (PID $processId); it was left alone." 'Red'

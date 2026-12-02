@@ -22,6 +22,25 @@ isolated temporary clips library.
 
 ## Current work
 
+- The local UI now has a separate Performance tab. The existing statistics card
+  was moved out of the publishing pane and given responsive inner cards. It
+  currently reads the existing Postiz statistics endpoint; it needs a new data
+  source for manual YouTube and TikTok uploads.
+- Proposed remote companion is a private, names-only calendar at klipmoment.fyi.
+  Keep clipping and Telegram delivery on the PC. Sync only schedule metadata and
+  later analytics to a cloud database after authentication is configured. No
+  Vercel or Supabase project has been connected or deployed yet.
+- The Windows launcher identifies an idle old server by its Python module and
+  the HTML it serves, even when its command line has no repository path. It
+  compares the app.py hash to restart stale instances. It starts Docker and
+  Postiz only when START_POSTIZ=1 is set in the launcher environment.
+
+- Manual YouTube/TikTok workflow: configure a private Telegram bot in local
+  `.env` (README → Telegram setup). The clipping app delivers final solo and
+  joined MP4s and both platforms' post text when a run finishes. Library sends
+  optionally include an importable reminder calendar. No real delivery was requested
+  for a specific existing clip. Bot setup and live phone delivery require the owner's credentials.
+
 - The old Python server on `127.0.0.1:8765` rejected newer API actions. Duplicate
   stale listeners were removed; the current repo app is now running on the port.
 - Find Clips accepts a TikTok clip URL and tries to find the original YouTube
@@ -65,7 +84,7 @@ isolated temporary clips library.
 - The source-channel picker has an app-styled Unregister action. It removes that
   streamer's registered channel and clipper list from `discover.json`; generated
   clips are unaffected. A confirmation explains the scope before removal.
-- The Windows launcher probes the unregister endpoint without a channel name; if
+- The Windows launcher compares the running server's source hash; if
   it detects an older app server on port 8765, it restarts it only when the listener
   is Python running `pipeline.app` from this repository, including the earlier
   Python 3.11 launcher form.
@@ -79,6 +98,12 @@ isolated temporary clips library.
   `pipeline/app.py`, `pipeline/clip.py`, `pipeline/run.py`, and this file.
 
 ## Recent repository state
+
+- Telegram delivery uses the existing library and description templates, with
+  per-message receipts in work/ and automatic size reduction for large videos.
+  Named TELEGRAM_STREAMER_* routes override the default bot per exported channel;
+  receipts and calendars are scoped to the private bot conversation.
+  With a configured Telegram chat the Windows launcher skips Docker/Postiz.
 
 - Previous playback work is in pushed commit `46bd9a8`; source and clipper
   videos played in the browser after the iframe/proxy fixes.

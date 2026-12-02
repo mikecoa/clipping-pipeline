@@ -11,6 +11,7 @@ time) and reads its log lines to work out progress. Only listens on 127.0.0.1.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
@@ -30,6 +31,13 @@ from .export import library_root
 from .fetch import parse_ranges
 
 PAGE = Path(__file__).with_name("app.html")
+SERVER_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+def telegram_ready() -> bool:
+    from .telegram_delivery import destinations
+    load_env()
+    return any(token and chat for token, chat in destinations().values())
 
 
 class Job:
@@ -64,7 +72,11 @@ class Job:
         # settings override .env for this job (load_env never overwrites the environment)
         environ = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
                    "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", **settings}
+        if module in ("pipeline.run", "pipeline.combine"):
+            environ["TG_JOB_DELIVERY"] = "1" if telegram_ready() and env("TELEGRAM_AUTO_SEND", "1") == "1" else "0"
         with self.lock:
+            if self.running:
+                raise ValueError("A job is already running.")
             self.lines = [f"$ {' '.join(cmd[2:])}"]
             self.times = [time.time()]
             self.sections, self.mode = sections, mode
@@ -153,6 +165,13 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
     """
     if mode == "publish":
         return publish_progress(lines, sections, state)
+    if mode == "telegram":
+        count = sum(line.startswith("[telegram] delivered ") for line in lines)
+        stage = f"Telegram · {count}/{sections} clips delivered"
+        if state == "running" and count == sections:
+            stage += " · sending calendar"
+        return {"stage": stage, "percent": 100 if state == "done" else min(99, 100 * count // max(1, sections)),
+                "model": "", "clips": [], "error": lines[-1] if state == "failed" and lines else ""}
     if mode == "join":  # joining clips already in the library
         out = next((ln.removeprefix("[combine] ").strip() for ln in lines
                     if ln.startswith("[combine] ") and ln.endswith(".mp4")), "")
@@ -205,6 +224,8 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
             stage = "Joining the clips into one video" if not joined else f"Joining video {len(joined) + 1}"
         elif ln.startswith("[combine] ") and ln.endswith(".mp4"):
             joined.append(ln.removeprefix("[combine] ").strip())
+        elif ln.startswith("[telegram] "):
+            stage = "Delivering finished clips to Telegram"
         elif ln.startswith("ERROR") or re.match(r"\w+(Error|Exception): ", ln):
             error = ln
     if transcribes:
@@ -765,7 +786,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
-            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
+            self._json({"server_version": SERVER_VERSION, "auto_telegram": telegram_ready() and env("TELEGRAM_AUTO_SEND", "1") == "1",
+                        "caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "title_font": env("TITLE_FONT", "impact"),
@@ -785,7 +807,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish-info":
             try:
-                chans = postiz_channels()
+                tg = q.get("destination") == ["telegram"]
+                chans = {"configured": False, "channels": []} if tg else postiz_channels()
                 if not JOB.running:  # joined videos made before they got a clips.csv row
                     try:
                         from .combine import register_joined_files
@@ -793,7 +816,8 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:  # noqa: BLE001  csv open in Excel: next time
                         pass
                 synced = sync_postiz() if chans.get("configured") and not chans.get("error") else {}
-                self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips()})
+                self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips(),
+                            "telegram_ready": telegram_ready()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/status":
@@ -882,6 +906,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/publish":
             self._publish(self._body())
+        elif u.path == "/api/telegram":
+            if self.headers.get_content_type() != "application/json":
+                return self._json({"error": "Expected a JSON delivery plan."}, 415)
+            try:
+                self._telegram(self._body())
+            except (ValueError, TypeError, KeyError, OSError) as e:
+                self._json({"error": str(e)}, 400)
         elif u.path == "/api/join":
             self._join(self._body())
         elif u.path == "/api/edits/save":
@@ -929,6 +960,34 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
         else:
             self.send_error(404)
+
+    def _telegram(self, req: dict) -> None:
+        from datetime import datetime
+        from tempfile import NamedTemporaryFile
+        from .common import WORK
+        if JOB.running:
+            return self._json({"error": "A job is already running."}, 409)
+        if not telegram_ready():
+            raise ValueError("Set your bot token and private chat ID in .env and restart the app.")
+        clips = req["clips"]
+        if not isinstance(clips, list) or not 1 <= len(clips) <= 500:
+            raise ValueError("Select between 1 and 500 clips.")
+        if len({c["id"] for c in clips}) != len(clips):
+            raise ValueError("Select each clip once.")
+        for c in clips:
+            if not isinstance(c["title"], str) or (c.get("when") and datetime.fromisoformat(c["when"]).tzinfo is None):
+                raise ValueError("Each posting time needs a time zone.")
+        if not isinstance(req["sets"], list) or not isinstance(req["account"], str):
+            raise ValueError("Invalid delivery account.")
+        WORK.mkdir(exist_ok=True)
+        with NamedTemporaryFile(mode="w", prefix="telegram-plan-", suffix=".json", dir=WORK, encoding="utf-8", delete=False) as f:
+            json.dump(req, f)
+        try:
+            JOB.start([f.name], len(clips), "telegram", {}, module="pipeline.telegram_delivery")
+        except Exception:
+            Path(f.name).unlink(missing_ok=True)
+            raise
+        self._json({"ok": True})
 
     def _publish(self, req: dict) -> None:
         """Send the ticked clips to Postiz as drafts (or scheduled posts)."""
