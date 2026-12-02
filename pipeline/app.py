@@ -1085,6 +1085,18 @@ class Handler(BaseHTTPRequestHandler):
                              for c in req.get("clippers") or [] if c.get("url")][:60]}
             dc.save_settings(data)
             return {"ok": True}
+        if action == "unregister":
+            name = " ".join(str(req.get("name") or "").split())[:80]
+            if not name:
+                raise ValueError("Select a registered channel first.")
+            data = dc.load_settings()
+            streamers = data.get("streamers") or {}
+            if name not in streamers:
+                raise ValueError("That source channel is no longer registered.")
+            del streamers[name]
+            data["streamers"] = streamers
+            dc.save_settings(data)
+            return {"ok": True}
         if action == "clippers":  # search YouTube for channels clipping this streamer
             name = str(req.get("name") or "").strip()
             if not name:

@@ -62,6 +62,9 @@ isolated temporary clips library.
   matching and clip searches. The picker contains saved channels only; Register
   channel adds a display name and YouTube link/handle. Windah Basudara's saved URL
   is `https://www.youtube.com/@WindahBasudara`.
+- The source-channel picker has an app-styled Unregister action. It removes that
+  streamer's registered channel and clipper list from `discover.json`; generated
+  clips are unaffected. A confirmation explains the scope before removal.
 - Specific clipper controls are collapsed into an optional panel with a selected
   count; its open/closed state is remembered in browser storage.
 - The collapsed panel is labeled for the currently selected streamer, and its

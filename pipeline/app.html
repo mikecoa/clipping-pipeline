@@ -438,6 +438,8 @@
   .source-registry { display: grid; gap: 5px; margin-top: 12px; }
   .source-registry-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
   .source-registry-row .field { flex: 0 1 360px; }
+  .source-registry-row .quiet-danger { color: var(--danger, #ff6b5e); }
+  .source-registry-row .quiet-danger:disabled { opacity: .45; cursor: default; }
   .source-registry > .hint { margin: 0; }
   .tiktok-register-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 6px;
                          padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -996,6 +998,7 @@
           <select id="findStreamer"></select>
         </label>
         <button type="button" id="tiktokRegisterOpen">Register channel</button>
+        <button type="button" id="sourceUnregister" class="quiet-danger" disabled>Unregister</button>
       </div>
       <p class="hint">Select a saved channel for TikTok matching and clip searches. Register each channel once.</p>
       <div id="tiktokRegisterForm" class="tiktok-register-form" hidden>
@@ -3056,6 +3059,7 @@ function sourceChannelNames() {
 async function pickStreamer() {
   store.set("findStreamer", $("#findStreamer").value);
   const name = findName(), saved = find.settings.streamers?.[name] || {};
+  $("#sourceUnregister").disabled = !name;
   $("#findChannel").value = saved.channel_url || "";
   $("#findStreamerSummary").textContent = name || "no channel selected";
   $("#clipperToggleLabel").textContent = name ? `Clippers for ${name}` : "Specific clipper channels";
@@ -3098,6 +3102,28 @@ $("#tiktokRegisterSave").onclick = async () => {
     $("#findStatus").textContent = `${name} is registered and ready to select.`;
   } catch (e) { err.textContent = e.message; }
   finally { btn.disabled = false; }
+};
+$("#sourceUnregister").onclick = async () => {
+  const name = findName(), btn = $("#sourceUnregister");
+  if (!name || !await confirmBox(`Unregister ${name}?`,
+    `This removes ${name}'s saved source channel and clipper list. Clips already created are not affected.`,
+    "Unregister")) return;
+  btn.disabled = true;
+  try {
+    await findApi("unregister", { name });
+    find.settings = await (await fetch("/api/discover/settings")).json();
+    const names = sourceChannelNames(), sel = $("#findStreamer");
+    sel.innerHTML = "";
+    if (!names.length) sel.append(new Option("Register a channel first", ""));
+    else names.forEach((n) => sel.append(new Option(n, n)));
+    const next = names.includes("Windah Basudara") ? "Windah Basudara" : names[0] || "";
+    sel.value = next;
+    await pickStreamer();
+    $("#findStatus").textContent = `${name} was unregistered.`;
+  } catch (e) {
+    findErr(e.message);
+    btn.disabled = !findName();
+  }
 };
 function renderClippers() {
   const box = $("#clipperList");
