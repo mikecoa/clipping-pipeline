@@ -1455,6 +1455,7 @@ function draftNow() {
     url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
     speakers: $("#speakers").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
+    titleFont: $("#titleFont").value, titleBg: $("#titleBg").value, titleDesign: $("#titleDesign").value,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
     ranges: [...document.querySelectorAll("#ranges .range")].map((r) => ({
       start: r.querySelector(".start").value, end: r.querySelector(".end").value,
@@ -1481,6 +1482,7 @@ async function applyEdit(d) {
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
     set("#speakers", d.speakers); set("#transition", d.transition); set("#transLen", d.transLen);
+    set("#titleFont", d.titleFont); set("#titleBg", d.titleBg); set("#titleDesign", d.titleDesign);
     set("#title", d.title); set("#peaks", d.peaks); set("#top", d.top);
     if (d.aiTitles != null) $("#aiTitles").checked = d.aiTitles;
     groupTitles = d.groupTitles && typeof d.groupTitles === "object" ? d.groupTitles : {};
@@ -1515,17 +1517,67 @@ const editLabel = () => {
           d.mode === "ranges" ? `${n} range${n === 1 ? "" : "s"}` : d.mode === "peaks" ? "Most replayed" : "Whole video"]
     .join(" · ");
 };
-async function saveEditAs(name, auto = false) {
-  const r = await fetch("/api/edits/save", { method: "POST",
-    body: JSON.stringify({ name, auto, edit: { ...draftNow(), saved: Date.now() } }) });
-  const d = await r.json();
-  if (d.error) throw new Error(d.error);
-  return d;
+const pendingEditsKey = "pendingSavedEdits";
+function pendingEdits() {
+  try {
+    const items = JSON.parse(localStorage.getItem(pendingEditsKey) || "[]");
+    return Array.isArray(items) ? items : [];
+  } catch { return []; }
 }
+function keepPendingEdits(items) {
+  try { localStorage.setItem(pendingEditsKey, JSON.stringify(items)); return true; }
+  catch { return false; }
+}
+async function saveEditAs(name, auto = false) {
+  const item = { name, auto, edit: { ...draftNow(), saved: Date.now() } };
+  try {
+    const r = await fetch("/api/edits/save", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d;
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    const queued = pendingEdits();
+    queued.unshift({ ...item, localId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
+    if (!keepPendingEdits(queued)) throw new Error("The app disconnected, and this browser couldn't store the edit. Keep this page open and restart the app.");
+    return { savedLocally: true };
+  }
+}
+let syncingPendingEdits = false;
+async function syncPendingEdits() {
+  const items = pendingEdits();
+  if (syncingPendingEdits || !items.length) return;
+  syncingPendingEdits = true;
+  try {
+    const remaining = [...items];
+    for (const item of items) {
+      const r = await fetch("/api/edits/save", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: item.name, auto: item.auto, edit: item.edit }) });
+      const d = await r.json();
+      if (!r.ok || d.error) break;
+      remaining.shift();
+      keepPendingEdits(remaining);
+    }
+    if (remaining.length < items.length && !$("#editsPanel").hidden) {
+      $("#editsMsg").textContent = "Saved edit synced to the app.";
+      showEdits();
+    }
+  } catch { /* Retry on the next focus or timer tick. */ }
+  finally { syncingPendingEdits = false; }
+}
+window.addEventListener("focus", syncPendingEdits);
+setInterval(syncPendingEdits, 5000);
 async function showEdits() {
   const list = $("#editsList");
   let d;
-  try { d = await (await fetch("/api/edits")).json(); } catch { $("#editsMsg").textContent = "The app isn't running."; return; }
+  try { d = await (await fetch("/api/edits")).json(); }
+  catch {
+    $("#editsMsg").textContent = pendingEdits().length
+      ? "Saved edits are waiting in this browser. Start Clipping Studio.bat to sync them."
+      : "The app connection was lost. Start Clipping Studio.bat and try again.";
+    return;
+  }
   list.innerHTML = "";
   if (!d.edits.length) list.innerHTML = '<li class="hint">No saved edits yet. Starting a clip job also saves the edit it used.</li>';
   d.edits.forEach((e) => {
@@ -1579,11 +1631,14 @@ $("#openEdits").onclick = () => ($("#editsPanel").hidden ? openEdits() : closeEd
 $("#editsClose").onclick = closeEdits;
 $("#editSaveGo").onclick = async () => {
   try {
-    await saveEditAs($("#editName").value.trim() || editLabel());
-    $("#editsMsg").textContent = `Saved "${$("#editName").value.trim() || editLabel()}".`;
+    const name = $("#editName").value.trim() || editLabel();
+    const result = await saveEditAs(name);
+    $("#editsMsg").textContent = result.savedLocally
+      ? "Saved in this browser. It will sync when the app is running."
+      : `Saved "${name}".`;
     $("#editName").value = "";
-    showEdits();
-  } catch (e) { $("#editsMsg").textContent = e instanceof TypeError ? "The app isn't running." : e.message; }
+    if (!result.savedLocally) showEdits();
+  } catch (e) { $("#editsMsg").textContent = e.message; }
 };
 $("#editName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#editSaveGo").click(); });
 

@@ -22,37 +22,37 @@ isolated temporary clips library.
 
 ## Current work
 
-- The app at `http://127.0.0.1:8765/` had been served by an older system-Python
-process, which rejected the TikTok action as `Unknown action from-tiktok`.
-Verified it was idle, replaced it with this repo's `.venv` app process, and
-confirmed the current API route responds. Reload the app page to load the fixed
-UI.
+- The old Python server on `127.0.0.1:8765` rejected the new TikTok action. It
+  was replaced with this repo's `.venv` app and confirmed working; the server
+  process is no longer running now. Start `Clipping Studio.bat` to reopen the app.
 - Find Clips accepts a TikTok clip URL and tries to find the original YouTube
-moment. The user-approved example `7714506948875570439` downloaded and
-transcribed; 24 Windah uploads were checked, but no transcript match was strong
-enough to report. Never show unrelated candidates as verified matches.
-- Recovered a Pick times edit for Windah's video `45r3OyaxvFE`, saved in
-`Desktop\Clipping\edits.json` as `Recovered — GTA VI Gameplay #1 · 12 moments,
-3 joined`. It has 12 ranges and groups A/B/C inferred from the 3 existing joined
-MP4s, so the user can reopen and revise it.
-- Pick times joined groups now omit their member clips from exported files;
-ungrouped ranges still export individually. The progress summary counts the
-joined outputs and standalone clips together.
-- Title overlays have headline, pills, and plain designs; headline is the
-current default. Find Clips playback buttons identify source and clipper.
-- Current local changes are in `.env.example`, `pipeline/app.html`,
-`pipeline/app.py`, `pipeline/captions.py`, `pipeline/discover.py`,
-`pipeline/run.py`, and `HANDOFF.md`. `.env` is untouched.
+  moment. Example `7714506948875570439` downloaded and transcribed; 24 Windah
+  uploads were checked, but no transcript match was strong enough to report.
+  Do not show unrelated candidates as verified matches.
+- `Desktop\Clipping\edits.json` now has two valid saved edits: GTA #2 (13
+  ranges, restored from its previous saved snapshot) and GTA #1 (12 ranges,
+  groups A/B/C inferred from its 3 joined MP4s). A malformed blank record from
+  an earlier recovery write was removed. The #1 grouping is reconstructed and
+  should be reviewed before rerendering.
+- Manual Save now queues named snapshots in browser localStorage if the app
+  server disconnects, then retries syncing them when the server is back. Saved
+  edit snapshots also include title font, background, and design.
+- Pick times joined groups omit their member clips from exported files;
+  ungrouped ranges still export individually. Progress counts joined and solo
+  outputs together.
+- Title overlays offer headline, pills, and plain designs. Find Clips playback
+  buttons identify source and clipper.
+- Latest local changes are in `pipeline/app.html` and `HANDOFF.md`. Earlier
+  feature changes were pushed in `3cc93ef`; `.env` is untouched.
 
 ## Recent repository state
 
 - Previous playback work is in pushed commit `46bd9a8`; source and clipper
-videos played in the browser after the iframe/proxy fixes.
-- Latest local task changes are not committed yet. `.venv\Scripts\python.exe
--m compileall -q pipeline` and `git diff --check` passed. TikTok example has no
-verified match yet.
-- Check `git status` and history before editing. Never stage `.env`.
-
+  videos played in the browser after the iframe/proxy fixes.
+- Commit `3cc93ef` includes Find Clips TikTok source lookup, grouped join-only
+  exports, title designs, and the prior saved edit recovery.
+- Current Save reliability fix is uncommitted. Run a JavaScript syntax check
+  and `git diff --check` before committing. Never stage `.env`.
 ## Find Clips playback design
 
 - `playMoment()` in `pipeline/app.html` chooses YouTube's iframe player when
