@@ -1282,6 +1282,7 @@ function showTitleOptions(row, options) {
   }
   box.innerHTML = "";
   row.dataset.options = JSON.stringify(options);  // saved with the draft
+  box.hidden = !!row.querySelector(".join").dataset.group;
   if (options.length < 2) return;
   const input = row.querySelector(".clip-title");
   const mark = () => box.querySelectorAll("button").forEach((b) =>
@@ -1749,6 +1750,8 @@ function setRangeGroup(btn, g) {
   if (row) {
     row.querySelector(".title-row").hidden = !!g;
     row.querySelector(".title-err").hidden = !!g;
+    const options = row.querySelector(".title-options");
+    if (options) options.hidden = !!g;
     row.querySelector(".joined-title-note").hidden = !g;
     row.querySelector(".joined-title-note").textContent = g
       ? `Title is set once for Joined video ${g} below.` : "";
