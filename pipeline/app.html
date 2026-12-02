@@ -447,6 +447,17 @@
   .tiktok-register-form #tiktokRegisterErr { flex-basis: 100%; margin: 0; }
   #clipperBox { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
   .clipper-list { margin: 6px 0 10px; }
+  .clipper-manager { margin-top: 14px; }
+  .clipper-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+                    min-height: 44px; padding: 0 12px; text-align: left; }
+  .clipper-toggle .summary { margin-left: auto; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+  .clipper-toggle .chev { width: 16px; height: 16px; transition: transform .18s ease; }
+  .clipper-toggle[aria-expanded=true] .chev { transform: rotate(180deg); }
+  .clipper-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .clipper-panel[hidden] { display: none; }
+  .clipper-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  .clipper-panel-head p { margin: 0; }
+  #clipperEmpty { margin: 6px 0; }
   .clipper-list .target { padding-right: 4px; }
   .clipper-list .target .rm { width: 28px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--muted); }
   .clipper-list .target .rm svg.i { width: 14px; height: 14px; }
@@ -1000,18 +1011,28 @@
       </div>
     </div>
     <input type="hidden" id="findChannel">
-    <p class="hint find-or">Find other channels that clip <strong id="findStreamerSummary">this streamer</strong>:</p>
-    <div class="find-setup">
-      <button id="findClippers"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clippers</button>
-    </div>
-    <div id="clipperBox" hidden>
-      <span class="field-label">Clippers <span class="hint" id="clipperCount"></span></span>
-      <div id="clipperList" class="chips clipper-list"></div>
-      <div class="row add-clipper">
-        <label for="addClipperUrl" class="sr-only">Add a clipper channel</label>
-        <input type="text" id="addClipperUrl" placeholder="Add a channel: @handle or link">
-        <button id="addClipper"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
-        <button class="primary" id="showClips">Show their clips</button>
+    <div class="clipper-manager">
+      <button type="button" id="clipperToggle" class="clipper-toggle" aria-expanded="false" aria-controls="clipperPanel">
+        <span>Specific clipper channels</span>
+        <span class="summary" id="clipperSummary">Optional</span>
+        <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+      </button>
+      <div id="clipperPanel" class="clipper-panel" hidden>
+        <div class="clipper-panel-head">
+          <p class="hint">Find or add channels that clip <strong id="findStreamerSummary">this streamer</strong>.</p>
+          <button id="findClippers"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clippers</button>
+        </div>
+        <div id="clipperBox">
+          <span class="field-label">Clippers <span class="hint" id="clipperCount"></span></span>
+          <p id="clipperEmpty" class="hint" hidden>No clipper channels saved for this streamer yet.</p>
+          <div id="clipperList" class="chips clipper-list"></div>
+          <div class="row add-clipper">
+            <label for="addClipperUrl" class="sr-only">Add a clipper channel</label>
+            <input type="text" id="addClipperUrl" placeholder="Add a channel: @handle or link">
+            <button id="addClipper"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
+            <button class="primary" id="showClips">Show their clips</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="findBarWrap" hidden>
@@ -3075,9 +3096,10 @@ $("#tiktokRegisterSave").onclick = async () => {
 function renderClippers() {
   const box = $("#clipperList");
   box.innerHTML = "";
-  $("#clipperBox").hidden = !find.clippers.length;
   const on = find.clippers.filter((c) => c.on).length;
   $("#clipperCount").textContent = find.clippers.length ? `(${on} of ${find.clippers.length} ticked)` : "";
+  $("#clipperSummary").textContent = find.clippers.length ? `${on} of ${find.clippers.length} selected` : "Optional";
+  $("#clipperEmpty").hidden = !!find.clippers.length;
   find.clippers.forEach((c, i) => {
     const lab = document.createElement("label");
     lab.className = "target";
@@ -3095,6 +3117,14 @@ function renderClippers() {
   });
   $("#showClips").disabled = !on;
 }
+
+function setClipperPanel(open) {
+  $("#clipperPanel").hidden = !open;
+  $("#clipperToggle").setAttribute("aria-expanded", String(!!open));
+  store.set("findClippersOpen", !!open);
+}
+$("#clipperToggle").onclick = () => setClipperPanel($("#clipperPanel").hidden);
+setClipperPanel(store.get("findClippersOpen", false));
 
 $("#findStreamer").addEventListener("change", pickStreamer);
 $("#findChannel").addEventListener("change", saveFind);

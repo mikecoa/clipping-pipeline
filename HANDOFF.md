@@ -62,6 +62,8 @@ isolated temporary clips library.
   matching and clip searches. The picker contains saved channels only; Register
   channel adds a display name and YouTube link/handle. Windah Basudara's saved URL
   is `https://www.youtube.com/@WindahBasudara`.
+- Specific clipper controls are collapsed into an optional panel with a selected
+  count; its open/closed state is remembered in browser storage.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,
