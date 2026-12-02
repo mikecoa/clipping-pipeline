@@ -3265,6 +3265,9 @@ async function playMoment(card, videoId, start, end, label, row) {
   head.append(Object.assign(document.createElement("span"), { textContent: label }), close);
   const frame = Object.assign(document.createElement("div"), { className: "fplayer-frame" });
   const slot = document.createElement("div");
+  // The iframe API sizes its player relative to this host; without an explicit
+  // height the empty host collapses to 0px even though the outer frame is 16:9.
+  slot.style.cssText = "width:100%;height:100%";
   frame.append(slot);
   box.append(head, frame);
   card.querySelector(".fresult").prepend(box);
@@ -3282,12 +3285,21 @@ async function playMoment(card, videoId, start, end, label, row) {
     v.addEventListener("loadedmetadata", () => { v.currentTime = start; });
     v.addEventListener("timeupdate", () => { if (v.currentTime >= end) v.pause(); });
     v.addEventListener("error", async () => {
-      // most often an age-restricted video and an expired YouTube sign-in: say so
-      let why = "Couldn't play this video here.";
+      // Ask the proxy first: <video> hides the body of a failed stream response.
+      let why = "";
       try {
+        const s = await (await fetch("/api/stream-error?id=" + encodeURIComponent(videoId))).json();
+        if (s.error) why = s.error;
+      } catch {}
+      if (!why) try {
         const d = await (await fetch("/api/info?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + videoId))).json();
         if (d.error) why = d.error;
       } catch {}
+      if (!why) {
+        const codes = { 1: "playback was aborted", 2: "a network error interrupted playback",
+          3: "the browser couldn't decode this video", 4: "the video format isn't supported here" };
+        why = "Couldn't play this video here" + (v.error?.code ? `: ${codes[v.error.code] || `media error ${v.error.code}`}.` : ".");
+      }
       frame.innerHTML = "";
       frame.append(Object.assign(document.createElement("p"), { className: "fplayer-err", textContent: why }));
     });

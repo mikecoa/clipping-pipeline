@@ -555,6 +555,7 @@ def update_clips(updates: list[dict]) -> None:
 # video id -> (direct URL of a single file with picture and sound, headers, time found).
 # YouTube's links expire after a few hours, so they're looked up again after 4.
 _streams: dict[str, tuple[str, dict, float]] = {}
+_stream_errors: dict[str, str] = {}
 
 
 def _remember_stream(info: dict) -> None:
@@ -728,6 +729,9 @@ class Handler(BaseHTTPRequestHandler):
             self._media(unquote(u.path.removeprefix("/media/")))
         elif u.path == "/api/stream":
             self._stream(q.get("id", [""])[0])
+        elif u.path == "/api/stream-error":
+            vid = q.get("id", [""])[0]
+            self._json({"error": _stream_errors.get(vid, "")})
         elif u.path == "/api/discover/settings":
             from .discover import load_settings
             from collections import Counter
@@ -1051,17 +1055,28 @@ class Handler(BaseHTTPRequestHandler):
         if not re.fullmatch(r"[\w-]{11}", video_id or ""):
             return self.send_error(400)
         try:
-            src, headers = stream_source(video_id)
-            if self.headers.get("Range"):
-                headers = {**headers, "Range": self.headers["Range"]}
-            r = requests.get(src, headers=headers, stream=True, timeout=30)
-            if r.status_code == 403:  # the link expired early: look it up again
-                _streams.pop(video_id, None)
-                src, headers2 = stream_source(video_id)
-                r = requests.get(src, headers={**headers2, **({"Range": self.headers["Range"]}
-                                 if self.headers.get("Range") else {})}, stream=True, timeout=30)
+            r = None
+            for attempt in range(2):
+                src, headers = stream_source(video_id)
+                if self.headers.get("Range"):
+                    headers = {**headers, "Range": self.headers["Range"]}
+                r = requests.get(src, headers=headers, stream=True, timeout=30)
+                if r.status_code != 403 or attempt:
+                    break
+                r.close()
+                _streams.pop(video_id, None)  # signed YouTube URL expired early
+            if r is None:
+                raise RuntimeError("YouTube did not return a video stream.")
+            if r.status_code not in (200, 206, 416):
+                detail = f"YouTube returned HTTP {r.status_code} while opening the video."
+                _stream_errors[video_id] = detail
+                r.close()
+                return self._json({"error": detail}, 502)
+            _stream_errors.pop(video_id, None)
         except Exception as e:  # noqa: BLE001
-            return self.send_error(502, str(e)[:200])
+            detail = str(e)[:300] or "Could not open the YouTube video stream."
+            _stream_errors[video_id] = detail
+            return self._json({"error": detail}, 502)
         self.send_response(r.status_code)
         for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
             if r.headers.get(h):
