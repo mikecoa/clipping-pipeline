@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import tempfile
 import time
 import urllib.parse
 from collections import Counter, defaultdict
@@ -26,6 +28,8 @@ from .common import WORK, env
 
 CACHE = WORK / "_discover"
 LINK = re.compile(r"(?:youtube\.com/(?:watch\?v=|live/|shorts/)|youtu\.be/)([\w-]{11})([^\s]*)")
+TIKTOK_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+             "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
 
 
 # --- small helpers -----------------------------------------------------------
@@ -281,8 +285,9 @@ def frame_titles(video_id: str, times: list[float], log=print) -> dict[str, str]
 
 
 # --- candidates and the whole search -----------------------------------------
-def _recent_uploads(channel_url: str, before: float | None, limit: int, log) -> list[str]:
-    """Ids of the channel's streams and videos posted up to 30 days before `before`."""
+def _recent_uploads(channel_url: str, before: float | None, limit: int, log,
+                    days: int = 90) -> list[str]:
+    """Recent channel video ids before `before`, with enough history for old clips."""
     ids: list[str] = []
     for tab in ("streams", "videos"):
         try:
@@ -299,7 +304,7 @@ def _recent_uploads(channel_url: str, before: float | None, limit: int, log) -> 
         ts = d.get("timestamp")
         if before and ts and ts > before + 3600:
             continue  # posted after the clip
-        if before and ts and ts < before - 30 * 86400:
+        if before and ts and ts < before - days * 86400:
             continue
         if d["words"]:
             out.append(vid)
@@ -308,22 +313,124 @@ def _recent_uploads(channel_url: str, before: float | None, limit: int, log) -> 
     return out
 
 
+def _search_channel_sources(channel_url: str, query: str, before: float | None,
+                            min_duration: float = 0, limit: int = 40) -> list[str]:
+    """Find older source uploads by topic, restricted to the chosen YouTube channel."""
+    try:
+        entries = _flat(f"{channel_url}/videos", 1)
+        channel_id = next((e.get("channel_id") for e in entries if e.get("channel_id")), "")
+        if not channel_id:
+            m = re.search(r"/channel/(UC[\w-]{22})", channel_url)
+            channel_id = m.group(1) if m else ""
+        if not channel_id:
+            return []  # never let a failed channel lookup fall back to global results
+        channel_name = next((e.get("channel") or e.get("uploader") for e in entries
+                             if e.get("channel") or e.get("uploader")), "")
+        query = " ".join(x for x in (channel_name, query) if x).strip()
+        if not query:
+            return []
+        results = _cached("search", f"source-search:{channel_id}:{query}", 2 * 3600,
+                          lambda: _flat(f"ytsearch{limit}:{query}", limit))
+        ids = []
+        for e in results:
+            if channel_id and e.get("channel_id") != channel_id:
+                continue
+            if float(e.get("duration") or 0) <= min_duration:
+                continue
+            ts = e.get("timestamp") or e.get("release_timestamp")
+            date = e.get("upload_date")
+            if not ts and date and re.fullmatch(r"\d{8}", date):
+                ts = time.mktime(time.strptime(date, "%Y%m%d"))
+            if before and ts and ts > before + 3600:
+                continue
+            ids.append(e["id"])
+        return ids
+    except Exception:  # noqa: BLE001  channel search is an optional fallback
+        return []
+
+
+def _asr_words(url: str, cache_key: str, log=print) -> list[list]:
+    """Locally transcribe a short clip when its host has no usable captions."""
+    cache = CACHE / "transcripts" / f"{cache_key}.json"
+    if cache.exists():
+        try:
+            return json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    from .captions import find_ffmpeg
+    from .fetch import _section_opts
+    import yt_dlp
+
+    with tempfile.TemporaryDirectory(prefix="discover-") as tmp:
+        base = Path(tmp) / "clip.%(ext)s"
+        opts = {**_section_opts(), "quiet": True, "no_warnings": True,
+                "format": "bestaudio/best", "outtmpl": str(base), "overwrites": True}
+        if "tiktok.com/" in url.lower():
+            opts["http_headers"] = {**opts.get("http_headers", {}), "User-Agent": TIKTOK_UA}
+        with yt_dlp.YoutubeDL(opts) as y:
+            y.download([url])
+        media = next((p for p in Path(tmp).glob("clip.*") if p.stem == "clip" and p.suffix != ".part"), None)
+        if not media:
+            raise RuntimeError("TikTok did not provide a downloadable audio track.")
+        wav = Path(tmp) / "clip.wav"
+        subprocess.run([find_ffmpeg(), "-y", "-loglevel", "error", "-i", str(media),
+                        "-vn", "-ac", "1", "-ar", "16000", str(wav)],
+                       check=True, timeout=180, capture_output=True)
+        # On Windows, torch must be loaded before faster-whisper so CUDA libraries resolve.
+        import torch
+        from faster_whisper import WhisperModel
+        cuda = torch.cuda.is_available()
+        model_size = env("WHISPER_MODEL", "auto")
+        if model_size == "auto":
+            model_size = "large-v3" if cuda else "small"
+        log(f"  transcribing the clip locally with Whisper {model_size}")
+        model = WhisperModel(model_size, device="cuda" if cuda else "cpu",
+                             compute_type="float16" if cuda else "int8")
+        prompt = env("TRANSCRIBE_PROMPT", "").strip() or None
+        segments, _ = model.transcribe(str(wav), word_timestamps=True, vad_filter=True,
+                                       initial_prompt=prompt)
+        words = [[round(w.start, 2), n] for seg in segments for w in (seg.words or [])
+                 if (n := _norm(w.word))]
+        del model
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+    return words
+
+
 def find_source(video_id: str, streamer_url: str = "", log=print) -> dict:
     """The clip's details plus `parts` (see match), with each part's source title."""
     clip = details(video_id)
     result = {k: clip[k] for k in ("id", "title", "channel", "duration", "views", "upload_date")}
     result.update(parts=[], note="")
     if not clip["words"]:
-        result["note"] = "This clip has no YouTube captions, so its words can't be matched."
+        try:
+            log("  the clip has no captions: using local Whisper transcription")
+            clip["words"] = _asr_words(f"https://www.youtube.com/watch?v={video_id}", video_id, log)
+        except Exception as e:  # noqa: BLE001
+            result["note"] = f"This clip has no captions and local transcription failed: {str(e)[:180]}"
+            _read_titles(result, log)
+            return result
+    if len(clip["words"]) < N + 2:
+        result["note"] = "Not enough recognizable speech in this clip to match a source."
         _read_titles(result, log)
         return result
     cands = [l["id"] for l in clip["links"]][:12]
     via = "linked in the description"
-    if not cands and streamer_url:
-        log(f"  no source linked: checking the streamer's recent streams")
-        cands = _recent_uploads(_channel_url(streamer_url), clip.get("timestamp"),
-                                int(env("DISCOVER_CANDIDATES", "8")), log)
+    if streamer_url:
+        log("  checking recent streams and searching the selected channel by topic")
+        base = _channel_url(streamer_url)
+        cands += _recent_uploads(base, clip.get("timestamp"),
+                                 max(24, int(env("DISCOVER_CANDIDATES", "24"))), log, days=180)
+        tokens = [_norm(w) for w in re.findall(r"[\w]+", clip["title"].lower())]
+        if "gta" in tokens and any(t in tokens for t in ("vi", "6")):
+            topic = "GTA VI"
+        else:
+            common = {"momen", "kocak", "lucu", "windah", "basudara", "short", "shorts", "clip", "clips",
+                      "part", "gameplay", "episode", "the", "dan", "yang", "di", "ini", "itu"}
+            topic = " ".join(dict.fromkeys(t for t in tokens if len(t) > 2 and t not in common))[:80]
+        cands += _search_channel_sources(base, topic, clip.get("timestamp"), clip["duration"], limit=25)
         via = "the streamer's recent streams"
+    cands = list(dict.fromkeys(cands))[:50]
     sources = []
     for vid in cands:
         try:
@@ -348,6 +455,69 @@ def find_source(video_id: str, streamer_url: str = "", log=print) -> dict:
         result["note"] = f"No matching moment found in {len(sources)} video(s) {via}."
     _read_titles(result, log)
     return result
+
+
+def tiktok_source(url: str, streamer_url: str, log=print) -> dict:
+    """Match a TikTok clip's audio against a streamer's YouTube captions."""
+    import yt_dlp
+    if not re.search(r"(?:www\.)?tiktok\.com/", url, re.I):
+        raise ValueError("Paste a TikTok video link.")
+    opts = {**_flat_opts(1), "extract_flat": False, "skip_download": True,
+            "http_headers": {"User-Agent": TIKTOK_UA}}
+    with yt_dlp.YoutubeDL(opts) as y:
+        info = y.extract_info(url, download=False) or {}
+    clip_id = str(info.get("id") or "")
+    if not re.fullmatch(r"\d{15,22}", clip_id):
+        raise RuntimeError("Couldn't read this TikTok video's details. Check that the link is public.")
+    title = str(info.get("title") or "")
+    duration = float(info.get("duration") or 0)
+    timestamp = info.get("release_timestamp") or info.get("timestamp")
+    words = _asr_words(url, f"tiktok-{clip_id}", log)
+    if len(words) < N + 2:
+        raise RuntimeError("There isn't enough clear speech in this TikTok clip to find a match.")
+    tags = [t.lower() for t in re.findall(r"#([\w]+)", title)]
+    query_words = [w for w in re.findall(r"[\w]+", title.lower())
+                   if len(w) > 2 and w not in {"windah", "basudara", "jir", "bang", "di", "dan", "yang", "the",
+                                               "anaknya", "muncul", "satu", "universitas", "dengan", "ini", "itu"}]
+    topics = []
+    if any(t in ("gtavi", "gta6", "gta") for t in tags) or "gta vi" in title.lower() or "gta 6" in title.lower():
+        topics.append("GTA VI")
+    topics.extend(t for t in tags if t not in ("duniagames", "windahbasudara", "gtavi", "gta6", "gta"))
+    query = " ".join(dict.fromkeys((topics + query_words)[:6]))
+    candidates: list[str] = []
+    if streamer_url:
+        base = _channel_url(streamer_url)
+        candidates.extend(_recent_uploads(base, timestamp, max(24, int(env("DISCOVER_CANDIDATES", "24"))), log,
+                                          days=180))
+        # Also search the channel by words from the TikTok caption: older streams can
+        # fall outside a channel's first page of recent uploads.
+        candidates.extend(_search_channel_sources(base, query, timestamp, duration, limit=40))
+    else:
+        raise ValueError("Choose the streamer and set their YouTube channel first.")
+    candidates = list(dict.fromkeys(candidates))[:50]
+    found = []
+    clip = {"duration": duration, "words": words}
+    for k, video_id in enumerate(candidates, 1):
+        log(f"  checking YouTube source {k} of {len(candidates)}")
+        try:
+            source = details(video_id)
+        except Exception as e:  # noqa: BLE001
+            log(f"  {video_id}: {str(e)[:100]}")
+            continue
+        if source["duration"] <= duration or not source["words"]:
+            continue
+        if timestamp and source.get("timestamp") and source["timestamp"] > timestamp + 3600:
+            continue
+        for part in match(clip, [source]):
+            part.update(source_title=source["title"], source_channel=source["channel"],
+                        source_duration=source["duration"])
+            found.append({"source_id": video_id, "source_title": source["title"],
+                          "source_channel": source["channel"], "start": part["start"],
+                          "end": part["end"], "score": part["score"]})
+    found.sort(key=lambda x: (-x["score"], -(x["end"] - x["start"])))
+    return {"id": clip_id, "title": title, "channel": info.get("channel") or info.get("uploader") or "TikTok",
+            "duration": duration, "checked": len(candidates), "matches": found[:8],
+            "note": "" if found else "No transcript match yet. Check the selected streamer channel and try refreshing; this TikTok may have little clear speech or its source video may lack captions."}
 
 
 def _read_titles(result: dict, log) -> None:

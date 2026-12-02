@@ -213,10 +213,10 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
     done = downloads + max(renders, exports) + exports * 2
     pct = 100 if state == "done" else min(99, round(100 * done / (sections * 4)))
     if state == "done":
-        stage = f"Done — {len(clips)} clip(s) in your Clipping folder"
-        if joined:
-            stage += ", plus one joined video" if len(joined) == 1 else f", plus {len(joined)} joined videos"
-    made = len(clips)
+        made = len(clips) + len(joined)
+        stage = f"Done — {made} video(s) in your Clipping folder"
+    else:
+        made = len(clips)
     if state == "done" and joined:
         clips = [*joined, *clips]
     elif state == "cancelled":
@@ -356,6 +356,57 @@ class SourceScan:
 
 
 SOURCE_SCAN = SourceScan()
+
+
+class TikTokSourceScan:
+    """Finds likely YouTube sources for a TikTok clip in a background worker."""
+
+    def __init__(self) -> None:
+        self.video_id = ""
+        self.step = ""
+        self.error = ""
+        self.thread: threading.Thread | None = None
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def start(self, video_id: str, url: str, streamer_url: str, refresh: bool) -> None:
+        from .discover import CACHE
+        if self.busy:
+            return
+        self.video_id, self.step, self.error = video_id, "starting", ""
+        path = CACHE / "tiktoksource" / f"{video_id}.json"
+        if path.exists() and not refresh:
+            self.step = ""
+            return
+
+        def run() -> None:
+            from .discover import tiktok_source
+            try:
+                result = tiktok_source(url, streamer_url, log=lambda m: setattr(self, "step", m))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001  yt-dlp / Whisper / source search
+                self.error = str(e)[:300]
+            self.step = ""
+
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
+    def status(self, video_id: str) -> dict:
+        from .discover import CACHE
+        path = CACHE / "tiktoksource" / f"{video_id}.json"
+        if self.busy and self.video_id == video_id:
+            return {"state": "working", "step": self.step}
+        if self.error and self.video_id == video_id:
+            return {"state": "error", "error": self.error}
+        if path.exists():
+            return {"state": "done", **json.loads(path.read_text(encoding="utf-8"))}
+        return {"state": "busy" if self.busy else "none", "step": self.step}
+
+
+TIKTOK_SCAN = TikTokSourceScan()
 
 
 def earlier_clips(video_id: str) -> dict:
@@ -688,12 +739,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif u.path == "/api/config":
-            from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
+            from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
             self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
-                        "title_font": env("TITLE_FONT", "segoe"),
-                        "title_background": env("TITLE_BACKGROUND", "white"),
+                        "title_font": env("TITLE_FONT", "impact"),
+                        "title_background": env("TITLE_BACKGROUND", "dark"),
+                        "title_design": env("TITLE_DESIGN", "headline"),
+                        "title_designs": [{"id": k, "label": v} for k, v in TITLE_DESIGNS.items()],
                         "title_fonts": [{"id": k, "label": v[0], "family": v[1], "bold": v[2]}
                                         for k, v in TITLE_FONTS.items()],
                         "title_backgrounds": [{"id": k, "label": v[0], "pill": v[1], "text": v[2],
@@ -894,11 +947,13 @@ class Handler(BaseHTTPRequestHandler):
             secs = 0
         if 0.1 <= secs <= 2:
             settings["COMBINE_FADE_SECONDS"] = f"{secs:g}"
-        from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
+        from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
         if req.get("title_font") in TITLE_FONTS:
             settings["TITLE_FONT"] = req["title_font"]
         if req.get("title_background") in TITLE_BACKGROUNDS:
             settings["TITLE_BACKGROUND"] = req["title_background"]
+        if req.get("title_design") in TITLE_DESIGNS:
+            settings["TITLE_DESIGN"] = req["title_design"]
         JOB.start(args, 1, "join", settings, module="pipeline.combine")
         self._json({"ok": True})
 
@@ -967,11 +1022,13 @@ class Handler(BaseHTTPRequestHandler):
             secs = 0
         if req.get("combine") and 0.1 <= secs <= 2:
             settings["COMBINE_FADE_SECONDS"] = f"{secs:g}"
-        from .captions import TITLE_BACKGROUNDS, TITLE_FONTS
+        from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
         if req.get("title_font") in TITLE_FONTS:
             settings["TITLE_FONT"] = req["title_font"]
         if req.get("title_background") in TITLE_BACKGROUNDS:
             settings["TITLE_BACKGROUND"] = req["title_background"]
+        if req.get("title_design") in TITLE_DESIGNS:
+            settings["TITLE_DESIGN"] = req["title_design"]
         if isinstance(req.get("ai_titles"), bool):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
@@ -1042,6 +1099,19 @@ class Handler(BaseHTTPRequestHandler):
             return {"video_id": vid, **SOURCE_SCAN.status(vid)}
         if action == "from-source-status":
             return SOURCE_SCAN.status(str(req.get("video_id") or ""))
+        if action == "from-tiktok":
+            url = str(req.get("url") or "").strip()
+            m = re.search(r"tiktok\.com/@[^/]+/video/(\d{15,22})", url, re.I)
+            if not m:
+                raise ValueError("Paste a public TikTok video link.")
+            video_id = m.group(1)
+            if TIKTOK_SCAN.busy and TIKTOK_SCAN.video_id != video_id:
+                raise ValueError("Still checking another TikTok clip; try again when it's done.")
+            TIKTOK_SCAN.start(video_id, url, str(req.get("streamer_url") or "").strip(),
+                              bool(req.get("refresh")))
+            return {"video_id": video_id, **TIKTOK_SCAN.status(video_id)}
+        if action == "from-tiktok-status":
+            return TIKTOK_SCAN.status(str(req.get("video_id") or ""))
         if action == "find":  # queue source lookups
             FINDER.add([str(x) for x in req.get("ids") or []][:200], str(req.get("streamer_url") or ""),
                        bool(req.get("refresh")))

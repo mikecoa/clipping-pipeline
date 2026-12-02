@@ -165,6 +165,13 @@
   /* a little larger than in the video, so the style is easy to judge */
   #titlePreview span { display: block; max-width: 100%; font-size: 8.4cqw; line-height: 1.08; white-space: nowrap; }
   #titlePreview.pill span { padding: 1.7cqw 4.6cqw; border-radius: 3.4cqw; box-shadow: 0 .8cqw 2.4cqw rgba(0, 0, 0, .45); }
+  #titlePreview.headline .title-card { display: grid; gap: .7cqw; max-width: 100%; padding: 3.2cqw 3.8cqw;
+    border-radius: 3.8cqw; border: .8cqw solid transparent;
+    background: linear-gradient(var(--title-card-bg, rgba(18, 17, 26, .94)), var(--title-card-bg, rgba(18, 17, 26, .94))) padding-box,
+      linear-gradient(125deg, #56e6ff, #a66bff 52%, #ff55cf) border-box;
+    box-shadow: 0 1.2cqw 3cqw rgba(0, 0, 0, .55), 0 .6cqw 0 #d542bd; }
+  #titlePreview.headline span { text-shadow: 0 .35cqw .8cqw rgba(0,0,0,.5); }
+  #titlePreview.plain span { padding: 0; background: none; border-radius: 0; }
   .trans-row { gap: 12px; }
   .range-tools #clearRanges { margin-left: auto; }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px;
@@ -455,7 +462,7 @@
   .fsrc-head .name { flex: 1 1 220px; min-width: 0; }
   .fsrc-head .name strong { overflow-wrap: anywhere; }
   .fsrc-head button { min-height: 34px; padding: 4px 12px; font-size: .875rem; }
-  .fpart { display: grid; grid-template-columns: 26px 34px 76px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  .fpart { display: grid; grid-template-columns: 26px max-content minmax(0, 1fr) auto; gap: 8px; align-items: center;
            padding: 4px 0; border-top: 1px solid var(--line); font-size: .875rem; }
   .fpart .ftick { display: flex; }
   .fpart { cursor: pointer; border-radius: 6px; }
@@ -465,12 +472,16 @@
   input[type=checkbox]:indeterminate { background: var(--accent); border-color: var(--accent);
     background-image: linear-gradient(var(--on-accent), var(--on-accent)); background-size: 10px 2px;
     background-repeat: no-repeat; background-position: center; }
-  .fpart .fplay { width: 34px; min-height: 34px; padding: 0; }
-  .fpart.playing .fplay { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .fpart button.num { justify-self: start; min-height: 30px; padding: 2px 6px; border: 0; border-radius: 6px;
-                      background: none; color: var(--muted); font: inherit; font-size: .8125rem; cursor: pointer;
-                      white-space: nowrap; }
-  .fpart button.num:hover { color: var(--accent); text-decoration: underline; }
+  .fpart .fplay-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fpart.playing[data-player-kind="source"] .fplaysource,
+  .fpart.playing[data-player-kind="clipper"] .fplayclip { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .fpart button.fplayclip { justify-self: start; display: inline-flex; align-items: center; gap: 6px;
+                            min-height: 32px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 8px;
+                            background: var(--surface-2); color: var(--text); font: inherit; font-size: .75rem;
+                            font-weight: 650; cursor: pointer; white-space: nowrap; }
+  .fpart button.fplayclip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .fpart button.fplayclip:disabled { cursor: default; opacity: .65; }
+  .fpart button.fplayclip svg { width: 13px; height: 13px; }
   .fplayer { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000;
              max-width: 640px; }
   .fplayer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px;
@@ -497,10 +508,10 @@
     .fclip .thumb { grid-row: span 3; }
     .fclip .ftitle, .fclip .fmeta, .fclip .factions { grid-column: 2; }
     .fclip .fresult { grid-column: 1 / -1; }
-    .fpart { grid-template-columns: 26px 34px minmax(0, 1fr); }
-    .fpart button.num { grid-column: 3; grid-row: 1; justify-self: end; }
-    .fpart .t { grid-column: 2 / -1; }
-    .fpart .tags { grid-column: 2 / -1; justify-content: flex-start; }
+    .fpart { grid-template-columns: 26px minmax(0, 1fr); }
+    .fpart .fplay-actions { grid-column: 2; grid-row: 1; }
+    .fpart .t { grid-column: 2; grid-row: 2; }
+    .fpart .tags { grid-column: 2; grid-row: 3; justify-content: flex-start; }
   }
   .publish-section .section-head { display: flex; align-items: flex-start; justify-content: space-between;
                                    gap: 12px; margin-bottom: 16px; }
@@ -845,13 +856,16 @@
               <div class="title-look-grid">
                 <div class="title-preview" aria-hidden="true"><div id="titlePreview"></div></div>
                 <div class="title-look-picks">
+                  <label class="field">Design
+                    <select id="titleDesign"></select>
+                  </label>
                   <label class="field">Font
                     <select id="titleFont"></select>
                   </label>
                   <label class="field">Background
                     <select id="titleBg"></select>
                   </label>
-                  <p class="hint">For clip titles and the joined video's title.</p>
+              <p class="hint">A framed headline is shown over the opening 3 seconds. Choose a font and card color to fit it.</p>
                 </div>
               </div>
             </div>
@@ -927,14 +941,14 @@
       </span>
       <button class="primary" id="findQueryGo">Search clips</button>
     </div>
-    <p class="hint find-or">Or find the clips made from one video, e.g. one of the streamer's past streams:</p>
+    <p class="hint find-or">Or paste a YouTube stream to find clips of it, or a TikTok clip to find its original YouTube moment:</p>
     <div class="find-query">
       <span class="search">
         <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>
-        <input type="text" id="findSourceUrl" placeholder="Paste a stream or video link" autocomplete="off"
-               aria-label="Link of the video to find clips of">
+        <input type="text" id="findSourceUrl" placeholder="Paste a YouTube video or TikTok clip link" autocomplete="off"
+               aria-label="YouTube source video or TikTok clip link">
       </span>
-      <button id="findSourceGo">Find clips of this video</button>
+      <button id="findSourceGo">Find clips or original source</button>
     </div>
     <p class="hint find-or">Or follow the channels that clip a streamer:</p>
     <div class="find-setup">
@@ -1856,6 +1870,7 @@ $("#start").onclick = async () => {
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
                  title_font: $("#titleFont").value, title_background: $("#titleBg").value,
+                 title_design: $("#titleDesign").value,
                  show_title: $("#showTitle").checked, title: $("#title").value.trim(),
                  peaks: +$("#peaks").value, top: +$("#top").value, ranges: rangesSpec() };
   let d;
@@ -2585,7 +2600,7 @@ $("#joinGo").onclick = async () => {
       clip_ids: list.map((c) => c.clip_id), transition: $("#joinTransition").value,
       transition_seconds: +$("#transLen").value, caption: $("#joinCaption").value.trim(),
       title: $("#joinTitle").value.trim(), title_font: $("#titleFont").value,
-      title_background: $("#titleBg").value }) })).json();
+      title_background: $("#titleBg").value, title_design: $("#titleDesign").value }) })).json();
     if (d.error) throw new Error(d.error);
   } catch (e) { $("#pubErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message; return; }
   $("#joinForm").hidden = true;
@@ -2952,20 +2967,97 @@ function findVisible() {
 }
 // --- clips made from one video (e.g. a past stream) ---
 let srcPoll = null;
+let tiktokPoll = null;
+const isTikTokUrl = (url) => /tiktok\.com\/@[^/]+\/video\/\d+/i.test(url);
+function syncSourceButton() {
+  const tiktok = isTikTokUrl($("#findSourceUrl").value.trim());
+  $("#findSourceGo").textContent = tiktok ? "Find original YouTube video" : "Find clips of this video";
+}
+$("#findSourceUrl").addEventListener("input", syncSourceButton);
 $("#findSourceGo").onclick = () => scanSource(false);
 $("#findSourceUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") scanSource(false); });
 async function scanSource(refresh) {
   findErr("");
   const url = $("#findSourceUrl").value.trim();
-  if (!url) return findErr("Paste the link of a stream or video.");
+  if (!url) return findErr("Paste a YouTube stream or TikTok clip link.");
   $("#findSourceGo").disabled = true;
   try {
-    const d = await findApi("from-source", { url, refresh,
-      clippers: find.clippers.filter((c) => c.on).map((c) => c.url) });
-    find.source = d.video_id;
-    srcProgress(d);
+    if (isTikTokUrl(url)) {
+      clearTimeout(srcPoll);
+      const d = await findApi("from-tiktok", { url, refresh, streamer_url: $("#findChannel").value.trim() });
+      find.tiktokSource = d.video_id;
+      tiktokProgress(d);
+    } else {
+      clearTimeout(tiktokPoll);
+      const d = await findApi("from-source", { url, refresh,
+        clippers: find.clippers.filter((c) => c.on).map((c) => c.url) });
+      find.source = d.video_id;
+      srcProgress(d);
+    }
   } catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
 }
+function tiktokProgress(d) {
+  clearTimeout(tiktokPoll);
+  if (d.state === "working" || d.state === "busy") {
+    $("#findStatus").textContent = `Finding the original stream: ${d.step || "starting"}…`;
+    tiktokPoll = setTimeout(async () => {
+      try { tiktokProgress(await findApi("from-tiktok-status", { video_id: find.tiktokSource })); }
+      catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
+    }, 1500);
+    return;
+  }
+  $("#findSourceGo").disabled = false;
+  if (d.state === "error") { findErr(d.error); $("#findStatus").textContent = ""; return; }
+  if (d.state !== "done") return;
+  showTikTokSource(d);
+}
+function showTikTokSource(d) {
+  const box = $("#srcMoments");
+  box.innerHTML = "";
+  box.hidden = false;
+  const head = document.createElement("div");
+  head.className = "sm-body";
+  head.append(Object.assign(document.createElement("div"), { className: "ftitle", textContent: "Original YouTube source" }),
+    Object.assign(document.createElement("div"), { className: "fmeta", textContent: `${d.channel}: ${d.title} · ${d.checked} stream${d.checked === 1 ? "" : "s"} checked` }));
+  box.append(head);
+  const list = document.createElement("div");
+  list.className = "find-clips";
+  box.append(list);
+  if (!d.matches.length) {
+    list.append(Object.assign(document.createElement("p"), { className: "fsrc-note", textContent: d.note || "No source match found." }));
+  }
+  d.matches.forEach((m, i) => {
+    const card = document.createElement("div");
+    card.className = "fclip";
+    const body = document.createElement("div");
+    body.className = "fbody";
+    const name = document.createElement("a");
+    name.className = "ftitle";
+    name.href = `https://www.youtube.com/watch?v=${encodeURIComponent(m.source_id)}&t=${Math.floor(m.start)}s`;
+    name.target = "_blank"; name.rel = "noopener";
+    name.textContent = m.source_title;
+    const meta = Object.assign(document.createElement("div"), { className: "fmeta",
+      textContent: `${m.source_channel} · ${fmt(m.start)}–${fmt(m.end)} · ${Math.round(m.score * 100)}% transcript match` });
+    const result = document.createElement("div"); result.className = "fresult";
+    const row = document.createElement("div"); row.className = "fpart";
+    const play = Object.assign(document.createElement("button"), { type: "button", className: "fplayclip fplaysource" });
+    play.innerHTML = ico("play") + `Play original · ${fmt(m.start)}`;
+    play.setAttribute("aria-label", `Play original YouTube moment ${fmt(m.start)} to ${fmt(m.end)}`);
+    play.onclick = () => playMoment(card, m.source_id, m.start, m.end,
+      `Original stream · ${fmt(m.start)}–${fmt(m.end)}`, row);
+    const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Add moment to Pick times" });
+    add.onclick = () => addFoundParts(m.source_id, [{ start: m.start, end: m.end }], { title: m.source_title });
+    row.append(play, add);
+    result.append(row);
+    body.append(name, meta, result);
+    card.append(body);
+    list.append(card);
+  });
+  $("#findStatus").textContent = d.matches.length
+    ? `Found ${d.matches.length} likely source moment${d.matches.length === 1 ? "" : "s"}. Check the top match against the TikTok clip.`
+    : d.note;
+}
+syncSourceButton();
 function srcProgress(d) {
   clearTimeout(srcPoll);
   if (d.state === "working" || d.state === "busy") {
@@ -3181,14 +3273,18 @@ function drawMoments(card, res, sid, parts, r, theirId) {
         cb.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: e.shiftKey }));
       });
       // ▶ the moment in the stream (what you'd clip); "at 0:01:12" the same moment in their clip
-      const play = Object.assign(document.createElement("button"), { type: "button", className: "icon fplay",
-        title: "Play this moment in the stream" });
-      play.innerHTML = ico("play");
-      play.setAttribute("aria-label", `Play moment ${p.n} in the stream`);
+      const play = Object.assign(document.createElement("button"), { type: "button", className: "fplayclip fplaysource",
+        title: "Play this moment in the original stream" });
+      play.innerHTML = ico("play") + `Original stream · ${fmt(p.start)}`;
+      play.setAttribute("aria-label", `Play moment ${p.n} in the original stream at ${fmt(p.start)}`);
       play.onclick = () => playMoment(card, sid, p.start, p.end,
         `Stream · ${fmt(p.start)}–${fmt(p.end)}`, row);
-      const theirs = Object.assign(document.createElement("button"), { type: "button", className: "num linkish",
-        textContent: theirId ? `at ${fmt(p.clip_start)}` : `#${p.n}`, title: "Play this moment in their clip" });
+      const theirs = Object.assign(document.createElement("button"), { type: "button", className: "fplayclip",
+        title: theirId ? "Play this moment in the clipper's video" : "This moment comes from multiple clips; no single clipper video is selected" });
+      theirs.innerHTML = ico("play") + (theirId ? `Clipper video · ${fmt(p.clip_start)}` : "Clip unavailable");
+      theirs.setAttribute("aria-label", theirId
+        ? `Play moment ${p.n} in the clipper's video at ${fmt(p.clip_start)}`
+        : `No single clipper video available for moment ${p.n}`);
       if (theirId) {
         theirs.onclick = () => playMoment(card, theirId, p.clip_start, p.clip_end,
           `Their clip · ${fmt(p.clip_start)}–${fmt(p.clip_end)}`, row);
@@ -3221,7 +3317,9 @@ function drawMoments(card, res, sid, parts, r, theirId) {
       }
       if (alreadyClipped(sid, p)) tags.append(Object.assign(document.createElement("span"),
         { className: "tag mine", textContent: "You clipped this" }));
-      row.append(tick, play, theirs, t, tags);
+      const playActions = Object.assign(document.createElement("div"), { className: "fplay-actions" });
+      playActions.append(play, theirs);
+      row.append(tick, playActions, t, tags);
       box.append(row);
     });
     add.onclick = () => addFoundParts(sid, ticks.filter(([cb]) => cb.checked).map(([, p]) => p), r);
@@ -3239,6 +3337,7 @@ function stopMoment() {
   momentPlayer.video?.pause();
   momentPlayer.box.remove();
   momentPlayer.row?.classList.remove("playing");
+  if (momentPlayer.row) delete momentPlayer.row.dataset.playerKind;
   momentPlayer = null;
 }
 function ytApi() {  // the YouTube player API, loaded once
@@ -3270,8 +3369,10 @@ async function playMoment(card, videoId, start, end, label, row) {
   slot.style.cssText = "width:100%;height:100%";
   frame.append(slot);
   box.append(head, frame);
-  card.querySelector(".fresult").prepend(box);
+  if (row?.parentElement) row.insertAdjacentElement("afterend", box);
+  else card.querySelector(".fresult").prepend(box);
   row?.classList.add("playing");
+  if (row) row.dataset.playerKind = label.startsWith("Their clip") ? "clipper" : "source";
   momentPlayer = { card, box, row, key: `${videoId}@${start}` };
   const mine = momentPlayer;
   const ownPlayer = () => {  // through the app (/api/stream), stopping at the end
@@ -3409,9 +3510,9 @@ async function addFoundParts(sourceId, parts, r) {
 }
 
 // --- title style: font + background, with a preview drawn like the video ---
-let titleLook = { fonts: [], backgrounds: [] };
+let titleLook = { fonts: [], backgrounds: [], designs: [] };
 function setupTitleLook(c) {
-  titleLook = { fonts: c.title_fonts || [], backgrounds: c.title_backgrounds || [] };
+  titleLook = { fonts: c.title_fonts || [], backgrounds: c.title_backgrounds || [], designs: c.title_designs || [] };
   const fill = (sel, items, want) => {
     sel.innerHTML = "";
     items.forEach((it) => sel.append(new Option(it.label, it.id)));
@@ -3420,25 +3521,34 @@ function setupTitleLook(c) {
   // your last pick in this browser, else the .env default
   fill($("#titleFont"), titleLook.fonts, store.get("titleFont", c.title_font));
   fill($("#titleBg"), titleLook.backgrounds, store.get("titleBg", c.title_background));
+  fill($("#titleDesign"), titleLook.designs, store.get("titleDesign", c.title_design || "headline"));
   renderTitlePreview();
 }
 function renderTitlePreview() {
   const font = titleLook.fonts.find((f) => f.id === $("#titleFont").value);
   const bg = titleLook.backgrounds.find((b) => b.id === $("#titleBg").value);
+  const design = $("#titleDesign").value || "headline";
   const box = $("#titlePreview");
   if (!font || !bg) return;
   const text = ($("#title").value.trim() || "Misi Buka Kulkas Demi Protein Shake").split(/\s+/);
   // about the same wrapping as the video: a few words a line
   const lines = [], per = Math.max(2, Math.ceil(text.length / Math.ceil(text.join(" ").length / 20)));
   for (let i = 0; i < text.length; i += per) lines.push(text.slice(i, i + per).join(" "));
-  box.className = bg.pill ? "pill" : "";
+  box.className = design === "headline" ? "headline" : design === "plain" ? "plain" : bg.pill ? "pill" : "";
   box.innerHTML = "";
+  const target = design === "headline" ? Object.assign(document.createElement("div"), { className: "title-card" }) : box;
   lines.forEach((l) => {
     const s = Object.assign(document.createElement("span"), { textContent: l });
     s.style.fontFamily = `"${font.family}", system-ui, sans-serif`;
     s.style.fontWeight = font.bold ? "700" : "400";
     s.style.color = bg.text;
-    if (bg.pill) {
+    if (design === "headline") {
+      const colors = bg.pill ? [0, 2, 4].map((i) => parseInt(bg.pill.slice(1 + i, 3 + i), 16)) : [22, 19, 29];
+      const alpha = Math.max(.76, 1 - (bg.alpha || 0) / 255);
+      target.style.setProperty("--title-card-bg", `rgba(${colors.join(",")},${alpha})`);
+      s.style.color = bg.text;
+      s.style.fontWeight = "900";
+    } else if (bg.pill) {
       const a = 1 - (bg.alpha || 0) / 255;
       const hex = bg.pill.replace("#", "");
       const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -3447,9 +3557,11 @@ function renderTitlePreview() {
       s.style.textShadow = "0 0 .5cqw #000, 0 0 .5cqw #000, .3cqw .3cqw 0 #000, -.3cqw -.3cqw 0 #000, " +
                            ".3cqw -.3cqw 0 #000, -.3cqw .3cqw 0 #000, .4cqw .6cqw .8cqw rgba(0,0,0,.6)";
     }
-    box.append(s);
+    target.append(s);
   });
+  if (target !== box) box.append(target);
 }
+$("#titleDesign").addEventListener("change", () => { store.set("titleDesign", $("#titleDesign").value); renderTitlePreview(); });
 $("#titleFont").addEventListener("change", () => { store.set("titleFont", $("#titleFont").value); renderTitlePreview(); });
 $("#titleBg").addEventListener("change", () => { store.set("titleBg", $("#titleBg").value); renderTitlePreview(); });
 $("#title").addEventListener("input", renderTitlePreview);

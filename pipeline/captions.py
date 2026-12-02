@@ -161,6 +161,11 @@ TITLE_BACKGROUNDS = {
     "none": ("None · white text, outlined", None, "#FFFFFF", 0),
     "none-yellow": ("None · yellow text, outlined", None, "#FFD21F", 0),
 }
+TITLE_DESIGNS = {
+    "headline": "Headline card · neon frame",
+    "pills": "Separate rounded lines",
+    "plain": "Text only",
+}
 
 
 def _font_entry() -> tuple[str, bool, str, float]:
@@ -253,6 +258,8 @@ def title_style() -> str:
     font, size = _title_font()
     bold = "-1" if _font_entry()[1] else "0"
     pill, text, _ = _background()
+    if env("TITLE_DESIGN", "headline") == "plain":
+        pill = None
     color = _ass_color(text)
     outline, shadow = ("0", "0") if pill else (str(round(size * .09)), "3")
     return (f"Style: Title,{font},{size},{color},{color},&H00000000,&H80000000,"
@@ -262,7 +269,7 @@ def title_style() -> str:
 def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) -> str:
     """The title shown from `start` for `seconds` (TITLE_SECONDS, default 3),
     centred on the gameplay half of the frame (TITLE_POS_Y): each line in a
-    rounded pill with a soft shadow, popping in and fading out."""
+    rounded pill or a framed headline card, popping in and fading out."""
     seconds = float(env("TITLE_SECONDS", "3")) if seconds is None else seconds
     y = int(env("TITLE_POS_Y", "480"))
     _, size = _title_font()
@@ -272,6 +279,9 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) 
     h = round(size * 1.08) + 2 * pad_y
     r = round(h * .3)
     pill, _, alpha = _background()
+    design = env("TITLE_DESIGN", "headline")
+    if design == "plain":
+        pill = None
     if not pill:  # no background: lines sit a little closer together
         h = round(size * 1.12)
         gap = 0
@@ -279,6 +289,33 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) 
     pop = "\\fscx86\\fscy86\\t(0,220,0.6,\\fscx100\\fscy100)\\fad(180,350)"
     top = y - (len(lines) * h + (len(lines) - 1) * gap) / 2
     out = []
+    if design == "headline":
+        card_pad_x, card_pad_y = round(size * .34), round(size * .24)
+        card_w = round(max(width(line) for line in lines) + card_pad_x * 2)
+        card_h = round(len(lines) * h + max(0, len(lines) - 1) * gap + card_pad_y * 2)
+        x, card_top = (W - card_w) // 2, round(top - card_pad_y)
+        radius = round(min(card_h * .18, size * .6))
+        shape = _pill(card_w, card_h, radius)
+        at = f"\\an7\\pos({x},{card_top})"
+        fill, text_color, alpha = _background()
+        fill = fill or "#16131D"
+        # A soft shadow and two offset color layers create the compact neon frame
+        # in the reference, while the title stays legible over moving gameplay.
+        out.append(f"Dialogue: 2,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0"
+                   f"\\1c&H000000&\\1a&H60&\\blur14\\p1}}{_pill(card_w + 12, card_h + 14, radius + 6)}")
+        out.append(f"Dialogue: 3,{t0},{t1},Title,,0,0,0,,{{\\an7\\pos({x},{card_top + 6}){pop}"
+                   f"\\bord0\\shad0\\1c&HDA48FF&\\p1}}{shape}")
+        out.append(f"Dialogue: 4,{t0},{t1},Title,,0,0,0,,{{{at}{pop}\\bord0\\shad0"
+                   f"\\1c&HFFB849&\\p1}}{shape}")
+        inner = _pill(card_w - 8, card_h - 8, max(2, radius - 4))
+        out.append(f"Dialogue: 5,{t0},{t1},Title,,0,0,0,,{{\\an7\\pos({x + 4},{card_top + 4}){pop}"
+                   f"\\bord0\\shad0\\1c{_ass_color(fill)}&\\1a&H{alpha:02X}&\\p1}}{inner}")
+        for i, line in enumerate(lines):
+            cy = round(top + i * (h + gap) + h / 2)
+            at_text = f"\\an5\\pos({W // 2},{cy})\\org({W // 2},{y})"
+            out.append(f"Dialogue: 6,{t0},{t1},Title,,0,0,0,,{{{at_text}{pop}"
+                       f"\\bord2\\3c&H17111F&\\shad2\\1c{_ass_color(text_color)}&}}{line}")
+        return "\n".join(out)
     for i, line in enumerate(lines):
         cy = round(top + i * (h + gap) + h / 2)
         w = width(line) + 2 * pad_x

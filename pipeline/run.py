@@ -37,8 +37,8 @@ def main() -> None:
                     help="with --combine: between clips (default COMBINE_TRANSITION, else fade)")
     ap.add_argument("--title", help="with --combine: text over the start (default: the YouTube title)")
     ap.add_argument("--no-title", action="store_true", help="with --combine: no title over the start")
-    ap.add_argument("--join", help="with --ranges --combine: only join these ranges, by number "
-                                   "(e.g. 1,3,4); the others are still saved as their own clips")
+    ap.add_argument("--join", help="with --ranges --combine: join these ranges by number "
+                                   "(e.g. 1,3,4); joined ranges are not also exported separately")
     ap.add_argument("--join-groups",
                     help='with --ranges --combine: several joined videos, as JSON, e.g. '
                          '\'[{"ranges": [1, 3], "title": "Best fails"}, {"ranges": [2, 4, 5]}]\' '
@@ -59,6 +59,8 @@ def main() -> None:
         if a.join_groups:
             groups = _groups(a.join_groups, len(ranges))
         join = _numbers(a.join, len(ranges)) if a.join else set(range(1, len(ranges) + 1))
+        joined_ranges = ({n for nums, _ in groups for n in nums} if groups else
+                         (join if a.combine else set()))
         slots = [d for u in a.urls for d in fetch_ranges(u, ranges, keep_gaps=True)]
         video_dirs = [d for d in slots if d]
         join_dirs = [d for i, d in enumerate(slots) if d and i % len(ranges) + 1 in join]
@@ -83,7 +85,8 @@ def main() -> None:
         prepare(video_dirs)  # learn the streamer's voice from all sections together
     for d in video_dirs:
         process(d, top)
-        export(d)  # copy finished clips to ~/Desktop/Clipping and update clips.csv
+        if not (a.ranges and a.combine and (i := slots.index(d) % len(ranges) + 1) in joined_ranges):
+            export(d)  # joined source clips stay as intermediates; only the joined result is exported
     if a.combine and groups:
         from .combine import combine
         for k, (nums, title) in enumerate(groups):
