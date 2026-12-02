@@ -1075,8 +1075,11 @@ class Handler(BaseHTTPRequestHandler):
             if not name:
                 raise ValueError("Pick a streamer first.")
             data = dc.load_settings()
+            channel_url = str(req.get("channel_url") or "").strip()[:300]
+            if channel_url:
+                channel_url = dc._channel_url(channel_url)
             data.setdefault("streamers", {})[name] = {
-                "channel_url": str(req.get("channel_url") or "")[:300],
+                "channel_url": channel_url,
                 "clippers": [{"name": str(c.get("name") or "")[:80], "url": str(c.get("url") or "")[:300],
                               "on": bool(c.get("on", True))}
                              for c in req.get("clippers") or [] if c.get("url")][:60]}

@@ -435,9 +435,16 @@
   .find-setup { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
   .find-setup .field { flex: 0 1 230px; }
   .find-setup .field.grow { flex: 1 1 280px; }
-  .tiktok-source-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 8px; }
-  .tiktok-source-setup .field.grow { width: 100%; min-width: 0; }
-  .tiktok-source-setup .hint { margin: 0; }
+  .source-registry { display: grid; gap: 5px; margin-top: 12px; }
+  .source-registry-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+  .source-registry-row .field { flex: 0 1 360px; }
+  .source-registry > .hint { margin: 0; }
+  .tiktok-register-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 6px;
+                         padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .tiktok-register-form .field { flex: 0 1 240px; }
+  .tiktok-register-form .field.grow { flex: 1 1 300px; }
+  .tiktok-register-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tiktok-register-form #tiktokRegisterErr { flex-basis: 100%; margin: 0; }
   #clipperBox { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
   .clipper-list { margin: 6px 0 10px; }
   .clipper-list .target { padding-right: 4px; }
@@ -970,24 +977,31 @@
       </span>
       <button id="findSourceGo">Find clips or original source</button>
     </div>
-    <div id="tiktokSourceSetup" class="find-setup tiktok-source-setup" hidden>
-      <label class="field grow">Match against this YouTube channel
-        <input type="text" id="tiktokSourceChannel" placeholder="Windah Basudara's YouTube channel URL or @handle"
-               autocomplete="off" aria-label="YouTube channel to search for the TikTok source">
-      </label>
-      <span class="hint">Saved for this streamer. TikTok clips will be matched against this channel's uploads.</span>
+    <div class="source-registry">
+      <div class="source-registry-row">
+        <label class="field">Source channel
+          <select id="findStreamer"></select>
+        </label>
+        <button type="button" id="tiktokRegisterOpen">Register channel</button>
+      </div>
+      <p class="hint">Select a saved channel for TikTok matching and clip searches. Register each channel once.</p>
+      <div id="tiktokRegisterForm" class="tiktok-register-form" hidden>
+        <label class="field">Channel name
+          <input type="text" id="tiktokRegisterName" placeholder="e.g. Windah Basudara" maxlength="80">
+        </label>
+        <label class="field grow">YouTube channel link or @handle
+          <input type="text" id="tiktokRegisterUrl" placeholder="@WindahBasudara or channel link" autocomplete="off">
+        </label>
+        <div class="tiktok-register-actions">
+          <button type="button" class="primary" id="tiktokRegisterSave">Save channel</button>
+          <button type="button" id="tiktokRegisterCancel">Cancel</button>
+        </div>
+        <p class="err" id="tiktokRegisterErr" role="alert"></p>
+      </div>
     </div>
-    <p class="hint find-or">Or follow the channels that clip a streamer:</p>
+    <input type="hidden" id="findChannel">
+    <p class="hint find-or">Find other channels that clip <strong id="findStreamerSummary">this streamer</strong>:</p>
     <div class="find-setup">
-      <label class="field">Streamer
-        <select id="findStreamer"></select>
-      </label>
-      <label class="field" id="findOtherWrap" hidden>Streamer's name
-        <input type="text" id="findOther" placeholder="e.g. Windah Basudara">
-      </label>
-      <label class="field grow">Streamer's channel
-        <input type="text" id="findChannel" placeholder="https://www.youtube.com/@... (used when a clip links no source)">
-      </label>
       <button id="findClippers"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clippers</button>
     </div>
     <div id="clipperBox" hidden>
@@ -2980,11 +2994,10 @@ function confirmBox(title, text, okLabel = "Schedule") {
 }
 
 // --- find clips from other clippers ------------------------------------------
-const OTHER = "__other";
 let find = { settings: { streamers: {} }, clippers: [], clips: [], results: {}, polling: null };
 const fNum = (n) => n == null ? "" : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M"
   : n >= 1e4 ? Math.round(n / 1e3) + "K" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
-const findName = () => $("#findStreamer").value === OTHER ? $("#findOther").value.trim() : $("#findStreamer").value;
+const findName = () => $("#findStreamer").value;
 // a clipper's title, ready to reuse: hashtags and "| ..." tails removed
 const reuseTitle = (t) => (t || "").replace(/#[\p{L}\p{N}_]+/gu, "").replace(/\s*[|│].*$/, "")
   .replace(/\s+/g, " ").trim().slice(0, 120);
@@ -2999,33 +3012,29 @@ function findErr(msg) { $("#findErr").textContent = msg || ""; }
 
 async function loadFindSettings() {
   try { find.settings = await (await fetch("/api/discover/settings")).json(); } catch { return; }
-  const names = [...new Set([...(find.settings.library_streamers || []), ...Object.keys(find.settings.streamers || {})])];
+  const names = sourceChannelNames();
   const sel = $("#findStreamer");
   sel.innerHTML = "";
-  names.forEach((n) => sel.append(new Option(n, n)));
-  sel.append(new Option("Other streamer…", OTHER));
-  const last = store.get("findStreamer", names[0] || OTHER);
-  sel.value = names.includes(last) || last === OTHER ? last : (names[0] || OTHER);
+  if (!names.length) sel.append(new Option("Register a channel first", ""));
+  else names.forEach((n) => sel.append(new Option(n, n)));
+  const last = store.get("findStreamer", names.includes("Windah Basudara") ? "Windah Basudara" : names[0] || "");
+  sel.value = names.includes(last) ? last : (names.includes("Windah Basudara") ? "Windah Basudara" : names[0] || "");
   await pickStreamer();
   syncSourceButton();
 }
+function sourceChannelNames() {
+  const saved = find.settings.streamers || {};
+  return Object.keys(saved).filter((name) => name && saved[name]?.channel_url)
+    .sort((a, b) => a === "Windah Basudara" ? -1 : b === "Windah Basudara" ? 1 : a.localeCompare(b));
+}
 async function pickStreamer() {
   store.set("findStreamer", $("#findStreamer").value);
-  $("#findOtherWrap").hidden = $("#findStreamer").value !== OTHER;
   const name = findName(), saved = find.settings.streamers?.[name] || {};
   $("#findChannel").value = saved.channel_url || "";
-  const sourceChannels = store.get("tiktokSourceChannels", {});
-  const windahChannel = find.settings.streamers?.["Windah Basudara"]?.channel_url || "";
-  $("#tiktokSourceChannel").value = sourceChannels[name] || saved.channel_url || (name ? "" : windahChannel);
+  $("#findStreamerSummary").textContent = name || "no channel selected";
   find.clippers = saved.clippers || [];
   renderClippers();
   renderFindClips();  // "Only other channels" depends on the streamer
-  if (name && !saved.channel_url) {  // guess it from a video of theirs in your library
-    try {
-      const d = await findApi("streamer", { name });
-      if (d.channel_url && !$("#findChannel").value) { $("#findChannel").value = d.channel_url; saveFind(); }
-    } catch {}
-  }
 }
 async function saveFind() {
   const name = findName();
@@ -3034,6 +3043,35 @@ async function saveFind() {
   find.settings.streamers = { ...(find.settings.streamers || {}), [name]: entry };
   try { await findApi("save", { name, ...entry }); } catch (e) { findErr(e.message); }
 }
+$("#tiktokRegisterOpen").onclick = () => {
+  $("#tiktokRegisterErr").textContent = "";
+  $("#tiktokRegisterForm").hidden = false;
+  $("#tiktokRegisterName").focus();
+};
+$("#tiktokRegisterCancel").onclick = () => { $("#tiktokRegisterForm").hidden = true; };
+$("#tiktokRegisterSave").onclick = async () => {
+  const name = $("#tiktokRegisterName").value.trim();
+  const url = $("#tiktokRegisterUrl").value.trim();
+  const err = $("#tiktokRegisterErr"), btn = $("#tiktokRegisterSave");
+  err.textContent = "";
+  if (!name || !url) { err.textContent = "Enter both a channel name and its YouTube link or @handle."; return; }
+  btn.disabled = true;
+  try {
+    const previous = find.settings.streamers?.[name] || {};
+    await findApi("save", { name, channel_url: url, clippers: previous.clippers || [] });
+    find.settings = await (await fetch("/api/discover/settings")).json();
+    const sel = $("#findStreamer");
+    const names = sourceChannelNames();
+    sel.innerHTML = "";
+    names.forEach((n) => sel.append(new Option(n, n)));
+    sel.value = name;
+    await pickStreamer();
+    $("#tiktokRegisterUrl").value = "";
+    $("#tiktokRegisterForm").hidden = true;
+    $("#findStatus").textContent = `${name} is registered and ready to select.`;
+  } catch (e) { err.textContent = e.message; }
+  finally { btn.disabled = false; }
+};
 function renderClippers() {
   const box = $("#clipperList");
   box.innerHTML = "";
@@ -3059,7 +3097,6 @@ function renderClippers() {
 }
 
 $("#findStreamer").addEventListener("change", pickStreamer);
-$("#findOther").addEventListener("change", pickStreamer);
 $("#findChannel").addEventListener("change", saveFind);
 $("#findClippers").onclick = async () => {
   findErr("");
@@ -3141,7 +3178,6 @@ const isTikTokUrl = (url) => /tiktok\.com\/@[^/]+\/video\/\d+/i.test(url);
 function syncSourceButton() {
   const tiktok = isTikTokUrl($("#findSourceUrl").value.trim());
   $("#findSourceGo").textContent = tiktok ? "Find original YouTube video" : "Find clips of this video";
-  $("#tiktokSourceSetup").hidden = !tiktok;
 }
 $("#findSourceUrl").addEventListener("input", syncSourceButton);
 $("#findSourceGo").onclick = () => scanSource(false);
@@ -3154,8 +3190,8 @@ async function scanSource(refresh) {
   try {
     if (isTikTokUrl(url)) {
       clearTimeout(srcPoll);
-      const sourceChannel = $("#tiktokSourceChannel").value.trim();
-      if (!sourceChannel) throw new Error("Enter the YouTube channel to search, such as Windah Basudara's channel.");
+      const sourceChannel = $("#findChannel").value.trim();
+      if (!sourceChannel) throw new Error("Select or register the YouTube channel to search first.");
       const d = await findApi("from-tiktok", { url, refresh, streamer_url: sourceChannel });
       find.tiktokSource = d.video_id;
       tiktokProgress(d);
@@ -3168,16 +3204,6 @@ async function scanSource(refresh) {
     }
   } catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
 }
-$("#tiktokSourceChannel").addEventListener("change", () => {
-  const name = findName() || "Windah Basudara";
-  const channels = store.get("tiktokSourceChannels", {});
-  channels[name] = $("#tiktokSourceChannel").value.trim();
-  store.set("tiktokSourceChannels", channels);
-  if (name === "Windah Basudara") {
-    $("#findChannel").value = channels[name];
-    saveFind();
-  }
-});
 function tiktokProgress(d) {
   clearTimeout(tiktokPoll);
   if (d.state === "working" || d.state === "busy") {
