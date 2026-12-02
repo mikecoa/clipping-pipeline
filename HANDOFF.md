@@ -23,10 +23,20 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Next session reminder, for either Codex or Claude Code:** Publish a private
+  companion site on Vercel at klipmoment.fyi and migrate saved edits, timestamps,
+  finished clip metadata, and schedule data from local CSV/JSON to Supabase.
+  Keep local video processing on the PC. Set up Telegram delivery with the
+  owner's bot credentials, then work on connecting YouTube/TikTok channels for
+  cross-device performance analytics. These are requested follow-up projects,
+  not completed work. The user chose a handoff reminder rather than a timed alert.
+
 - The local **Send clips** page now offers Telegram delivery only. The old
   destination picker and Postiz scheduling controls are gone from this page.
-  The month calendar is always visible above the clip library, even with no
-  selection. It shows confirmed Telegram reminder dates from
+  The calendar summary is always visible at the bottom of Send clips, even with
+  no selection. It starts expanded in a weekly, hourly timetable (24 rows,
+  7 day columns); Week/Month, arrows, and Today navigate it. The disclosure
+  state is remembered locally. It shows confirmed Telegram reminder dates from
   `Desktop/Clipping/posting_calendar.json` and proposed dates for selected
   clips. Successful Telegram deliveries update that local JSON (latest date
   per clip, no credentials). Older Telegram batches sent before this file
@@ -117,6 +127,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Weekly calendar work updates `pipeline/app.html` to default to seven day
+  columns with one-hour windows, while retaining the month view and moving the
+  collapsible calendar to the bottom of Send clips. README and handoff updated.
 - Always-visible calendar work adds `pipeline/posting_calendar.py`, records
   confirmed reminders at the end of Telegram delivery, loads them with
   `/api/publish-info`, and merges them into the UI calendar. Tested round-trip

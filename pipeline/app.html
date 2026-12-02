@@ -701,15 +701,38 @@
   .pub-actions #tgHint { grid-column: 1 / -1; line-height: 1.45; }
   .pub-actions #pubSend { justify-self: start; }
   .schedule-preview { border: 1px solid var(--line); border-radius: 12px; padding: 16px;
-                      margin-bottom: 16px; background: var(--bg); }
-  .schedule-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .schedule-head h3 { margin: 0; font-size: 1rem; }
+                      margin-top: 18px; background: var(--bg); }
+  .schedule-summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+  .schedule-summary::-webkit-details-marker { display: none; }
+  .schedule-summary strong { font-size: 1rem; }
+  .schedule-summary > .hint { margin-left: auto; }
+  .schedule-summary::after { content: "⌄"; font-size: 1.25rem; line-height: 1; color: var(--muted);
+                             transition: transform .15s; }
+  .schedule-preview[open] .schedule-summary::after { transform: rotate(180deg); }
+  .schedule-head { display: flex; align-items: center; justify-content: flex-end;
+                   gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .schedule-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .schedule-view-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line);
+                          border-radius: 9px; background: var(--surface); }
+  .schedule-view-switch button { min-height: 32px; padding: 0 10px; border: 0; background: none; }
+  .schedule-view-switch button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .schedule-month-nav { display: flex; align-items: center; gap: 8px; }
-  .schedule-month-nav strong { min-width: 145px; text-align: center; }
+  .schedule-month-nav strong { min-width: 150px; text-align: center; }
   .schedule-month-nav button { min-width: 38px; }
   .schedule-scroll { overflow-x: auto; margin-top: 14px; }
+  .schedule-scroll.week { max-height: min(70vh, 860px); overflow: auto; }
   .schedule-grid { display: grid; grid-template-columns: repeat(7, minmax(94px, 1fr)); min-width: 690px; gap: 4px; }
+  .schedule-grid.week { grid-template-columns: 52px repeat(7, minmax(120px, 1fr));
+                        min-width: 892px; gap: 0; }
   .schedule-weekday { color: var(--muted); font-size: .75rem; font-weight: 700; text-align: center; padding: 5px; }
+  .schedule-grid.week .schedule-weekday { position: sticky; top: 0; z-index: 1;
+                                         background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+  .schedule-hour { min-height: 60px; padding: 5px 6px 0 0; text-align: right; color: var(--muted);
+                   font-size: .75rem; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
+  .schedule-hour-cell { min-height: 60px; padding: 3px; border-top: 1px solid var(--line);
+                        border-left: 1px solid var(--line); background: var(--surface); }
+  .schedule-hour-cell.today { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+  .schedule-hour-cell.now { border-top-color: var(--accent); }
   .schedule-day { min-height: 83px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
   .schedule-day.outside { opacity: .35; }
   .schedule-day.today { border-color: var(--accent); }
@@ -718,6 +741,8 @@
                     border-radius: 5px; border: 0; background: var(--accent-soft); color: var(--text);
                     font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .schedule-event.confirmed { background: var(--surface-2); }
+  .schedule-grid.week .schedule-event { white-space: normal; line-height: 1.25;
+                                        overflow-wrap: anywhere; }
   .schedule-list { display: grid; gap: 8px; margin-top: 16px; }
   .schedule-list h4 { margin: 8px 0 0; font-size: .875rem; }
   .schedule-row { display: grid; grid-template-columns: minmax(150px, 1fr) 125px 78px;
@@ -1202,27 +1227,6 @@
       </div>
     </details>
 
-    <div id="schedulePreview" class="schedule-preview">
-      <div class="schedule-head">
-        <h3>Posting calendar <span id="scheduleCount" class="hint"></span></h3>
-        <div class="schedule-month-nav">
-          <button type="button" id="schedulePrev" aria-label="Previous month">‹</button>
-          <strong id="scheduleMonth"></strong>
-          <button type="button" id="scheduleNext" aria-label="Next month">›</button>
-        </div>
-      </div>
-      <div id="scheduleRateControl" class="schedule-rate" aria-label="Videos per day" hidden>
-        <span class="field-label">Videos per day</span>
-        <button type="button" id="scheduleLess" aria-label="Fewer videos per day">−</button>
-        <output id="scheduleRate">1</output>
-        <button type="button" id="scheduleMore" aria-label="More videos per day">+</button>
-      </div>
-      <p id="scheduleBasis" class="hint schedule-note"></p>
-      <div class="schedule-scroll"><div id="scheduleGrid" class="schedule-grid"></div></div>
-      <div id="scheduleList" class="schedule-list" aria-label="Posting reminders"></div>
-      <p id="scheduleError" class="err" role="alert"></p>
-    </div>
-
     <div class="pub-browser">
       <nav id="pubTree" class="tree" aria-label="Clip folders"></nav>
       <div class="pub-main">
@@ -1279,6 +1283,36 @@
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
     </div>
+    <details id="schedulePreview" class="schedule-preview" open>
+      <summary class="schedule-summary">
+        <strong>Posting calendar <span id="scheduleCount" class="hint"></span></strong>
+        <span class="hint">Show or hide the calendar</span>
+      </summary>
+      <div class="schedule-head">
+        <div class="schedule-controls">
+          <div class="schedule-view-switch" role="group" aria-label="Calendar view">
+            <button type="button" id="scheduleWeek" aria-pressed="true">Week</button>
+            <button type="button" id="scheduleMonthView" aria-pressed="false">Month</button>
+          </div>
+          <div class="schedule-month-nav">
+            <button type="button" id="schedulePrev" aria-label="Previous week">‹</button>
+            <button type="button" id="scheduleToday">Today</button>
+            <strong id="schedulePeriod"></strong>
+            <button type="button" id="scheduleNext" aria-label="Next week">›</button>
+          </div>
+        </div>
+      </div>
+      <div id="scheduleRateControl" class="schedule-rate" aria-label="Videos per day" hidden>
+        <span class="field-label">Videos per day</span>
+        <button type="button" id="scheduleLess" aria-label="Fewer videos per day">−</button>
+        <output id="scheduleRate">1</output>
+        <button type="button" id="scheduleMore" aria-label="More videos per day">+</button>
+      </div>
+      <p id="scheduleBasis" class="hint schedule-note"></p>
+      <div id="scheduleScroll" class="schedule-scroll"><div id="scheduleGrid" class="schedule-grid"></div></div>
+      <div id="scheduleList" class="schedule-list" aria-label="Posting reminders"></div>
+      <p id="scheduleError" class="err" role="alert"></p>
+    </details>
   </section>
   <section class="perf-page" data-view="performance" hidden>
     <div class="section-head"><div class="head-text"><h2>Performance</h2>
@@ -2176,6 +2210,7 @@ function setView(v) {
   document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
   document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
   store.set("view", v);
+  if (v === "publish") requestAnimationFrame(renderSchedule);
 }
 document.querySelectorAll(".views [data-go]").forEach((b) => {
   b.onclick = () => { setView(b.dataset.go); window.scrollTo({ top: 0 }); };
@@ -2916,12 +2951,18 @@ function syncSend() {
   renderSchedule();
 }
 let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));
-let scheduleStats = null, scheduleStatsAsked = false, scheduleMonth = null;
+let scheduleStats = null, scheduleStatsAsked = false, scheduleFocus = null;
+let scheduleView = "week", scheduleGridKey = "";
 let confirmedSchedule = [];
 const savedSchedule = store.get("telegramScheduleManual", {});
 const scheduleManual = new Map(Object.entries(savedSchedule && typeof savedSchedule === "object" && !Array.isArray(savedSchedule) ? savedSchedule : {}));
 const schedulePad = (n) => String(n).padStart(2, "0");
 const scheduleDay = (date) => `${date.getFullYear()}-${schedulePad(date.getMonth() + 1)}-${schedulePad(date.getDate())}`;
+function scheduleWeekStart(date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+  return start;
+}
 function parseScheduleSlot(day, clock) {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   const t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
@@ -3037,7 +3078,7 @@ function renderSchedule() {
       scheduleManual.set(entry.row.clip_id, {day: date.value.trim(), clock: time.value.trim()});
       store.set("telegramScheduleManual", Object.fromEntries(scheduleManual));
       const changed = parseScheduleSlot(date.value.trim(), time.value.trim());
-      if (changed) scheduleMonth = new Date(changed.getFullYear(), changed.getMonth(), 1);
+      if (changed) scheduleFocus = changed;
       renderSchedule();
     };
     date.onchange = time.onchange = update;
@@ -3045,14 +3086,19 @@ function renderSchedule() {
     list.append(el);
     entryRows.set(entry.row.clip_id, el);
   });
-  if (!scheduleMonth) {
+  if (!scheduleFocus) {
     const upcoming = saved.find((e) => e.when > new Date());
-    scheduleMonth = new Date(entries[0]?.when || upcoming?.when || new Date());
+    scheduleFocus = new Date(entries[0]?.when || upcoming?.when || new Date());
   }
-  const monthSaved = saved.filter((e) => e.when.getFullYear() === scheduleMonth.getFullYear() &&
-    e.when.getMonth() === scheduleMonth.getMonth());
-  if (monthSaved.length) list.append(Object.assign(document.createElement("h4"), {textContent: "Sent to Telegram · this month"}));
-  monthSaved.forEach((entry) => {
+  const weekStart = scheduleWeekStart(scheduleFocus);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+  const visibleSaved = saved.filter((e) => scheduleView === "week"
+    ? e.when >= weekStart && e.when < weekEnd
+    : e.when.getFullYear() === scheduleFocus.getFullYear() && e.when.getMonth() === scheduleFocus.getMonth());
+  if (visibleSaved.length) list.append(Object.assign(document.createElement("h4"),
+    {textContent: `Sent to Telegram · this ${scheduleView}`}));
+  visibleSaved.forEach((entry) => {
     const el = document.createElement("div");
     el.className = "schedule-row confirmed";
     const name = document.createElement("span");
@@ -3064,39 +3110,94 @@ function renderSchedule() {
     list.append(el);
     entryRows.set(entry.row.clip_id, el);
   });
-  $("#scheduleMonth").textContent = scheduleMonth.toLocaleDateString(undefined, {month: "long", year: "numeric"});
+  const period = scheduleView === "week"
+    ? `${weekStart.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})} – ${new Date(+weekEnd - 1).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"})}`
+    : scheduleFocus.toLocaleDateString(undefined, {month: "long", year: "numeric"});
+  $("#schedulePeriod").textContent = period;
+  $("#schedulePrev").setAttribute("aria-label", `Previous ${scheduleView}`);
+  $("#scheduleNext").setAttribute("aria-label", `Next ${scheduleView}`);
+  $("#scheduleWeek").setAttribute("aria-pressed", String(scheduleView === "week"));
+  $("#scheduleMonthView").setAttribute("aria-pressed", String(scheduleView === "month"));
+  const scroll = $("#scheduleScroll"), oldScroll = scroll.scrollTop;
+  scroll.classList.toggle("week", scheduleView === "week");
   const grid = $("#scheduleGrid");
+  grid.className = "schedule-grid" + (scheduleView === "week" ? " week" : "");
   grid.innerHTML = "";
-  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((day) =>
-    grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: day})));
-  const first = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth(), 1);
-  const offset = (first.getDay() + 6) % 7;
   const today = scheduleDay(new Date());
-  for (let i = 0; i < 42; i++) {
-    const date = new Date(first.getFullYear(), first.getMonth(), 1 - offset + i);
-    const key = scheduleDay(date);
-    const cell = document.createElement("div");
-    cell.className = "schedule-day" + (date.getMonth() !== first.getMonth() ? " outside" : "") +
-      (key === today ? " today" : "");
-    cell.append(Object.assign(document.createElement("span"), {className: "schedule-day-num", textContent: String(date.getDate())}));
-    [...entries, ...saved].filter((e) => e.day === key && e.when).sort((a, b) => +a.when - +b.when).forEach((e) => {
-      const event = Object.assign(document.createElement("button"), {type: "button",
-        className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
-        textContent: `${e.clock} ${e.row.caption}`,
-        title: `${e.clock} · ${e.row.caption} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
-      event.onclick = () => { entryRows.get(e.row.clip_id)?.scrollIntoView({behavior: "smooth", block: "center"}); };
-      cell.append(event);
-    });
-    grid.append(cell);
+  const allEvents = [...entries, ...saved].filter((e) => e.when).sort((a, b) => +a.when - +b.when);
+  const addEvent = (cell, e) => {
+    const event = Object.assign(document.createElement("button"), {type: "button",
+      className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
+      textContent: `${e.clock} ${e.row.caption}`,
+      title: `${e.day} ${e.clock} · ${e.row.caption} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
+    event.onclick = () => entryRows.get(e.row.clip_id)?.scrollIntoView({behavior: "smooth", block: "center"});
+    cell.append(event);
+  };
+  if (scheduleView === "week") {
+    grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: "Time"}));
+    for (let day = 0; day < 7; day++) {
+      const date = new Date(weekStart);
+      date.setDate(weekStart.getDate() + day);
+      grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday",
+        textContent: date.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"})}));
+    }
+    for (let hour = 0; hour < 24; hour++) {
+      grid.append(Object.assign(document.createElement("span"), {className: "schedule-hour",
+        textContent: `${schedulePad(hour)}:00`}));
+      for (let day = 0; day < 7; day++) {
+        const date = new Date(weekStart);
+        date.setDate(weekStart.getDate() + day);
+        const key = scheduleDay(date);
+        const cell = document.createElement("div");
+        cell.className = "schedule-hour-cell" + (key === today ? " today" : "") +
+          (key === today && hour === new Date().getHours() ? " now" : "");
+        allEvents.filter((e) => e.day === key && e.when.getHours() === hour).forEach((e) => addEvent(cell, e));
+        grid.append(cell);
+      }
+    }
+  } else {
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((day) =>
+      grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: day})));
+    const first = new Date(scheduleFocus.getFullYear(), scheduleFocus.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    for (let i = 0; i < 42; i++) {
+      const date = new Date(first.getFullYear(), first.getMonth(), 1 - offset + i);
+      const key = scheduleDay(date);
+      const cell = document.createElement("div");
+      cell.className = "schedule-day" + (date.getMonth() !== first.getMonth() ? " outside" : "") +
+        (key === today ? " today" : "");
+      cell.append(Object.assign(document.createElement("span"),
+        {className: "schedule-day-num", textContent: String(date.getDate())}));
+      allEvents.filter((e) => e.day === key).forEach((e) => addEvent(cell, e));
+      grid.append(cell);
+    }
   }
+  const gridKey = `${scheduleView}:${scheduleView === "week" ? scheduleDay(weekStart) : `${scheduleFocus.getFullYear()}-${scheduleFocus.getMonth()}`}`;
+  const weekHours = allEvents.filter((e) => e.when >= weekStart && e.when < weekEnd).map((e) => e.when.getHours());
+  scroll.scrollTop = gridKey === scheduleGridKey ? oldScroll
+    : scheduleView === "week" ? Math.max(0, (weekHours.length ? Math.min(...weekHours) - 2 : 8) * 60) : 0;
+  if (scroll.getClientRects().length && $("#schedulePreview").open) scheduleGridKey = gridKey;
   $("#scheduleError").textContent = scheduleError(entries);
 }
-$("#schedulePrev").onclick = () => { scheduleMonth = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth() - 1, 1); renderSchedule(); };
-$("#scheduleNext").onclick = () => { scheduleMonth = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth() + 1, 1); renderSchedule(); };
+function moveSchedule(direction) {
+  if (scheduleView === "week") scheduleFocus.setDate(scheduleFocus.getDate() + 7 * direction);
+  else scheduleFocus = new Date(scheduleFocus.getFullYear(), scheduleFocus.getMonth() + direction, 1);
+  renderSchedule();
+}
+$("#schedulePrev").onclick = () => moveSchedule(-1);
+$("#scheduleNext").onclick = () => moveSchedule(1);
+$("#scheduleToday").onclick = () => { scheduleFocus = new Date(); renderSchedule(); };
+$("#scheduleWeek").onclick = () => { scheduleView = "week"; renderSchedule(); };
+$("#scheduleMonthView").onclick = () => { scheduleView = "month"; renderSchedule(); };
+$("#schedulePreview").open = store.get("scheduleOpen", true) !== false;
+$("#schedulePreview").addEventListener("toggle", () => {
+  store.set("scheduleOpen", $("#schedulePreview").open);
+  if ($("#schedulePreview").open) { scheduleGridKey = ""; renderSchedule(); }
+});
 function changeScheduleRate(delta) {
   scheduleRate = Math.max(1, Math.min(6, scheduleRate + delta));
   store.set("telegramVideosPerDay", scheduleRate);
-  scheduleMonth = null;
+  scheduleFocus = null;
   renderSchedule();
 }
 $("#scheduleLess").onclick = () => changeScheduleRate(-1);
