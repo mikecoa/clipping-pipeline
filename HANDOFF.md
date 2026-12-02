@@ -36,15 +36,18 @@ publish integration sends drafts to the user's self-hosted Postiz.
   sandbox printed its startup line, but loopback requests from the sandbox
   still could not connect; those temporary server sessions were stopped. The
   playback change therefore still needs a real app/browser retry.
-- Next: try Find Clips playback in the normal desktop app, use the newly
-  detailed error if it still fails, then commit and push.
+- The implementation and shared handoff notes were committed and pushed as
+  `46bd9a8 Find Clips: fix playback and share handoff notes`.
+- Next: try Find Clips playback in the normal desktop app. If it still fails,
+  pass the detailed error text to either coding agent; do not guess at the
+  remaining cause without seeing that error.
 
 ## Recent repository state
 
-- Latest prior commit: `88a0f71 Publish: send clips in the order you ticked them`.
+- Latest prior feature commit: `88a0f71 Publish: send clips in the order you ticked them`.
 - At start of current task, `main` matched `origin/main` and had no local edits.
-- Current task has uncommitted edits to `pipeline/app.py` and
-  `pipeline/app.html`, plus `AGENTS.md`, `CLAUDE.md`, and this handoff note.
+- Current task's implementation and shared instructions are in pushed commit
+  `46bd9a8`; the live browser retry remains unverified.
 - Never assume a prior summary is newer than the actual working tree; check
   `git status` and recent history first.
 
