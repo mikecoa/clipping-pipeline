@@ -302,6 +302,8 @@
   .jgroups { display: grid; gap: 8px; }
   .jgroup { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
   .jgroup-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .875rem; }
+  .jgroup-preview { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; margin-left: auto; }
+  .jgroup-preview svg.i { width: 15px; height: 15px; }
   .jgroup input { min-height: 38px; padding: 6px 10px; }
   .range button.ai[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .moments .ai-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--accent); }
@@ -1155,6 +1157,7 @@ const $ = (s) => document.querySelector(s);
 const offline = () => { $("#offline").hidden = false; };
 if (location.protocol === "file:") offline();
 let mode = "peaks", player = null, playerReady = false, since = 0, polling = null;
+let nonRangeCombine = false;
 let hasPeaks = null;  // from Load: false = this video has no "Most replayed" data
 let shownClips = new Set();
 const ico = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -1170,11 +1173,13 @@ function toSec(t) {
 
 // --- tabs ---
 document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  if (mode !== "ranges") nonRangeCombine = $("#combine").checked;
   mode = b.dataset.mode;
+  if (mode !== "ranges") $("#combine").checked = nonRangeCombine;
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b));
   document.querySelectorAll(".pane").forEach((p) => p.hidden = p.dataset.pane !== mode);
   if (mode === "ranges" && !$("#ranges").children.length) addRange();
-  syncJoinCount();
+  syncCombine();
 });
 
 // --- time ranges ---
@@ -1332,10 +1337,18 @@ $("#suggestAll").onclick = () => suggestTitles([...document.querySelectorAll("#r
 // range yourself, the stop is forgotten and the video plays on normally.
 let preview = null;
 function playRange(start, end) {
+  if (end && end > start) return playRanges([{ start, end }]);
+  preview = null;
+  player.seekTo(start, true);
+  player.playVideo();
+}
+function playRanges(ranges) {
+  if (!playerReady || !ranges.length) return;
   // armed once playback is inside the range: the seek takes a moment, and until
   // then the player still reports the old position
-  preview = end && end > start ? { start, end, armed: false, since: Date.now() } : null;
-  player.seekTo(start, true);
+  preview = { ranges, index: 0, start: ranges[0].start, end: ranges[0].end,
+              armed: false, since: Date.now() };
+  player.seekTo(preview.start, true);
   player.playVideo();
 }
 setInterval(() => {
@@ -1348,7 +1361,14 @@ setInterval(() => {
     return;
   }
   if (!inside) { preview = null; return; }  // you seeked away: play on normally
-  if (t >= preview.end) { player.pauseVideo(); preview = null; }
+  if (t >= preview.end) {
+    if (preview.index + 1 < preview.ranges.length) {
+      const next = preview.ranges[++preview.index];
+      preview.start = next.start; preview.end = next.end;
+      preview.armed = false; preview.since = Date.now();
+      player.seekTo(next.start, true); player.playVideo();
+    } else { player.pauseVideo(); preview = null; }
+  }
 }, 200);
 
 let dragRow = null;
@@ -1729,7 +1749,7 @@ function rangeItems() {
     const peak = r.dataset.peak && toSec(s) <= +r.dataset.peak && +r.dataset.peak <= toSec(e)
       ? fmt(+r.dataset.peak) : "";  // no peak (or edited away from it): the middle
     const group = r.querySelector(".join").dataset.group || "";
-    return { spec: s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "",
+    return { start: s, end: e, spec: s && e ? `${s}-${e}` + (ai ? `@${peak}` : "") : "",
              join: !!group, group, len: s && e ? Math.max(0, toSec(e) - toSec(s)) : 0,
              title: r.querySelector(".clip-title").value.trim() };
   }).filter((x) => x.spec);
@@ -1802,6 +1822,7 @@ function syncJoinCount() {
   const el = $("#joinCount"), list = $("#joinGroupList");
   if (!el) return;
   const ranges = mode === "ranges";
+  $("#combine").closest("label").hidden = ranges;
   // Pick times: each joined video has its own title (below); the single title is for the other modes
   $("#showTitle").closest("label").hidden = ranges;
   $("#title").hidden = ranges;
@@ -1827,27 +1848,36 @@ function syncJoinCount() {
     t.setAttribute("aria-label", `Title of joined video ${g}`);
     t.oninput = () => { groupTitles[g] = t.value; saveDraft(); };
     row.append(head, t);
+    const play = Object.assign(document.createElement("button"), { type: "button", className: "jgroup-preview" });
+    play.innerHTML = `${ico("play")}<span>Preview</span>`;
+    play.disabled = nums.length < 2;
+    play.setAttribute("aria-label", `Preview Joined video ${g} by playing its ranges in order`);
+    play.title = nums.length < 2 ? "Add another range to preview this joined video" : "Play these ranges in order";
+    play.onclick = () => {
+      if (!playerReady) { $("#info").textContent = "Load the video above before previewing joined ranges."; return; }
+      const sequence = nums.map((n) => {
+        const source = items[n - 1];
+        const start = toSec(source?.start || "");
+        const end = toSec(source?.end || "");
+        return { start, end };
+      }).filter((x) => x.end > x.start);
+      if (sequence.length < 2) { $("#info").textContent = "Add valid start and end times to at least two ranges first."; return; }
+      playRanges(sequence);
+    };
+    head.append(play);
     list.append(row);
   });
 }
-// Pick times: the Join marks decide. A joined video with 2+ ranges turns "Also join" on,
-// no marks turn it off.
+// Joined ranges automatically enable the combine output.
 function joinFromRanges() {
   if (mode === "ranges") {
     const groups = Object.values(joinGroups());
-    if (groups.some((g) => g.length >= 2) && !$("#combine").checked) { $("#combine").checked = true; syncCombine(); }
-    if (!groups.length && $("#combine").checked) { $("#combine").checked = false; syncCombine(); }
+    const shouldCombine = groups.some((g) => g.length >= 2);
+    if ($("#combine").checked !== shouldCombine) { $("#combine").checked = shouldCombine; syncCombine(); }
   }
   syncJoinCount();
   saveDraft();
 }
-// ticking "Also join" yourself in Pick times puts every range in joined video A; unticking clears the marks
-$("#combine").addEventListener("change", () => {
-  if (mode !== "ranges") return;
-  document.querySelectorAll("#ranges .range .join").forEach((b) => setRangeGroup(b, $("#combine").checked ? "A" : ""));
-  syncJoinCount();
-});
-
 // --- video info + YouTube player ---
 function ytId(url) {
   const m = url.match(/(?:v=|youtu\.be\/|shorts\/|live\/)([\w-]{11})/);
@@ -1958,6 +1988,8 @@ $("#url").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#load")
 
 // --- start / cancel / progress ---
 function syncCombine() {
+  if (mode === "ranges") $("#combine").checked = Object.values(joinGroups()).some((g) => g.length >= 2);
+  else nonRangeCombine = $("#combine").checked;
   $("#combineOpts").hidden = !$("#combine").checked;
   $("#transLenWrap").hidden = $("#transition").value === "cut";  // a cut has no length
   document.body.classList.toggle("joining", $("#combine").checked);
@@ -1977,7 +2009,7 @@ $("#start").onclick = async () => {
   }
   const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
     .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: $("#combine").checked && !(mode === "ranges" && !groups.length),
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
                  join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,

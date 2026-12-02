@@ -47,6 +47,9 @@ isolated temporary clips library.
 - Joined Pick times ranges now use a single group title for the whole output;
   member title controls are hidden while joined, and member videos are rendered
   without individual title overlays. The group title appears at the start.
+- Pick times groups now have a Preview button that plays their ranges sequentially
+  in the chosen order. Grouping ranges automatically creates a joined output, so
+  the separate combine checkbox is hidden in Pick times; it remains for other modes.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,
