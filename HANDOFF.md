@@ -56,6 +56,8 @@ isolated temporary clips library.
   channel is the default. TikTok results are keyed to that channel so changing it
   triggers a new lookup. The example Dunia Games TikTok now matches Windah's GTA 6
   Gameplay #16 at 3:31:24–3:31:53 (score 0.35); its local match cache is updated.
+- Find Source styling now gives the TikTok source-channel field its own full-width
+  row and gives source-match cards a single-column layout with wrapped actions.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,

@@ -435,6 +435,9 @@
   .find-setup { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
   .find-setup .field { flex: 0 1 230px; }
   .find-setup .field.grow { flex: 1 1 280px; }
+  .tiktok-source-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 8px; }
+  .tiktok-source-setup .field.grow { width: 100%; min-width: 0; }
+  .tiktok-source-setup .hint { margin: 0; }
   #clipperBox { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
   .clipper-list { margin: 6px 0 10px; }
   .clipper-list .target { padding-right: 4px; }
@@ -449,6 +452,15 @@
   .find-clips { display: grid; gap: 10px; margin-top: 12px; }
   .fclip { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 14px; padding: 10px;
            border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .fclip.source-match { grid-template-columns: minmax(0, 1fr); }
+  .source-match .fbody { display: grid; min-width: 0; gap: 6px; }
+  .source-match a.ftitle { display: block; min-width: 0; color: var(--text); text-decoration: none; }
+  .source-match a.ftitle:hover { color: var(--accent); text-decoration: underline; }
+  .source-match .fresult { min-width: 0; }
+  .source-match .fpart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0;
+                         border: 0; cursor: default; }
+  .source-match .fpart button.fplayclip { min-height: 36px; font-size: .875rem; }
+  .source-match .fpart button:not(.fplayclip) { min-height: 36px; padding: 4px 12px; }
   .fclip .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden;
                   background: #000; align-self: start; }
   .fclip .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -509,11 +521,13 @@
   .fsrc-note { margin: 6px 0 0; font-size: .8125rem; color: var(--muted); }
   @media (max-width: 760px) {
     .fclip { grid-template-columns: 112px minmax(0, 1fr); gap: 4px 10px; }
+    .fclip.source-match { grid-template-columns: minmax(0, 1fr); }
     /* the found moments get the card's full width under the thumbnail */
     .fbody { display: contents; }
     .fclip .thumb { grid-row: span 3; }
     .fclip .ftitle, .fclip .fmeta, .fclip .factions { grid-column: 2; }
     .fclip .fresult { grid-column: 1 / -1; }
+    .fclip.source-match .fresult { grid-column: auto; }
     .fpart { grid-template-columns: 26px minmax(0, 1fr); }
     .fpart .fplay-actions { grid-column: 2; grid-row: 1; }
     .fpart .t { grid-column: 2; grid-row: 2; }
@@ -3196,7 +3210,7 @@ function showTikTokSource(d) {
   }
   d.matches.forEach((m, i) => {
     const card = document.createElement("div");
-    card.className = "fclip";
+    card.className = "fclip source-match";
     const body = document.createElement("div");
     body.className = "fbody";
     const name = document.createElement("a");
