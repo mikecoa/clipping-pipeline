@@ -450,6 +450,8 @@
   .clipper-manager { margin-top: 14px; }
   .clipper-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
                     min-height: 44px; padding: 0 12px; text-align: left; }
+  .clipper-owner-copy { display: grid; gap: 2px; min-width: 0; }
+  .clipper-owner-copy p { margin: 0; }
   .clipper-toggle .summary { margin-left: auto; color: var(--muted); font-size: .8125rem; font-weight: 500; }
   .clipper-toggle .chev { width: 16px; height: 16px; transition: transform .18s ease; }
   .clipper-toggle[aria-expanded=true] .chev { transform: rotate(180deg); }
@@ -1013,13 +1015,16 @@
     <input type="hidden" id="findChannel">
     <div class="clipper-manager">
       <button type="button" id="clipperToggle" class="clipper-toggle" aria-expanded="false" aria-controls="clipperPanel">
-        <span>Specific clipper channels</span>
+        <span id="clipperToggleLabel">Specific clipper channels</span>
         <span class="summary" id="clipperSummary">Optional</span>
         <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
       </button>
       <div id="clipperPanel" class="clipper-panel" hidden>
         <div class="clipper-panel-head">
-          <p class="hint">Find or add channels that clip <strong id="findStreamerSummary">this streamer</strong>.</p>
+          <div class="clipper-owner-copy">
+            <p><strong id="findStreamerSummary">this streamer</strong>'s clippers</p>
+            <p class="hint">Saved separately for each streamer. Change Source channel above to manage another list.</p>
+          </div>
           <button id="findClippers"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clippers</button>
         </div>
         <div id="clipperBox">
@@ -3053,6 +3058,7 @@ async function pickStreamer() {
   const name = findName(), saved = find.settings.streamers?.[name] || {};
   $("#findChannel").value = saved.channel_url || "";
   $("#findStreamerSummary").textContent = name || "no channel selected";
+  $("#clipperToggleLabel").textContent = name ? `Clippers for ${name}` : "Specific clipper channels";
   find.clippers = saved.clippers || [];
   renderClippers();
   renderFindClips();  // "Only other channels" depends on the streamer

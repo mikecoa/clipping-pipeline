@@ -64,6 +64,8 @@ isolated temporary clips library.
   is `https://www.youtube.com/@WindahBasudara`.
 - Specific clipper controls are collapsed into an optional panel with a selected
   count; its open/closed state is remembered in browser storage.
+- The collapsed panel is labeled for the currently selected streamer, and its
+  helper text explains that each streamer's clipper list is saved separately.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,
