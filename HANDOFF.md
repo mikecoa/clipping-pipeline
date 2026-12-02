@@ -32,22 +32,24 @@ publish integration sends drafts to the user's self-hosted Postiz.
   or, if unavailable, the browser's media error instead of only a generic line.
 - Fixed a collapsed YouTube iframe host in `playMoment()` by giving the host
   element an explicit 100% width and height inside its 16:9 frame.
-- The app wasn't reachable on port 8765 when checked. Starting it in this
-  sandbox printed its startup line, but loopback requests from the sandbox
-  still could not connect; those temporary server sessions were stopped. The
-  playback change therefore still needs a real app/browser retry.
+- The shell sandbox could not reach loopback, but the browser could open the
+  user's live app at `http://127.0.0.1:8765/`. After loading Find Clips, played
+  one matched moment in its source stream and the corresponding moment in the
+  clipper video; both played successfully. Restored the app to the Clip a video
+  tab afterward.
 - The implementation and shared handoff notes were committed and pushed as
   `46bd9a8 Find Clips: fix playback and share handoff notes`.
-- Next: try Find Clips playback in the normal desktop app. If it still fails,
-  pass the detailed error text to either coding agent; do not guess at the
-  remaining cause without seeing that error.
+- If the user still encounters a failure, get the affected YouTube video and
+  the specific error shown in the player; the tested clips worked after the
+  iframe size and proxy diagnostics fixes.
 
 ## Recent repository state
 
 - Latest prior feature commit: `88a0f71 Publish: send clips in the order you ticked them`.
 - At start of current task, `main` matched `origin/main` and had no local edits.
 - Current task's implementation and shared instructions are in pushed commit
-  `46bd9a8`; the live browser retry remains unverified.
+  `46bd9a8`; browser playback has been checked successfully on a source stream
+  moment and a clipper video.
 - Never assume a prior summary is newer than the actual working tree; check
   `git status` and recent history first.
 
