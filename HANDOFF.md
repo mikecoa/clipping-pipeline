@@ -67,7 +67,8 @@ isolated temporary clips library.
   clips are unaffected. A confirmation explains the scope before removal.
 - The Windows launcher probes the unregister endpoint without a channel name; if
   it detects an older app server on port 8765, it restarts it only when the listener
-  is this repository's virtual-environment Python process.
+  is Python running `pipeline.app` from this repository, including the earlier
+  Python 3.11 launcher form.
 - Specific clipper controls are collapsed into an optional panel with a selected
   count; its open/closed state is remembered in browser storage.
 - The collapsed panel is labeled for the currently selected streamer, and its

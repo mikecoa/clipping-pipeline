@@ -136,11 +136,16 @@ if (Test-Url 'http://127.0.0.1:8765/api/config') {
         $listenerProcess = Get-Process -Id $processId -ErrorAction SilentlyContinue
         $pythonPath = if ($listenerProcess) { $listenerProcess.Path } else { $null }
         $expectedPython = Join-Path $repo '.venv\Scripts\python.exe'
-        if ($listenerProcess -and $listenerProcess.ProcessName -eq 'python' -and
-            $pythonPath -and [IO.Path]::GetFullPath($pythonPath) -ieq [IO.Path]::GetFullPath($expectedPython)) {
+        $processInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
+        $commandLine = if ($processInfo) { [string]$processInfo.CommandLine } else { '' }
+        $isPython = $listenerProcess -and $listenerProcess.ProcessName -like 'python*'
+        $isAppCommand = $commandLine.Contains('pipeline.app')
+        $isExpectedPython = $pythonPath -and [IO.Path]::GetFullPath($pythonPath) -ieq [IO.Path]::GetFullPath($expectedPython)
+        $mentionsThisRepo = $commandLine.IndexOf($repo, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        if ($isPython -and $isAppCommand -and ($isExpectedPython -or $mentionsThisRepo)) {
             Stop-Process -Id $processId -Force
         } else {
-            Say "Port 8765 is held by a different process (PID $processId); close that process, then run this launcher again." 'Red'
+            Say "Port 8765 is held by a process that doesn't identify as this repository's app (PID $processId); it was left alone." 'Red'
             exit 1
         }
     }
