@@ -234,24 +234,13 @@ TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
 
 Run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` to look up the ID after starting that bot. Repeat with a different suffix for another streamer. A named bot can also use the shared `TELEGRAM_CHAT_ID` for your own Telegram account. Both automatic and selected batches route each video by its source channel. Unassigned streamers use the default bot if configured; otherwise the delivery stops and identifies the missing route. Restart the app after changing a route.
 
-For existing files, use **Send clips**, tick clips in posting order, and send them to Telegram. Optionally enter a future date and time plus the hours between posts to get a calendar file with reminders. Import it into a calendar that syncs to your phone and enable event notifications. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
+For existing files, use **Send clips** and tick clips in posting order. The app previews a posting calendar in your computer's local time. Choose **Videos per day** (1–6) and edit any clip's date or time before sending. Suggestions use your saved historical view counts by posting hour when enough data exists; otherwise they start with evening hours. These are suggestions, not guaranteed best times. Sending delivers the videos and their posting details immediately, plus a calendar file with the reviewed reminders. Import it into a calendar that syncs to your phone and enable event notifications; you still upload to YouTube and TikTok manually. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
 
-## Publishing from the app
+## Legacy Postiz workflow
 
-The app's **Publish to Postiz** section lists every clip in your Clipping folder, newest
-video first. Once `POSTIZ_API_KEY` is in `.env` (restart the app after adding it):
-
-1. Open **Account sets** and add a set per clipping brand, e.g. `Windah Clips`: tick the
-   Postiz channels it posts to (say its YouTube + TikTok) and the streamers it's for
-   (`Windah Basudara`), then **Save sets** (this writes `accounts.json`).
-2. Pick a **Folder** (one video) or all of them, tick the clips to send (or a folder's
-   tick box for all not yet uploaded) and edit captions if you like.
-   Under **Send the ticked clips to**, the sets linked to those clips' streamers are
-   already chosen; tick or untick sets to change it.
-3. **Send** as **Drafts** (you approve each post in Postiz) or **Scheduled** (Postiz posts
-   one every N hours). Sent clips are marked drafted/scheduled and can't be sent twice.
-   Clips whose file you deleted are skipped. Posting immediately is left to the command
-   line (`--mode now`).
+The **Send clips** page uses Telegram only. The older Postiz command-line workflow
+remains in `pipeline.publish` for existing installations; it is not needed for manual
+YouTube and TikTok uploads.
 
 ## TikTok with a self-hosted Postiz
 
@@ -286,7 +275,7 @@ at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is lef
 
 - The handle and the game are looked up once per video (yt-dlp, and your local Ollama model
   reading the stream's title) and cached in `work/_meta/<video id>.json`. In the app's
-  Publish list, the play button opens the clip with its post text and lets you correct the
+  Send clips list, the play button opens the clip with its post text and lets you correct the
   game.
 - Hashtags: `#<streamer> #<game> #<streamer><game>`, then the account set's **brand
   hashtags** (set them under Account sets, e.g. `#windahclipped #klipmoment`), then
@@ -312,16 +301,17 @@ at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is lef
    with `--every-hours 6` to space posts out. Each row's status changes to
    `drafted` / `scheduled` / `posted`, so nothing is posted twice.
 
-## Performance and best times
-- **Performance** (Publish tab): views, likes, comments and shares of every clip that's
+## Performance and suggested times
+- **Performance** (separate tab): views, likes, comments and shares of every clip that's
   live, from YouTube/TikTok through Postiz, with your top clips and the average views
   by the hour you posted. Press **Update stats** (it also updates by itself when the
   numbers are over 3 hours old). Saved in `stats.json` in your Clipping folder. TikTok
   clips sent to your inbox are finished in the TikTok app, so Postiz may not see them.
-- **Send as: Scheduled at the best times** posts each ticked clip at the next free
-  best hour (none within 2 hours of another scheduled clip). The hours come from your
-  stats once 8+ clips have views (`BEST_TIMES_MIN_CLIPS`), else `BEST_HOURS`
-  (12:00, 17:00, 19:00, 21:00 in this computer's time zone).
+- **Send clips** suggests a posting calendar using saved views by posting hour when
+  at least 8 clips have views (`BEST_TIMES_MIN_CLIPS`). Otherwise it uses starter
+  daytime/evening slots. Choose 1–6 videos per day and revise every slot before
+  sending the clips and reminder calendar to Telegram. These suggestions do not
+  automatically upload to either platform.
 - **Title options**: Suggest in Pick times writes 3 titles (a curiosity hook, a funny
   or dramatic one, a straightforward one); click one to use it.
 

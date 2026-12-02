@@ -693,18 +693,45 @@
   .pub-row.locked input[type=text], .pub-row.locked select { opacity: .6; }
   .pub-actions { display: grid; gap: 14px; margin-top: 18px; }
   .pub-actions #tgOptions { display: grid;
-                            grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr) minmax(110px, 150px);
+                            grid-template-columns: minmax(180px, 320px) 1fr;
                             gap: 14px; padding: 16px; border: 1px solid var(--line);
                             border-radius: 12px; background: var(--bg); }
   .pub-actions #tgOptions .field { min-width: 0; }
   .pub-actions #tgOptions input { width: 100%; min-height: 44px; }
-  .pub-actions #tgOptions .tg-reminder { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; }
   .pub-actions #tgHint { grid-column: 1 / -1; line-height: 1.45; }
   .pub-actions #pubSend { justify-self: start; }
+  .schedule-preview { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--bg); }
+  .schedule-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .schedule-head h3 { margin: 0; font-size: 1rem; }
+  .schedule-month-nav { display: flex; align-items: center; gap: 8px; }
+  .schedule-month-nav strong { min-width: 145px; text-align: center; }
+  .schedule-month-nav button { min-width: 38px; }
+  .schedule-scroll { overflow-x: auto; margin-top: 14px; }
+  .schedule-grid { display: grid; grid-template-columns: repeat(7, minmax(94px, 1fr)); min-width: 690px; gap: 4px; }
+  .schedule-weekday { color: var(--muted); font-size: .75rem; font-weight: 700; text-align: center; padding: 5px; }
+  .schedule-day { min-height: 83px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+  .schedule-day.outside { opacity: .35; }
+  .schedule-day.today { border-color: var(--accent); }
+  .schedule-day-num { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
+  .schedule-event { display: block; width: 100%; text-align: left; padding: 4px 5px; margin-top: 3px;
+                    border-radius: 5px; border: 0; background: var(--accent-soft); color: var(--text);
+                    font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .schedule-list { display: grid; gap: 8px; margin-top: 16px; }
+  .schedule-row { display: grid; grid-template-columns: minmax(150px, 1fr) 125px 78px;
+                  align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .schedule-row .name { min-width: 0; overflow-wrap: anywhere; }
+  .schedule-row .name small { display: block; color: var(--muted); font-weight: 400; }
+  .schedule-row input { width: 100%; min-width: 0; }
+  .schedule-note { margin: 10px 0 0; }
+  .schedule-rate { display: inline-flex; align-items: center; gap: 8px; }
+  .schedule-rate button { min-width: 36px; min-height: 36px; }
+  .schedule-rate output { min-width: 22px; text-align: center; font-weight: 700; }
   @media (max-width: 720px) {
     .pub-actions #tgOptions { grid-template-columns: 1fr; }
     .pub-actions #tgOptions { padding: 14px; }
     .pub-actions #pubSend { width: 100%; justify-content: center; }
+    .schedule-row { grid-template-columns: minmax(0, 1fr) 86px; gap: 6px; }
+    .schedule-row .name { grid-column: 1 / -1; }
   }
   .acct .sub-label { font-size: .8125rem; color: var(--muted); margin: 6px 0 0; }
   .pub-targets { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -1222,16 +1249,27 @@
         <label class="field">Account label (optional)
           <input type="text" id="tgAccount" placeholder="@windah.clipped" maxlength="80">
         </label>
-        <label class="field">First reminder (optional, your time)
-          <span class="tg-reminder">
-            <input type="text" id="tgDate" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10" aria-label="Reminder date, year month day">
-            <input type="text" id="tgTime" placeholder="HH:MM" inputmode="numeric" maxlength="5" aria-label="Reminder time, 24-hour clock">
-          </span>
-        </label>
-        <label class="field">Hours between posts
-          <input type="text" id="tgInterval" inputmode="decimal" value="24" aria-label="Hours between posts">
-        </label>
-        <p id="tgHint" class="hint"></p>
+        <p id="tgHint" class="hint">Tick clips to preview a suggested posting calendar. You can change every date and time before sending.</p>
+      </div>
+      <div id="schedulePreview" class="schedule-preview" hidden>
+        <div class="schedule-head">
+          <h3>Posting calendar <span id="scheduleCount" class="hint"></span></h3>
+          <div class="schedule-month-nav">
+            <button type="button" id="schedulePrev" aria-label="Previous month">‹</button>
+            <strong id="scheduleMonth"></strong>
+            <button type="button" id="scheduleNext" aria-label="Next month">›</button>
+          </div>
+        </div>
+        <div class="schedule-rate" aria-label="Videos per day">
+          <span class="field-label">Videos per day</span>
+          <button type="button" id="scheduleLess" aria-label="Fewer videos per day">−</button>
+          <output id="scheduleRate">1</output>
+          <button type="button" id="scheduleMore" aria-label="More videos per day">+</button>
+        </div>
+        <p id="scheduleBasis" class="hint schedule-note"></p>
+        <div class="schedule-scroll"><div id="scheduleGrid" class="schedule-grid"></div></div>
+        <div id="scheduleList" class="schedule-list" aria-label="Edit each posting time"></div>
+        <p id="scheduleError" class="err" role="alert"></p>
       </div>
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
@@ -2861,14 +2899,151 @@ function syncSend() {
   syncPickOrder();
   autoTargets();
   const n = pickedClips().length;
-  $("#pubSend").textContent = n ? `Send ${n} to Telegram now` : "Send to Telegram";
+  $("#pubSend").textContent = n ? `Send ${n} clip${n === 1 ? "" : "s"} to Telegram` : "Send to Telegram";
   $("#pubSend").disabled = !n || !pub.telegram_ready;
   $("#tgHint").textContent = pub.telegram_ready
-    ? "Videos and copyable YouTube and TikTok details arrive now. Choose a first reminder to include a calendar file."
+    ? "Videos and posting details arrive now. Import the included calendar on your phone for reminders; you post manually."
     : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
     : "Configure a default bot or a bot per streamer in .env. See Telegram setup in the README.";
   if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
+  renderSchedule();
 }
+let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));
+let scheduleStats = null, scheduleStatsAsked = false, scheduleMonth = null;
+const savedSchedule = store.get("telegramScheduleManual", {});
+const scheduleManual = new Map(Object.entries(savedSchedule && typeof savedSchedule === "object" && !Array.isArray(savedSchedule) ? savedSchedule : {}));
+const schedulePad = (n) => String(n).padStart(2, "0");
+const scheduleDay = (date) => `${date.getFullYear()}-${schedulePad(date.getMonth() + 1)}-${schedulePad(date.getDate())}`;
+function parseScheduleSlot(day, clock) {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  const t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
+  if (!d || !t) return null;
+  const [year, month, date] = d.slice(1).map(Number);
+  const [hour, minute] = t.slice(1).map(Number);
+  const when = new Date(year, month - 1, date, hour, minute);
+  return when.getFullYear() === year && when.getMonth() === month - 1 && when.getDate() === date &&
+         when.getHours() === hour && when.getMinutes() === minute ? when : null;
+}
+function scheduleHours() {
+  const viewed = scheduleStats?.best_basis === "stats";
+  const ranked = viewed ? (scheduleStats.hours || []).filter((h) =>
+    (scheduleStats.best_hours || []).includes(h.hour)).sort((a, b) => b.avg_views - a.avg_views).map((h) => h.hour) : [];
+  const candidates = [...new Set([...ranked, 19, 12, 17, 21, 10, 15, 9])];
+  const chosen = [];
+  for (const hour of candidates) {
+    if (chosen.every((h) => Math.abs(h - hour) >= 2)) chosen.push(hour);
+    if (chosen.length === scheduleRate) break;
+  }
+  return chosen.sort((a, b) => a - b);
+}
+function scheduleEntries() {
+  const rows = pickedClips(), hours = scheduleHours();
+  const now = new Date(), suggestions = [];
+  for (let day = 0; suggestions.length < rows.length; day++) {
+    for (const hour of hours) {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hour);
+      if (+date > +now + 3600000) suggestions.push(date);
+      if (suggestions.length === rows.length) break;
+    }
+  }
+  return rows.map((row, i) => {
+    const suggested = suggestions[i];
+    const custom = scheduleManual.get(row.clip_id);
+    const day = custom?.day ?? scheduleDay(suggested);
+    const clock = custom?.clock ?? `${schedulePad(suggested.getHours())}:00`;
+    return {row, day, clock, when: parseScheduleSlot(day, clock)};
+  });
+}
+async function loadScheduleStats() {
+  if (scheduleStatsAsked) return;
+  scheduleStatsAsked = true;
+  try {
+    const response = await fetch("/api/stats");
+    if (response.ok) scheduleStats = await response.json();
+  } catch { /* Keep the clearly labelled starter hours. */ }
+  renderSchedule();
+}
+function scheduleError(entries) {
+  if (entries.some((e) => !e.when)) return "Enter a valid date (YYYY-MM-DD) and time (HH:MM) for every clip.";
+  if (entries.some((e) => +e.when <= Date.now())) return "Every posting time must be in the future.";
+  return "";
+}
+function renderSchedule() {
+  const entries = scheduleEntries(), panel = $("#schedulePreview");
+  panel.hidden = !entries.length;
+  if (!entries.length) { scheduleMonth = null; return; }
+  if (!scheduleStatsAsked) loadScheduleStats();
+  $("#scheduleRate").value = String(scheduleRate);
+  $("#scheduleLess").disabled = scheduleRate <= 1;
+  $("#scheduleMore").disabled = scheduleRate >= 6;
+  $("#scheduleCount").textContent = `· ${entries.length} clip${entries.length === 1 ? "" : "s"}`;
+  $("#scheduleBasis").textContent = scheduleStats?.best_basis === "stats"
+    ? `Suggested from your historical clip views by posting hour. ${scheduleRate} per day, in your local time. Edit any slot below.`
+    : `Starter plan: ${scheduleRate} per day at ${scheduleHours().map((h) => `${schedulePad(h)}:00`).join(", ")} local time. Historical views can improve these suggestions later. Edit any slot below.`;
+  const list = $("#scheduleList");
+  list.innerHTML = "";
+  const entryRows = new Map();
+  entries.forEach((entry, i) => {
+    const el = document.createElement("div");
+    el.className = "schedule-row";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = `${i + 1}. ${entry.row.caption}`;
+    name.append(Object.assign(document.createElement("small"), {textContent: entry.row.channel || "Clip"}));
+    const date = Object.assign(document.createElement("input"), {type: "text", value: entry.day,
+      inputMode: "numeric", maxLength: 10, placeholder: "YYYY-MM-DD"});
+    const time = Object.assign(document.createElement("input"), {type: "text", value: entry.clock,
+      inputMode: "numeric", maxLength: 5, placeholder: "HH:MM"});
+    date.setAttribute("aria-label", `Posting date for ${entry.row.caption}`);
+    time.setAttribute("aria-label", `Posting time for ${entry.row.caption}`);
+    const update = () => {
+      scheduleManual.set(entry.row.clip_id, {day: date.value.trim(), clock: time.value.trim()});
+      store.set("telegramScheduleManual", Object.fromEntries(scheduleManual));
+      const changed = parseScheduleSlot(date.value.trim(), time.value.trim());
+      if (changed) scheduleMonth = new Date(changed.getFullYear(), changed.getMonth(), 1);
+      renderSchedule();
+    };
+    date.onchange = time.onchange = update;
+    el.append(name, date, time);
+    list.append(el);
+    entryRows.set(entry.row.clip_id, el);
+  });
+  if (!scheduleMonth) scheduleMonth = new Date(entries[0].when || new Date());
+  $("#scheduleMonth").textContent = scheduleMonth.toLocaleDateString(undefined, {month: "long", year: "numeric"});
+  const grid = $("#scheduleGrid");
+  grid.innerHTML = "";
+  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((day) =>
+    grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: day})));
+  const first = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth(), 1);
+  const offset = (first.getDay() + 6) % 7;
+  const today = scheduleDay(new Date());
+  for (let i = 0; i < 42; i++) {
+    const date = new Date(first.getFullYear(), first.getMonth(), 1 - offset + i);
+    const key = scheduleDay(date);
+    const cell = document.createElement("div");
+    cell.className = "schedule-day" + (date.getMonth() !== first.getMonth() ? " outside" : "") +
+      (key === today ? " today" : "");
+    cell.append(Object.assign(document.createElement("span"), {className: "schedule-day-num", textContent: String(date.getDate())}));
+    entries.filter((e) => e.day === key && e.when).forEach((e) => {
+      const event = Object.assign(document.createElement("button"), {type: "button", className: "schedule-event",
+        textContent: `${e.clock} ${e.row.caption}`, title: `${e.clock} · ${e.row.caption}`});
+      event.onclick = () => { entryRows.get(e.row.clip_id)?.scrollIntoView({behavior: "smooth", block: "center"}); };
+      cell.append(event);
+    });
+    grid.append(cell);
+  }
+  $("#scheduleError").textContent = scheduleError(entries);
+}
+$("#schedulePrev").onclick = () => { scheduleMonth = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth() - 1, 1); renderSchedule(); };
+$("#scheduleNext").onclick = () => { scheduleMonth = new Date(scheduleMonth.getFullYear(), scheduleMonth.getMonth() + 1, 1); renderSchedule(); };
+function changeScheduleRate(delta) {
+  scheduleRate = Math.max(1, Math.min(6, scheduleRate + delta));
+  store.set("telegramVideosPerDay", scheduleRate);
+  scheduleMonth = null;
+  renderSchedule();
+}
+$("#scheduleLess").onclick = () => changeScheduleRate(-1);
+$("#scheduleMore").onclick = () => changeScheduleRate(1);
 {
   let t;
   const search = $("#pubSearch"), clear = $("#pubSearchClear");
@@ -2884,52 +3059,34 @@ $("#pubRefresh").onclick = loadPublish;
 
 $("#pubSend").onclick = async () => {
   $("#pubErr").textContent = "";
-  const rows = pickedClips(), sets = [...targets];
-    const day = $("#tgDate").value.trim(), clock = $("#tgTime").value.trim();
-    const hours = Number($("#tgInterval").value);
-    const account = $("#tgAccount").value.trim();
-    const timed = !!(day || clock);
-    let start;
-    if (timed) {
-      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-      const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
-      if (dateMatch && timeMatch) {
-        const [year, month, date] = dateMatch.slice(1).map(Number);
-        const [hour, minute] = timeMatch.slice(1).map(Number);
-        start = new Date(year, month - 1, date, hour, minute);
-        if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== date ||
-            start.getHours() !== hour || start.getMinutes() !== minute) start = null;
-      }
-      if (!start || +start <= Date.now() || !Number.isFinite(hours) || hours < .25 || hours > 720) {
-        $("#pubErr").textContent = "Enter a future date (YYYY-MM-DD), time (HH:MM), and 0.25–720 hours between posts.";
-        return;
-      }
-    }
-    const clips = rows.map((row, i) => {
-      if (!timed) return {id: row.clip_id, title: row.caption};
-      const date = new Date(+start + i * hours * 3600000);
+  const entries = scheduleEntries(), sets = [...targets];
+  if (!entries.length) return;
+  const error = scheduleError(entries);
+  if (error) { $("#pubErr").textContent = error; renderSchedule(); return; }
+  const account = $("#tgAccount").value.trim();
+  const clips = entries.map(({row, when: date}) => {
       const offset = -date.getTimezoneOffset(), abs = Math.abs(offset);
       const local = new Date(+date + offset * 60000).toISOString().slice(0, 19);
       const pad = (v) => String(v).padStart(2, "0");
       return {id: row.clip_id, title: row.caption, when: local + (offset < 0 ? "-" : "+") +
         pad(Math.floor(abs / 60)) + ":" + pad(abs % 60)};
-    });
-    if (!await confirmBox(`Send ${clips.length} clip(s) to Telegram now?`,
-      timed ? `Posting reminders start ${start.toLocaleString()}, one every ${hours} hours.`
-            : "Each video goes to its streamer's bot, or your default bot, with both platforms’ posting details.", "Send videos")) return;
-    store.set("telegramAccount", account);
-    try {
-      const response = await fetch("/api/telegram", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({account, sets: targetsTouched ? sets : [], clips})});
-      if (response.status === 404) throw new Error("Restart the Clipping app server to enable Telegram delivery.");
-      const d = await response.json();
-      if (!response.ok || d.error) throw new Error(d.error || "Could not start delivery.");
-    } catch (e) { $("#pubErr").textContent = e.message; return; }
-    since = 0; watching = true; shownClips = new Set();
-    $("#log").textContent = "";
-    $("#progress").scrollIntoView({behavior: "smooth", block: "nearest"});
-    poll();
-    return;
+  });
+  const planned = entries.map((e) => +e.when).sort((a, b) => a - b);
+  if (!await confirmBox(`Send ${clips.length} clip(s) to Telegram now?`,
+    `The videos and posting details arrive now. Your calendar will contain the dates you reviewed, from ${new Date(planned[0]).toLocaleString()} to ${new Date(planned.at(-1)).toLocaleString()}. You will upload manually.`,
+    "Send videos")) return;
+  store.set("telegramAccount", account);
+  try {
+    const response = await fetch("/api/telegram", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({account, sets: targetsTouched ? sets : [], clips})});
+    if (response.status === 404) throw new Error("Restart the Clipping app server to enable Telegram delivery.");
+    const d = await response.json();
+    if (!response.ok || d.error) throw new Error(d.error || "Could not start delivery.");
+  } catch (e) { $("#pubErr").textContent = e.message; return; }
+  since = 0; watching = true; shownClips = new Set();
+  $("#log").textContent = "";
+  $("#progress").scrollIntoView({behavior: "smooth", block: "nearest"});
+  poll();
 };
 
 // --- app-drawn dropdowns ----------------------------------------------------

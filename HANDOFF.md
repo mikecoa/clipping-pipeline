@@ -8,8 +8,9 @@ handing the task to the other coding agent. Keep secrets out of this file.
 
 Windows local YouTube clipping app in this repo. Main UI is `pipeline/app.html`;
 the stdlib HTTP server and API are in `pipeline/app.py`; processing is in the
-`pipeline/` modules. The app listens on `127.0.0.1:8765`. Publishing uses the
-user's self-hosted Postiz.
+`pipeline/` modules. The app listens on `127.0.0.1:8765`. Current delivery
+uses private Telegram bots and manual YouTube/TikTok uploads; legacy Postiz
+code remains for existing data and statistics.
 
 ## User constraints and preferences
 
@@ -24,10 +25,15 @@ isolated temporary clips library.
 
 - The local **Send clips** page now offers Telegram delivery only. The old
   destination picker and Postiz scheduling controls are gone from this page.
-  The Telegram fields sit in a responsive panel with app-styled text inputs
-  for optional reminder date/time and post spacing. Existing Postiz code is
-  retained for older data and the separate Performance page. Telegram sending
-  still requires the owner's bot credentials in local `.env`.
+  It previews a month calendar and an editable date/time row for each selected
+  clip. Videos per day is 1–6 (default 1, remembered locally). Suggestions
+  use the highest historical view hours when the saved stats meet the existing
+  threshold, or starter hours otherwise; they are heuristics. Manual changes
+  are remembered in browser storage until changed again. The reviewed times
+  go to Telegram as calendar reminders when the user confirms the send;
+  videos and posting details arrive immediately, and uploads remain manual.
+  Existing Postiz code is retained for older data and the separate Performance
+  page. Telegram sending still requires the owner's bot credentials in `.env`.
 - The local UI now has a separate Performance tab. The existing statistics card
   was moved out of the publishing pane and given responsive inner cards. It
   currently reads the existing Postiz statistics endpoint; it needs a new data
@@ -105,6 +111,11 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Scheduling-calendar work changes `pipeline/app.html`, `README.md`, and
+  this handoff. One-off checks covered 1, 2, 3, and 6 clips per day, manual
+  overrides, and historical-hour selection. The isolated localhost server
+  could not be reached for a visual browser preview; it was stopped. No real
+  Telegram delivery or Postiz post was made.
 - Telegram delivery uses the existing library and description templates, with
   per-message receipts in work/ and automatic size reduction for large videos.
   Named TELEGRAM_STREAMER_* routes override the default bot per exported channel;
@@ -116,8 +127,6 @@ isolated temporary clips library.
 - Commits `3cc93ef`, `5f31c63`, and `530a88a` add source lookup, joins, saved
   edit recovery, offline saves, and Rename.
 - Caption-default changes were committed in `5e2509e`. Never stage `.env`.
-- Joined-video title simplification is the current change; verify UI script and
-  Python syntax, then commit and push without staging `.env`.
 
 ## Find Clips playback design
 
