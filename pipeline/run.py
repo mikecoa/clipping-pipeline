@@ -80,7 +80,7 @@ def main() -> None:
         join_dirs = video_dirs
         top = a.top or int(env("CLIPS_PER_VIDEO", "5"))
     from .export import export
-    if env("CAPTION_SPEAKERS", "all") != "all" and env("CAPTIONS", "1") == "1":
+    if env("CAPTION_SPEAKERS", "streamer") != "all" and env("CAPTIONS", "1") == "1":
         from .speakers import prepare
         prepare(video_dirs)  # learn the streamer's voice from all sections together
     for d in video_dirs:

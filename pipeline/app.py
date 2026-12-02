@@ -758,7 +758,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
-            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "all") if env("CAPTIONS", "1") == "1"
+            self._json({"caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "title_font": env("TITLE_FONT", "impact"),

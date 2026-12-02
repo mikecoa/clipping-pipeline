@@ -22,9 +22,8 @@ isolated temporary clips library.
 
 ## Current work
 
-- The old Python server on `127.0.0.1:8765` rejected the new TikTok action. It
-  was replaced with this repo's `.venv` app and confirmed working; the server
-  process is no longer running now. Start `Clipping Studio.bat` to reopen the app.
+- The old Python server on `127.0.0.1:8765` rejected newer API actions. Duplicate
+  stale listeners were removed; the current repo app is now running on the port.
 - Find Clips accepts a TikTok clip URL and tries to find the original YouTube
   moment. Example `7714506948875570439` downloaded and transcribed; 24 Windah
   uploads were checked, but no transcript match was strong enough to report.
@@ -39,23 +38,25 @@ isolated temporary clips library.
   edit snapshots also include title font, background, and design.
 - Saved edits now have a Rename action. The app uses `/api/edits/rename` to
   update only the saved name, preserving the snapshot and original save time.
+- `CAPTION_SPEAKERS=streamer` is now the local and project default. The app was
+  restarted and `/api/config` confirmed `caption_speakers: streamer`. Do not
+  commit `.env`.
 - Pick times joined groups omit their member clips from exported files;
   ungrouped ranges still export individually. Progress counts joined and solo
   outputs together.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
-- Latest local rename changes are in `pipeline/app.html`, `pipeline/app.py`,
-  and this file. Earlier
-  feature changes were pushed in `3cc93ef`; `.env` is untouched.
+- Latest local caption-default changes are in `.env.example`, `README.md`,
+  `pipeline/app.py`, `pipeline/clip.py`, `pipeline/run.py`, and this file.
 
 ## Recent repository state
 
 - Previous playback work is in pushed commit `46bd9a8`; source and clipper
   videos played in the browser after the iframe/proxy fixes.
-- Commit `3cc93ef` includes Find Clips TikTok source lookup, grouped join-only
-  exports, title designs, and the prior saved edit recovery.
-- Save reliability and Rename changes are uncommitted. JavaScript syntax check,
-  Python compile, and `git diff --check` passed. Never stage `.env`.
+- Commits `3cc93ef`, `5f31c63`, and `530a88a` add source lookup, joins, saved
+  edit recovery, offline saves, and Rename.
+- Caption-default changes are uncommitted. `git diff --check` passed. Never
+  stage `.env`.
 
 ## Find Clips playback design
 

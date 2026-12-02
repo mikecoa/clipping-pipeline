@@ -183,7 +183,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     transcription = _transcribe(src, video_dir / "transcript.json", lang, device)
 
     # all | streamer (only the streamer's voice) | split (game voices as separate subtitles)
-    speakers_mode = env("CAPTION_SPEAKERS", "all")
+    speakers_mode = env("CAPTION_SPEAKERS", "streamer")
     is_streamer = None
     if captions_on and speakers_mode != "all":
         speakers.prepare([video_dir])  # no-op when run.py already did all sections

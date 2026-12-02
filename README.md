@@ -100,9 +100,9 @@ Changing the model re-transcribes the next time a video is processed.
   an Indonesian stream of GTA). Recommended for such streams: word times then come
   from Whisper itself, which stays in sync across both languages, and a second
   pass without the prompt fills in streamer lines the prompted pass skipped.
-- `CAPTION_SPEAKERS`: `all` (everyone), `streamer` (only the streamer's voice) or
-  `split` (streamer word-by-word at the seam, game dialogue as small subtitles at
-  the top). Also a choice in the app. The streamer is recognised by the language
+- `CAPTION_SPEAKERS`: `streamer` (default, only the streamer's voice), `all`
+  (everyone), or `split` (streamer word-by-word at the seam, game dialogue as
+  small subtitles at the top). Also a choice in the app. The streamer is recognised by the language
   of each sentence (`TRANSCRIBE_LANG` vs `GAME_LANG`) plus a voice-print saved per channel in
   `Desktop/Clipping/voices/` (made from the voice that recurs across a run's
   sections; delete the file to relearn). Needs `PYANNOTE_AUTH_TOKEN` and the
