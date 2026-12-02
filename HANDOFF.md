@@ -50,6 +50,12 @@ isolated temporary clips library.
 - Pick times groups now have a Preview button that plays their ranges sequentially
   in the chosen order. Grouping ranges automatically creates a joined output, so
   the separate combine checkbox is hidden in Pick times; it remains for other modes.
+- Find Source now refreshes old video-cache entries with no captions after six
+  hours, since YouTube may generate captions later. The TikTok source channel is
+  explicit beside the TikTok link and is remembered per streamer; Windah's saved
+  channel is the default. TikTok results are keyed to that channel so changing it
+  triggers a new lookup. The example Dunia Games TikTok now matches Windah's GTA 6
+  Gameplay #16 at 3:31:24–3:31:53 (score 0.35); its local match cache is updated.
 - Title overlays offer headline, pills, and plain designs. Find Clips playback
   buttons identify source and clipper.
 - Latest local caption-default changes are in `.env.example`, `README.md`,

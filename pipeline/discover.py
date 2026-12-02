@@ -97,7 +97,18 @@ def details(video_id: str) -> dict:
             "live": info.get("was_live") or info.get("live_status") in ("was_live", "post_live"),
             "words": _words(info, _pick_track(info)),
         }
-    return _cached("videos", video_id, None, make)
+    # YouTube often generates captions hours after a video first appears. An
+    # empty transcript cached at upload time must not permanently exclude that
+    # source from future matching.
+    max_age = None
+    cache_path = CACHE / "videos" / f"{video_id}.json"
+    try:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+        if not cached.get("words"):
+            max_age = 6 * 3600
+    except (OSError, ValueError):
+        max_age = 0
+    return _cached("videos", video_id, max_age, make)
 
 
 def _words(info: dict, track: list[dict] | None) -> list[list]:

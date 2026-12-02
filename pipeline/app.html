@@ -956,6 +956,13 @@
       </span>
       <button id="findSourceGo">Find clips or original source</button>
     </div>
+    <div id="tiktokSourceSetup" class="find-setup tiktok-source-setup" hidden>
+      <label class="field grow">Match against this YouTube channel
+        <input type="text" id="tiktokSourceChannel" placeholder="Windah Basudara's YouTube channel URL or @handle"
+               autocomplete="off" aria-label="YouTube channel to search for the TikTok source">
+      </label>
+      <span class="hint">Saved for this streamer. TikTok clips will be matched against this channel's uploads.</span>
+    </div>
     <p class="hint find-or">Or follow the channels that clip a streamer:</p>
     <div class="find-setup">
       <label class="field">Streamer
@@ -2986,12 +2993,16 @@ async function loadFindSettings() {
   const last = store.get("findStreamer", names[0] || OTHER);
   sel.value = names.includes(last) || last === OTHER ? last : (names[0] || OTHER);
   await pickStreamer();
+  syncSourceButton();
 }
 async function pickStreamer() {
   store.set("findStreamer", $("#findStreamer").value);
   $("#findOtherWrap").hidden = $("#findStreamer").value !== OTHER;
   const name = findName(), saved = find.settings.streamers?.[name] || {};
   $("#findChannel").value = saved.channel_url || "";
+  const sourceChannels = store.get("tiktokSourceChannels", {});
+  const windahChannel = find.settings.streamers?.["Windah Basudara"]?.channel_url || "";
+  $("#tiktokSourceChannel").value = sourceChannels[name] || saved.channel_url || (name ? "" : windahChannel);
   find.clippers = saved.clippers || [];
   renderClippers();
   renderFindClips();  // "Only other channels" depends on the streamer
@@ -3116,6 +3127,7 @@ const isTikTokUrl = (url) => /tiktok\.com\/@[^/]+\/video\/\d+/i.test(url);
 function syncSourceButton() {
   const tiktok = isTikTokUrl($("#findSourceUrl").value.trim());
   $("#findSourceGo").textContent = tiktok ? "Find original YouTube video" : "Find clips of this video";
+  $("#tiktokSourceSetup").hidden = !tiktok;
 }
 $("#findSourceUrl").addEventListener("input", syncSourceButton);
 $("#findSourceGo").onclick = () => scanSource(false);
@@ -3128,7 +3140,9 @@ async function scanSource(refresh) {
   try {
     if (isTikTokUrl(url)) {
       clearTimeout(srcPoll);
-      const d = await findApi("from-tiktok", { url, refresh, streamer_url: $("#findChannel").value.trim() });
+      const sourceChannel = $("#tiktokSourceChannel").value.trim();
+      if (!sourceChannel) throw new Error("Enter the YouTube channel to search, such as Windah Basudara's channel.");
+      const d = await findApi("from-tiktok", { url, refresh, streamer_url: sourceChannel });
       find.tiktokSource = d.video_id;
       tiktokProgress(d);
     } else {
@@ -3140,6 +3154,16 @@ async function scanSource(refresh) {
     }
   } catch (e) { findErr(e.message); $("#findSourceGo").disabled = false; }
 }
+$("#tiktokSourceChannel").addEventListener("change", () => {
+  const name = findName() || "Windah Basudara";
+  const channels = store.get("tiktokSourceChannels", {});
+  channels[name] = $("#tiktokSourceChannel").value.trim();
+  store.set("tiktokSourceChannels", channels);
+  if (name === "Windah Basudara") {
+    $("#findChannel").value = channels[name];
+    saveFind();
+  }
+});
 function tiktokProgress(d) {
   clearTimeout(tiktokPoll);
   if (d.state === "working" || d.state === "busy") {

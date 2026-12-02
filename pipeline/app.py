@@ -372,19 +372,26 @@ class TikTokSourceScan:
         return bool(self.thread and self.thread.is_alive())
 
     def start(self, video_id: str, url: str, streamer_url: str, refresh: bool) -> None:
-        from .discover import CACHE
+        from .discover import CACHE, _channel_url
         if self.busy:
             return
         self.video_id, self.step, self.error = video_id, "starting", ""
         path = CACHE / "tiktoksource" / f"{video_id}.json"
+        source_channel = _channel_url(streamer_url) if streamer_url else ""
         if path.exists() and not refresh:
-            self.step = ""
-            return
+            try:
+                cached = json.loads(path.read_text(encoding="utf-8"))
+                if cached.get("source_channel") == source_channel:
+                    self.step = ""
+                    return
+            except (OSError, ValueError):
+                pass
 
         def run() -> None:
             from .discover import tiktok_source
             try:
                 result = tiktok_source(url, streamer_url, log=lambda m: setattr(self, "step", m))
+                result["source_channel"] = source_channel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             except Exception as e:  # noqa: BLE001  yt-dlp / Whisper / source search
