@@ -23,6 +23,29 @@ function Test-Url($url) {
     try { Invoke-WebRequest -UseBasicParsing $url -TimeoutSec 5 | Out-Null; return $true } catch { return $false }
 }
 
+function Test-CurrentClippingApp {
+    # An empty unregister request is a safe capability probe: current code rejects
+    # it before touching discover.json; older servers reply "Unknown action".
+    $request = [Net.HttpWebRequest]::Create('http://127.0.0.1:8765/api/discover/unregister')
+    $request.Method = 'POST'
+    $request.ContentType = 'application/json'
+    $request.Timeout = 5000
+    $bytes = [Text.Encoding]::UTF8.GetBytes('{}')
+    $request.ContentLength = $bytes.Length
+    $stream = $request.GetRequestStream()
+    $stream.Write($bytes, 0, $bytes.Length)
+    $stream.Dispose()
+    $response = $null
+    try { $response = $request.GetResponse() }
+    catch [Net.WebException] { $response = $_.Exception.Response }
+    if (-not $response) { return $false }
+    $reader = New-Object IO.StreamReader($response.GetResponseStream())
+    $body = $reader.ReadToEnd()
+    $reader.Dispose()
+    $response.Dispose()
+    return $body.Contains('Select a registered channel first.')
+}
+
 # Docker Desktop on this PC leaves socket files behind that Windows can't open or delete,
 # and the next start crashes on them ("rename ... .sock.stale: The file cannot be accessed
 # by the system"). With Docker stopped, delete what can be deleted and move the folder
@@ -101,10 +124,27 @@ if ((Test-Path $tunnelConfig) -and $cloudflared) {
 
 # --- 3. Clipping app ---------------------------------------------------------
 if (Test-Url 'http://127.0.0.1:8765/api/config') {
-    Say 'The Clipping app is already running; opening it.' 'Green'
-    Start-Process 'http://127.0.0.1:8765'
-    Start-Sleep 3
-    exit 0
+    if (Test-CurrentClippingApp) {
+        Say 'The Clipping app is already running; opening it.' 'Green'
+        Start-Process 'http://127.0.0.1:8765'
+        Start-Sleep 3
+        exit 0
+    }
+    Say 'An older Clipping app is still using port 8765; restarting it with the current code.' 'Yellow'
+    $listeners = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
+    foreach ($processId in @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)) {
+        $listenerProcess = Get-Process -Id $processId -ErrorAction SilentlyContinue
+        $pythonPath = if ($listenerProcess) { $listenerProcess.Path } else { $null }
+        $expectedPython = Join-Path $repo '.venv\Scripts\python.exe'
+        if ($listenerProcess -and $listenerProcess.ProcessName -eq 'python' -and
+            $pythonPath -and [IO.Path]::GetFullPath($pythonPath) -ieq [IO.Path]::GetFullPath($expectedPython)) {
+            Stop-Process -Id $processId -Force
+        } else {
+            Say "Port 8765 is held by a different process (PID $processId); close that process, then run this launcher again." 'Red'
+            exit 1
+        }
+    }
+    Start-Sleep 2
 }
 Say 'Starting the Clipping app (it opens in your browser). Keep this window open while you use it.'
 Set-Location $repo

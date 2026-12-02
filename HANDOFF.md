@@ -65,6 +65,9 @@ isolated temporary clips library.
 - The source-channel picker has an app-styled Unregister action. It removes that
   streamer's registered channel and clipper list from `discover.json`; generated
   clips are unaffected. A confirmation explains the scope before removal.
+- The Windows launcher probes the unregister endpoint without a channel name; if
+  it detects an older app server on port 8765, it restarts it only when the listener
+  is this repository's virtual-environment Python process.
 - Specific clipper controls are collapsed into an optional panel with a selected
   count; its open/closed state is remembered in browser storage.
 - The collapsed panel is labeled for the currently selected streamer, and its
