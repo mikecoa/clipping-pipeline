@@ -62,6 +62,25 @@ class CloudMigrationTests(unittest.TestCase):
                 self.assertEqual({k: v["on_pc"] for k, v in sent.items()}, {"a@1": "1", "a@2": "0", "a@3": "0"})
                 self.assertFalse(export.mark_on_pc(rows))
 
+    def test_calendar_keeps_every_platform_a_clip_is_sent_to(self):
+        from pipeline import posting_calendar
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rows = {"v@12": {"caption": "Clip", "channel": "Windah"}}
+            item = [{"id": "v@12", "title": "Clip", "when": "2026-12-05T19:00:00+07:00"}]
+            with patch.object(posting_calendar, "library_root", return_value=root), patch.object(
+                    cloud_store, "configured", return_value=False):
+                # two set profiles in one send: YouTube first, then TikTok
+                posting_calendar.record_calendar(item, rows, {"v@12": [{"platform": "youtube", "account": "WC"}]})
+                posting_calendar.record_calendar(item, rows, {"v@12": [{"platform": "tiktok", "account": "WC"},
+                                                                       {"platform": "youtube", "account": "WC"}]})
+                entry = posting_calendar.load_calendar()[0]
+                self.assertEqual(sorted(t["platform"] for t in entry["targets"]), ["tiktok", "youtube"])
+                # a new posting time replaces the earlier accounts instead of piling up
+                moved = [{**item[0], "when": "2026-12-06T12:00:00+07:00"}]
+                posting_calendar.record_calendar(moved, rows, {"v@12": [{"platform": "tiktok", "account": "WC"}]})
+                self.assertEqual(posting_calendar.load_calendar()[0]["targets"], [{"platform": "tiktok", "account": "WC"}])
+
     def test_migration_preserves_registered_accounts_and_set_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -657,10 +657,13 @@ def post_preview(clip_id: str, sets: list[str], caption: str | None = None) -> d
         raise ValueError(f"No clip {clip_id} in clips.csv")
     accounts = load_accounts()
     brand = [t for n in sets if n in accounts for t in accounts[n].get("hashtags", [])]
+    from .telegram_delivery import youtube_tags
     title = caption if caption is not None else row.get("caption", "")
+    details = video_details(clip_id.split("@")[0])
     return {"youtube": post_text("youtube", clip_id, title, row.get("source_url", ""), brand),
             "short": post_text("short", clip_id, title, row.get("source_url", ""), brand),
-            "details": video_details(clip_id.split("@")[0])}
+            "youtube_title": title[:100], "youtube_tags": youtube_tags(details, row.get("channel"), brand),
+            "details": details}
 
 
 def set_video_game(video_id: str, game: str, short: str, hashtag: str) -> dict:

@@ -117,6 +117,13 @@ def calendar(events):
     return ("\r\n".join(folded) + "\r\n").encode()
 
 
+def youtube_tags(details, channel, tags):
+    """Comma-separated YouTube tags: channel, game names and the post's hashtags."""
+    keywords = list(dict.fromkeys(filter(None, [details.get("channel") or channel, details.get("game"),
+                    details.get("short"), *(t.lstrip("#") for t in hashtags(details, tags))])))
+    return ", ".join(keywords)[:490]
+
+
 def deliver(plan):
     from .app import load_accounts, load_social_accounts
     from .telegram_bots import routes as saved_bot_routes
@@ -145,6 +152,7 @@ def deliver(plan):
     receipts = WORK / "telegram-receipts"
     receipts.mkdir(parents=True, exist_ok=True)
     calendars = {}
+    posted_to: dict[str, list[dict]] = {}  # clip id -> the platform accounts it goes to
     for item in plan["clips"]:
         cid = item["id"]
         row = rows.get(cid)
@@ -188,11 +196,9 @@ def deliver(plan):
             details = video_details(cid.split("@")[0])
         except Exception:
             details = {}
-        keywords = list(dict.fromkeys(filter(None, [details.get("channel") or row.get("channel"), details.get("game"),
-                        details.get("short"), *(t.lstrip("#") for t in hashtags(details, tags))])))
-        youtube_tags = ", ".join(keywords)[:490]
         texts = [("YouTube title", title[:100]), ("YouTube description", description),
-                 ("YouTube tags", youtube_tags), ("TikTok caption and hashtags", caption)]
+                 ("YouTube tags", youtube_tags(details, row.get("channel"), tags)),
+                 ("TikTok caption and hashtags", caption)]
         if profile_name:
             platforms = {r["platform"] for r in chosen_accounts}
             texts = [(field, value) for field, value in texts
@@ -221,6 +227,9 @@ def deliver(plan):
                            "text": f"<b>{field}</b>\n<pre>{html.escape(value)}</pre>"})
             saved[field] = msg["message_id"]
             save_receipt(receipt, saved)
+        if profile_name:
+            posted_to.setdefault(cid, []).extend({"platform": r["platform"], "account": r.get("name", "")}
+                                                 for r in chosen_accounts)
         if when:
             calendars[destination].append((uid, when, f"Post {title}" + (f" · {target}" if target else ""), caption))
         print(f"[telegram] delivered {cid}")
@@ -232,7 +241,7 @@ def deliver(plan):
             save_receipt(batch, True)
     from .posting_calendar import record_calendar
 
-    record_calendar(plan["clips"], rows)
+    record_calendar(plan["clips"], rows, posted_to)
 
 
 def deliver_exports(paths):

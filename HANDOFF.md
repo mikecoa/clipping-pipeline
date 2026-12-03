@@ -230,6 +230,13 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Calendar entries are per platform account. `record_calendar` stores
+  `targets` [{platform, account}] (merged across set profiles sent at the same
+  time); proposed clips use the selected profiles' accounts. Each chip has a
+  YT/TT badge and opens platform-specific text (YouTube title/description/tags
+  or TikTok caption). `post_preview` now returns `youtube_title` and
+  `youtube_tags` (shared `telegram_delivery.youtube_tags`). Reminders sent
+  before this have no targets and show as one chip.
 - Posting calendar: future week/month cells show "+" on hover; clicking opens
   an app-drawn clip picker (search, thumbnails, editable HH:MM) that ticks the
   clip and pins it to that slot via `scheduleManual`. The week view has a

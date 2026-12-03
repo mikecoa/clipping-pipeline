@@ -885,6 +885,11 @@
   .schedule-event:hover { outline: 1px solid var(--accent); }
   .schedule-event .ev-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .schedule-event .ev-text b { display: block; font-variant-numeric: tabular-nums; }
+  .ev-plat { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; font-size: .625rem;
+             font-weight: 800; letter-spacing: .02em; line-height: 1.5; vertical-align: 1px; color: #fff; }
+  .ev-plat.youtube { background: #c4302b; }
+  .ev-plat.tiktok { background: #111; box-shadow: inset 0 0 0 1px #25f4ee; }
+  .clip-modal .meta .ev-plat { margin-left: 0; font-size: .6875rem; }
   .ev-thumb { flex: none; width: 24px; height: 34px; border-radius: 4px; object-fit: cover;
               background: #000; pointer-events: none; }
   .schedule-grid.week .ev-thumb { width: 34px; height: 50px; }
@@ -3371,7 +3376,7 @@ function confirmedEntries() {
     const when = new Date(item.when);
     return {row: {clip_id: item.clip_id, caption: item.title || "Clip", channel: item.channel || ""},
       day: scheduleDay(when), clock: `${schedulePad(when.getHours())}:${schedulePad(when.getMinutes())}`,
-      when, confirmed: true};
+      when, confirmed: true, targets: Array.isArray(item.targets) ? item.targets : []};
   }).filter((item) => Number.isFinite(+item.when));
 }
 function scheduleEntries() {
@@ -3504,16 +3509,27 @@ function renderSchedule() {
   grid.className = "schedule-grid" + (scheduleView === "week" ? " week" : "");
   grid.innerHTML = "";
   const today = scheduleDay(new Date());
-  const allEvents = [...entries, ...saved].filter((e) => e.when).sort((a, b) => +a.when - +b.when);
+  // one calendar chip per platform account: a clip for YouTube and TikTok shows twice in its slot
+  const proposed = proposedTargets();
+  const platformOrder = {youtube: 0, tiktok: 1};
+  const allEvents = [...entries, ...saved].filter((e) => e.when)
+    .flatMap((e) => {
+      const list = e.confirmed ? e.targets : proposed;
+      return list.length ? list.map((target) => ({...e, target})) : [e];
+    })
+    .sort((a, b) => +a.when - +b.when || (platformOrder[a.target?.platform] ?? 2) - (platformOrder[b.target?.platform] ?? 2));
   const addEvent = (cell, e) => {
+    const where = e.target ? ` · ${platformName(e.target.platform)}${e.target.account ? ` (${e.target.account})` : ""}` : "";
     const event = Object.assign(document.createElement("button"), {type: "button",
       className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
-      title: `${e.day} ${e.clock} · ${e.row.caption} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
+      title: `${e.day} ${e.clock} · ${e.row.caption}${where} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
     const clip = scheduleClip(e);
     // a frame from the clip itself; only its metadata and that frame are loaded
     if (clip?.file) event.append(clipThumb(clip.file));
     const text = Object.assign(document.createElement("span"), {className: "ev-text"});
-    text.append(Object.assign(document.createElement("b"), {textContent: e.clock}), e.row.caption);
+    const clock = Object.assign(document.createElement("b"), {textContent: e.clock});
+    if (e.target) clock.append(platformBadge(e.target.platform));
+    text.append(clock, e.row.caption);
     event.append(text);
     event.onclick = (ev) => { ev.stopPropagation(); openScheduleClip(e, entryRows.get(e.row.clip_id)); };
     cell.append(event);
@@ -3613,6 +3629,25 @@ setInterval(() => {
   if (scheduleWeekStart(new Date()) > scheduleWeekStart(scheduleFocus || new Date())) line.remove();
   else placeScheduleNow();
 }, 30000);
+// the platform accounts of the selected set profiles: where proposed clips will go
+function proposedTargets() {
+  const social = new Map((pub.social_accounts || []).map((row) => [row.id, row]));
+  const seen = new Map();
+  for (const name of targets) {
+    for (const id of pub.accounts?.[name]?.account_ids || []) {
+      const row = social.get(id);
+      if (row) seen.set(`${row.platform}|${row.name}`, {platform: row.platform, account: row.name});
+    }
+  }
+  return [...seen.values()];
+}
+const platformName = (platform) => platform === "youtube" ? "YouTube" : platform === "tiktok" ? "TikTok" : "Post";
+function platformBadge(platform) {
+  const badge = Object.assign(document.createElement("span"), {className: `ev-plat ${platform}`,
+    textContent: platform === "youtube" ? "YT" : platform === "tiktok" ? "TT" : "?"});
+  badge.title = platformName(platform);
+  return badge;
+}
 // a still frame from a library clip, used in the calendar and the clip picker
 function clipThumb(file) {
   const thumb = Object.assign(document.createElement("video"), {className: "ev-thumb", muted: true,
@@ -3726,6 +3761,12 @@ function openScheduleClip(e, editRow) {
   const meta = Object.assign(document.createElement("p"), {className: "meta"});
   const when = e.when ? e.when.toLocaleString(undefined, {weekday: "long", day: "numeric", month: "long",
     year: "numeric", hour: "2-digit", minute: "2-digit"}) : `${e.day} ${e.clock}`;
+  if (e.target) {
+    const where = Object.assign(document.createElement("span"));
+    where.append(platformBadge(e.target.platform), ` ${platformName(e.target.platform)}` +
+      (e.target.account ? ` · ${e.target.account}` : ""));
+    meta.append(where);
+  }
   meta.append(Object.assign(document.createElement("span"), {className: "badge" + (e.confirmed ? " sent" : ""),
     textContent: e.confirmed ? "Sent to Telegram" : "Proposed"}),
     Object.assign(document.createElement("span"), {textContent: when}));
@@ -3781,8 +3822,10 @@ async function loadScheduleTexts(target, e, clip) {
     target.append(Object.assign(document.createElement("p"), {className: "hint", textContent: d.error}));
     return;
   }
-  target.append(label("Title"), pre(clip?.caption || e.row.caption),
-    label("YouTube description"), pre(d.youtube || ""), label("TikTok / Instagram caption"), pre(d.short || ""));
+  const platform = e.target?.platform;
+  if (platform !== "tiktok") target.append(label("YouTube title"), pre(d.youtube_title || clip?.caption || e.row.caption),
+    label("YouTube description"), pre(d.youtube || ""), label("YouTube tags"), pre(d.youtube_tags || ""));
+  if (platform !== "youtube") target.append(label("TikTok caption and hashtags"), pre(d.short || ""));
 }
 function moveSchedule(direction) {
   if (scheduleView === "week") scheduleFocus.setDate(scheduleFocus.getDate() + 7 * direction);
