@@ -23,6 +23,13 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Telegram bot panel styling (2026-12-03):** Refined the Send clips bot
+  manager after the user's screenshot: separated the three setup steps,
+  aligned the streamer and token fields, placed Find my ID beside the chat
+  field, gave the save/status row its own space, and styled the password field
+  consistently in light and dark themes. The local backend may still need
+  reopening for the registration API; no bot was registered by this styling
+  change.
 - **One-time local Telegram bot registration (2026-12-03):** Send clips now
   includes a Telegram bots panel to choose the exact streamer channel, paste
   its BotFather token, find a private chat ID, and save or remove the route.
@@ -174,6 +181,8 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Refined the Telegram bot form layout for desktop and phone widths and fixed
+  its password input's inconsistent browser styling.
 - Added the local Telegram bot manager, guarded API, and DPAPI-backed registry.
   The README now leads with the one-time in-app flow. Fake-token registry and
   chat-lookup tests pass; no real clip or Telegram message was sent.

@@ -395,31 +395,60 @@
            font-size: .9375rem; margin-bottom: 12px; }
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
-  .bot-manager { margin: 0 0 16px; padding: 0; background: var(--bg); border: 1px solid var(--line);
-                 border-radius: 12px; }
-  .bot-manager summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer;
-                         list-style: none; font-weight: 650; }
+  .bot-manager { margin: 0 0 16px; padding: 0; background: var(--surface); border: 1px solid var(--line);
+                 border-radius: 12px; overflow: hidden; }
+  .bot-manager summary { display: flex; align-items: center; gap: 10px; padding: 15px 18px; cursor: pointer;
+                         list-style: none; font-weight: 650; color: var(--text); }
+  .bot-manager summary:hover { background: var(--surface-2); }
+  .bot-manager summary .hint { margin-left: 4px; font-weight: 400; }
   .bot-manager summary::-webkit-details-marker { display: none; }
   .bot-manager summary::after { content: "⌄"; margin-left: auto; color: var(--muted); font-size: 1.25rem;
                                 transition: transform .15s; }
   .bot-manager[open] summary::after { transform: rotate(180deg); }
   .bot-manager[open] summary { border-bottom: 1px solid var(--line); }
-  .bot-body { display: grid; gap: 14px; padding: 16px; }
+  .bot-body { display: grid; gap: 18px; padding: 20px; }
+  .bot-intro { max-width: 80ch; line-height: 1.55; }
   .bot-list { display: grid; gap: 8px; }
+  .bot-list:empty { display: none; }
+  .bot-list > .hint { padding: 12px 14px; border: 1px dashed var(--line-strong);
+                      border-radius: 10px; background: var(--bg); }
   .bot-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px;
               border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .bot-item strong { flex: 1 1 170px; }
   .bot-item small { color: var(--muted); }
   .bot-item button { min-height: 34px; padding: 0 10px; }
-  .bot-form { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .bot-fields { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.4fr) minmax(130px, .7fr);
-                gap: 12px; align-items: end; }
+  .bot-form { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--line);
+              border-radius: 12px; background: var(--bg); }
+  .bot-form > strong { font-size: 1rem; }
+  .bot-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+               margin: 0; padding: 0; list-style: none; counter-reset: bot-step; }
+  .bot-steps li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; color: var(--muted);
+                  font-size: .875rem; line-height: 1.45; }
+  .bot-steps li::before { counter-increment: bot-step; content: counter(bot-step); flex: none;
+                          display: grid; place-items: center; width: 24px; height: 24px;
+                          border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+                          font-weight: 700; font-size: .75rem; }
+  .bot-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; }
+  .bot-fields .field:last-child { grid-column: 1 / -1; max-width: 550px; }
   .bot-fields input { width: 100%; min-width: 0; }
+  .bot-fields input[type=password] { min-height: 44px; padding: 9px 12px; background: var(--surface);
+                                     border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+  .bot-fields input[type=password]:hover { border-color: var(--muted); }
+  .bot-fields input[type=password]:focus { border-color: var(--accent); }
+  .bot-chat-control { display: flex; gap: 8px; }
+  .bot-chat-control input { flex: 1; font-weight: 400; font-size: 1rem; }
+  .bot-chat-control button { flex: none; }
   .bot-streamers, .bot-chats { display: flex; flex-wrap: wrap; gap: 6px; }
   .bot-streamers button, .bot-chats button { min-height: 32px; padding: 0 10px; font-size: .8125rem; }
   .bot-chats button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
-  .bot-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bot-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+                 padding-top: 4px; border-top: 1px solid var(--line); }
+  .bot-actions .hint { max-width: 60ch; }
+  .bot-actions .hint:empty { display: none; }
+  @media (max-width: 900px) { .bot-steps { grid-template-columns: 1fr; } }
   @media (max-width: 720px) { .bot-fields { grid-template-columns: 1fr; } }
+  @media (max-width: 500px) { .bot-body { padding: 14px; } .bot-form { padding: 15px; }
+    .bot-chat-control { flex-wrap: wrap; } .bot-chat-control button { width: 100%; } }
   .perf-body { display: grid; gap: 18px; }
   .perf-page { margin-top: 16px; }
   .perf-page .perf { margin: 0; }
@@ -1241,19 +1270,19 @@
     <details id="pubSetup" class="bot-manager">
       <summary><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Telegram bots <span id="botCount" class="hint"></span></summary>
       <div class="bot-body">
-        <p class="hint">Register each streamer's bot once on this PC. Its token is encrypted for your Windows account. Registering does not send any clips.</p>
+        <p class="hint bot-intro">Save a bot once for each streamer. Its token stays encrypted on this PC, and saving it does not send any clips.</p>
         <div id="botList" class="bot-list" aria-label="Registered Telegram bots"></div>
         <div class="bot-form">
           <strong>Add or update a streamer bot</strong>
-          <p class="hint">1. Create a bot with @BotFather. 2. Open its private chat and send <code>/start</code>. 3. Choose the streamer, paste the token, find your chat ID, then save. You won't need to enter these again.</p>
+          <ol class="bot-steps"><li>Create a bot with @BotFather.</li><li>Open its private chat and send <code>/start</code>.</li><li>Choose the streamer and save the bot below.</li></ol>
           <div class="bot-fields">
             <label class="field">Streamer channel<input id="botStreamer" type="text" placeholder="e.g. Windah Basudara" maxlength="100" autocomplete="off"></label>
             <label class="field">Bot token<input id="botToken" type="password" placeholder="Paste BotFather API token" autocomplete="new-password" spellcheck="false"></label>
-            <label class="field">Private chat ID<input id="botChatId" type="text" inputmode="numeric" placeholder="Find or paste ID" autocomplete="off"></label>
+            <label class="field">Private chat ID<span class="bot-chat-control"><input id="botChatId" type="text" inputmode="numeric" placeholder="Find or paste ID" autocomplete="off"><button type="button" id="botFindChat">Find my ID</button></span></label>
           </div>
           <div id="botStreamerChoices" class="bot-streamers" aria-label="Available streamer channels"></div>
           <div id="botChats" class="bot-chats" aria-label="Found private chats"></div>
-          <div class="bot-actions"><button type="button" id="botFindChat">Find my chat ID</button><button type="button" id="botSave" class="primary">Save bot</button><span id="botMsg" class="hint" role="status"></span></div>
+          <div class="bot-actions"><button type="button" id="botSave" class="primary">Save bot</button><span id="botMsg" class="hint" role="status"></span></div>
         </div>
       </div>
     </details>
