@@ -23,6 +23,28 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Active cloud migration work (2026-12-03):** Added a Supabase
+  metadata store and guarded import for clip rows, saved edits/timestamps,
+  posting calendar, statistics, account and discovery settings, and analytics
+  links. The
+  local app switches away from CSV/JSON only when all three SUPABASE settings
+  are configured. Existing local files remain untouched as a backup. A private
+  Vercel companion in `public/` shows the weekly calendar, performance,
+  finished clip details, and saved edit names after Supabase email sign-in.
+  Added a local upload-link flow and public YouTube statistics refresh;
+  TikTok statistics still need approved API access. Local tests and syntax
+  checks pass. The user has a Vercel account but no Supabase project yet;
+  neither CLI is signed in here. The user needs to create a Supabase account
+  and private Telegram bot. No migration, deployment, or Telegram send occurred.
+  Do not add credentials to the repo or send real clips during setup.
+- The user also requested a UI pass across every page, especially the Send
+  clips rows and Performance form shown in screenshots. The local UI now uses a
+  seven-column clip row so the link action stays beside Play, groups clips in
+  readable cards, gives Performance a labeled connection panel, and uses
+  compact four-tab navigation on phones. Global spacing and Find clips controls
+  were refined; the companion site uses the same warm palette. Desktop and
+  phone browser previews were inspected without sending clips.
+
 - **Next session reminder, for either Codex or Claude Code:** Publish a private
   companion site on Vercel at klipmoment.fyi and migrate saved edits, timestamps,
   finished clip metadata, and schedule data from local CSV/JSON to Supabase.
@@ -127,6 +149,17 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- The 2026-12-03 work adds `pipeline/cloud_store.py`,
+  `pipeline/migrate_supabase.py`, `pipeline/channel_analytics.py`,
+  `supabase/schema.sql`, the Vercel site, and local app changes. Four
+  isolated tests pass for cloud-backed clip rows, isolated CSV behavior,
+  timestamp migration, and URL validation. The local library currently has
+  61 clip rows and 2 edits;
+  no existing posting calendar or stats records. Review the diff and finish
+  live setup before calling the migration complete.
+- The UI refinement fixes the attached Send clips row wrap and Performance
+  form layout. Browser previews at 1280px and 390px showed all four local
+  pages rendering; no live upload, Telegram delivery, or Postiz post was made.
 - Weekly calendar work updates `pipeline/app.html` to default to seven day
   columns with one-hour windows, while retaining the month view and moving the
   collapsible calendar to the bottom of Send clips. README and handoff updated.

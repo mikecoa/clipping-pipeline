@@ -379,3 +379,42 @@ and lock them; Firefox works.
 - **Rights**: only clip content you have permission to use (creator clipping
   programs, your own content, licensed material). Reposting others' videos gets
   channels struck or demonetized.
+
+## Private cloud companion and metadata migration
+
+Clipping and Telegram delivery still run on your PC. The Vercel site serves only
+`public/` and `api/config.js`; it shows saved metadata after Supabase email
+sign-in. MP4s, source downloads, the service-role key, and Telegram credentials
+stay on the PC. The site uses a public Supabase anon key plus row-level security.
+
+1. Create a Supabase project. In its SQL editor, run `supabase/schema.sql`.
+   Enable email sign-in in Authentication. Add the site's final URL (including
+   `https://klipmoment.fyi`) to Authentication → URL Configuration → Redirect URLs.
+2. Create your auth user by signing in to the site once, or via the Supabase
+   Authentication dashboard. Copy that user's UUID from Authentication → Users.
+3. In Vercel, create a project from this repository with framework **Other** and
+   output directory **public**. Add only `SUPABASE_URL` and
+   `SUPABASE_ANON_KEY` as Vercel environment variables. Attach
+   `klipmoment.fyi` to the project and follow Vercel's DNS instructions. Never
+   add `SUPABASE_SERVICE_ROLE_KEY` to Vercel.
+4. On this PC, add `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and
+   `SUPABASE_OWNER_ID` (the auth user UUID) to the untracked `.env`. Run
+   `.\.venv\Scripts\python.exe -m pipeline.migrate_supabase` for a dry run,
+   then repeat with `--apply`. It imports clip rows, saved edits, posting
+   reminders, statistics, account and discovery settings, and existing
+   analytics links. It stops if
+   cloud records differ from local records; local files are retained as a
+   backup. Restart Clipping Studio after successful verification. From then on,
+   these records use Supabase and `clips.csv` is no longer written.
+
+Under **Performance**, click the link icon beside a finished clip and paste its
+published YouTube or TikTok video URL. Link data syncs to Supabase. For public
+YouTube counts, create a YouTube Data API v3 key in Google Cloud, set
+`YOUTUBE_API_KEY` in local `.env`, and press **Update stats**. TikTok links can
+be recorded, but automatic TikTok counts require TikTok API approval and are
+not yet available. Existing Postiz statistics remain accessible when the
+YouTube key is absent; nothing in this setup publishes to Postiz.
+
+For Telegram, create a private bot with `@BotFather`, send `/start` to it,
+then follow the **Telegram setup** section above to set the bot token and chat
+ID in local `.env`. No live clip is sent during setup.

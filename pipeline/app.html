@@ -37,7 +37,7 @@
 
   /* layout */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-         max-width: 1360px; margin: 0 auto; padding: 20px 16px 4px; }
+         max-width: 1360px; margin: 0 auto; padding: 18px 20px 10px; }
   .brand { display: flex; align-items: center; gap: 10px; }
   /* the three things the app does, one at a time */
   .views { display: flex; gap: 4px; padding: 4px; margin-right: auto; margin-left: 12px;
@@ -49,6 +49,7 @@
   .top .views button[aria-selected=true],
   .top .views button[aria-selected=true]:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
   .views button svg.i { width: 18px; height: 18px; }
+  .nav-short { display: none; }
   .job-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px;
               border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface);
               color: var(--text); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer;
@@ -68,14 +69,17 @@
     .brand { margin-right: auto; }
     .job-pill { order: 4; flex-basis: 100%; max-width: none; justify-content: center; }
   }
-  @media (max-width: 420px) {
-    .views button svg.i { display: none; }
-    .views button { font-size: .875rem; }
+  @media (max-width: 600px) {
+    .views { width: 100%; max-width: 100%; margin-left: 0; }
+    .views button { flex: 1 1 0; min-width: 0; gap: 5px; padding: 0 5px; font-size: .8125rem; }
+    .views button svg.i { display: block; width: 16px; height: 16px; }
+    .nav-full { display: none; }
+    .nav-short { display: inline; }
   }
   .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent);
                 color: var(--on-accent); display: grid; place-items: center; }
   h1 { font-size: 1.25rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
-  main { max-width: 1360px; margin: 0 auto; padding: 16px 16px 64px; }
+  main { max-width: 1360px; margin: 0 auto; padding: 20px 20px 72px; }
   /* Phone: Video, What to clip, Progress stacked. Wide: Video + Progress stay in view
      on the left while you pick times on the right. */
   .layout { display: grid; gap: 16px; }
@@ -89,8 +93,8 @@
     .side pre#log { max-height: 180px; }
   }
   section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-            padding: 20px; min-width: 0; }
-  h2 { font-size: 1.0625rem; line-height: 1.3; margin: 0 0 14px; font-weight: 650; }
+            padding: 22px; min-width: 0; box-shadow: 0 2px 12px rgba(0, 0, 0, .035); }
+  h2 { font-size: 1.125rem; line-height: 1.3; margin: 0 0 14px; font-weight: 680; letter-spacing: -.015em; }
   p { margin: 0; }
   .muted { color: var(--muted); }
   .hint { color: var(--muted); font-size: .875rem; }
@@ -102,12 +106,12 @@
 
   /* controls */
   input, select, textarea, button { font: inherit; color: inherit; }
-  input[type=text], input[type=number], select {
+  input[type=text], input[type=number], input[type=url], input[type=datetime-local], select {
     min-height: 44px; background: var(--bg); border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm); padding: 9px 12px;
     transition: border-color .15s var(--ease); }
-  input[type=text]:hover, input[type=number]:hover, select:hover { border-color: var(--muted); }
-  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--accent); }
+  input[type=text]:hover, input[type=number]:hover, input[type=url]:hover, input[type=datetime-local]:hover, select:hover { border-color: var(--muted); }
+  input[type=text]:focus, input[type=number]:focus, input[type=url]:focus, input[type=datetime-local]:focus, select:focus { border-color: var(--accent); }
   input::placeholder { color: var(--muted); opacity: 1; }
   input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
   input[type=text] { width: 100%; }
@@ -391,15 +395,28 @@
            font-size: .9375rem; margin-bottom: 12px; }
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
-  .perf-body { display: grid; gap: 12px; }
+  .perf-body { display: grid; gap: 18px; }
   .perf-page { margin-top: 16px; }
   .perf-page .perf { margin: 0; }
-  .perf-page .perf-grid > div { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-  .perf-page .perf-body { padding: 4px 4px 14px; }
+  .perf-page .perf-grid > div { min-width: 0; min-height: 170px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .perf-page .perf-body { padding: 4px 6px 16px; }
   .perf-page .perf-top { line-height: 1.5; }
   .perf-tools { align-items: center; gap: 10px; }
+  .analytics-connect { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 12px;
+                       background: var(--surface); }
+  .analytics-connect-head { display: grid; gap: 2px; }
+  .analytics-connect-head strong { font-size: .9375rem; }
+  .analytics-fields { display: grid; grid-template-columns: minmax(155px, .8fr) minmax(260px, 1.7fr) minmax(190px, .8fr) auto;
+                      gap: 10px; align-items: end; }
+  .analytics-fields .field { min-width: 0; }
+  .analytics-fields input { width: 100%; min-width: 0; }
+  .analytics-fields button { min-width: 120px; }
+  .analytics-connect #analyticsMsg:empty, .analytics-connect #analyticsLinks:empty { display: none; }
+  #analyticsLinks { display: flex; flex-wrap: wrap; gap: 6px; }
+  #analyticsLinks .acct-chip { background: var(--bg); }
   .perf-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
   .perf-top { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: .875rem; }
+  .perf-top.is-empty { list-style: none; padding-left: 0; }
   .perf-top li { overflow-wrap: anywhere; }
   .perf-top .nums { display: block; color: var(--muted); font-size: .8125rem; }
   .perf-top a { color: var(--accent); text-decoration: none; }
@@ -413,7 +430,9 @@
   .pub-row .stats { font-size: .8125rem; color: var(--text); white-space: nowrap; overflow: hidden;
                     text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .best-times { margin: 8px 0 0; }
+  @media (max-width: 950px) { .analytics-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 760px) { .perf-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .analytics-fields { grid-template-columns: 1fr; } .analytics-fields button { width: 100%; } }
   .join-box { margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
   .join-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
                font-size: .9375rem; }
@@ -426,7 +445,7 @@
   .find-section .section-head h2 { margin: 0 0 2px; }
   .find-section .section-head .hint { margin: 0; }
   .find-query { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .find-query .search { flex: 1 1 260px; max-width: 520px; }
+  .find-query .search { flex: 1 1 260px; max-width: 720px; }
   .find-query .search input { min-height: 44px; font-size: 1rem; }
   .find-query button { min-height: 44px; }
   .find-or { margin: 16px 0 8px; }
@@ -440,11 +459,17 @@
   .find-setup { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
   .find-setup .field { flex: 0 1 230px; }
   .find-setup .field.grow { flex: 1 1 280px; }
-  .source-registry { display: grid; gap: 5px; margin-top: 12px; }
+  .source-registry { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border: 1px solid var(--line);
+                     border-radius: 12px; background: var(--bg); }
   .source-registry-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
   .source-registry-row .field { flex: 0 1 360px; }
   .source-registry-row .quiet-danger { color: var(--danger, #ff6b5e); }
   .source-registry-row .quiet-danger:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 560px) {
+    .source-registry-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .source-registry-row .field { grid-column: 1 / -1; }
+    .source-registry-row > button { min-width: 0; padding: 0 8px; }
+  }
   .source-registry > .hint { margin: 0; }
   .tiktok-register-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 6px;
                          padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -611,11 +636,27 @@
   .acct-head button { margin-left: auto; }
   .acct .chans { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .acct .chans label.check { min-height: 36px; font-size: .875rem; }
-  .pub-video { margin: 0 0 14px; }
-  .pub-video h3 { font-size: .9375rem; margin: 0 0 6px; }
-  .pub-video h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
-  .pub-row { display: grid; grid-template-columns: 28px 74px minmax(0, 1fr) 170px 150px 36px; gap: 8px;
-             align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+  .pub-video { margin: 0 0 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px;
+               background: var(--surface); }
+  .pub-video h3 { font-size: .9375rem; margin: 0; }
+  .pub-video h3.pub-group-head { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 10px;
+                                 align-items: start; padding: 12px 14px; background: var(--bg); }
+  .pub-group-head .pick-all { grid-column: 1; grid-row: 1; margin-top: 2px; }
+  .pub-group-head .pub-title { grid-column: 2; min-width: 0; font-weight: 680; line-height: 1.35;
+                               overflow-wrap: anywhere; }
+  .pub-video h3 .pub-meta { grid-column: 2; color: var(--muted); font-weight: 400; font-size: .8125rem; }
+  .pub-group-head .where { grid-column: 2; justify-self: start; }
+  .pub-row { display: grid; grid-template-columns: 24px 76px minmax(180px, 1fr) minmax(100px, 150px) 90px 38px 38px;
+             grid-template-areas: "pick time caption meta badge play link"; gap: 8px;
+             align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); min-width: 0; }
+  .pub-row:hover { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+  .pub-row > :first-child { grid-area: pick; }
+  .pub-row .when { grid-area: time; }
+  .pub-row .cap { grid-area: caption; min-width: 0; }
+  .pub-row .sent-to, .pub-row .stats { grid-area: meta; }
+  .pub-row .badge { grid-area: badge; }
+  .pub-row .play { grid-area: play; }
+  .pub-row .link-stats { grid-area: link; }
   .pub-row .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem;
                    display: flex; align-items: center; gap: 6px; }
   .pub-row .pick-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
@@ -662,7 +703,7 @@
   .search > svg.i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
   .search input { width: 100%; min-height: 38px; padding: 6px 36px 6px 34px; }
   .search button { position: absolute; right: 2px; width: 34px; min-height: 34px; padding: 0; border: 0; background: none; }
-  .pub-video h3 .where { flex-basis: 100%; justify-content: flex-start; min-height: 24px; margin: 0 0 0 26px; padding: 0;
+  .pub-video h3 .where { justify-content: flex-start; min-height: 24px; margin: 0; padding: 0;
                          border: 0; background: none; font: inherit; font-size: .75rem; font-weight: 400;
                          color: var(--muted); text-align: left; cursor: pointer; }
   .pub-video h3 .where:hover { color: var(--accent); text-decoration: underline; }
@@ -671,10 +712,10 @@
     .tree { position: static; max-height: 260px; }
   }
   @media (max-width: 760px) { .search { flex: 1 1 100%; } }
-  .pub-video h3 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .pub-row button.play { width: 36px; min-height: 36px; padding: 0; }
+  .pub-video h3 { align-items: center; }
+  .pub-row button.play, .pub-row button.link-stats { width: 38px; min-height: 38px; padding: 0; }
   .pub-row button.play[aria-expanded=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .pub-detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; padding: 12px 0 16px 36px;
+  .pub-detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; padding: 16px;
                 border-top: 1px solid var(--line); }
   .pub-detail video { width: 240px; aspect-ratio: 9/16; background: #000; border-radius: 12px; }
   .detail-side { min-width: 0; }
@@ -772,8 +813,12 @@
   .pub-row .sent-to { font-size: .8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
                       white-space: nowrap; }
   @media (max-width: 760px) {
-    .pub-row { grid-template-columns: 28px 64px minmax(0, 1fr) 36px; }
-    .pub-row select, .pub-row .badge { grid-column: 3; }
+    .pub-row { grid-template-columns: 24px 68px minmax(0, 1fr) auto 38px 38px;
+               grid-template-areas: "pick time caption caption play link" ". . meta badge badge badge"; }
+  }
+  @media (max-width: 520px) {
+    .pub-row { grid-template-columns: 24px minmax(0, 1fr) 38px 38px;
+               grid-template-areas: "pick time play link" "caption caption caption caption" "meta meta badge badge"; }
   }
   .offline { border-color: var(--bad); background: var(--bad-soft); margin-bottom: 16px; }
 
@@ -824,13 +869,13 @@
   </div>
   <nav class="views" role="tablist" aria-label="What to do">
     <button type="button" role="tab" data-go="clip" aria-selected="true">
-      <svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg>Clip a video</button>
+      <svg class="i" aria-hidden="true"><use href="#i-scissors"/></svg><span class="nav-full">Clip a video</span><span class="nav-short">Clip</span></button>
     <button type="button" role="tab" data-go="find" aria-selected="false">
-      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find clips</button>
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="nav-full">Find clips</span><span class="nav-short">Find</span></button>
     <button type="button" role="tab" data-go="publish" aria-selected="false">
-      <svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Send clips</button>
+      <svg class="i" aria-hidden="true"><use href="#i-link"/></svg><span class="nav-full">Send clips</span><span class="nav-short">Send</span></button>
     <button type="button" role="tab" data-go="performance" aria-selected="false">
-      <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg>Performance</button>
+      <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span class="nav-full">Performance</span><span class="nav-short">Stats</span></button>
   </nav>
   <button type="button" id="jobPill" class="job-pill" hidden title="Show the job's progress">
     <span class="dot" aria-hidden="true"></span><span id="jobPillText"></span>
@@ -1203,7 +1248,7 @@
     <details id="perf" class="pub-accounts perf" open>
       <summary>
         <span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-chart"/></svg></span>
-        <span class="acct-title">Performance</span>
+        <span class="acct-title">Channel results</span>
         <span id="perfSummary" class="acct-summary"></span>
         <span class="acct-edit">Details<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>
       </summary>
@@ -1211,6 +1256,20 @@
         <div class="row perf-tools">
           <button type="button" id="perfRefresh"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>Update stats</button>
           <span id="perfMsg" class="hint"></span>
+        </div>
+        <div class="analytics-connect">
+          <div class="analytics-connect-head">
+            <strong>Connect a published upload</strong>
+            <span class="hint">Choose a finished clip in Send clips, then paste its public YouTube or TikTok link.</span>
+          </div>
+          <div class="analytics-fields">
+            <label class="field">Clip ID<input id="analyticsClipId" type="text" placeholder="Choose a clip" autocomplete="off"></label>
+            <label class="field">Published video URL<input id="analyticsUrl" type="url" placeholder="https://youtube.com/shorts/…" autocomplete="off"></label>
+            <label class="field"><span>Posted at <small class="hint">(optional)</small></span><input id="analyticsPostedAt" type="datetime-local" aria-label="Actual upload time, optional"></label>
+            <button type="button" id="analyticsLink" class="primary">Link upload</button>
+          </div>
+          <div id="analyticsLinks" aria-label="Linked uploads"></div>
+          <p id="analyticsMsg" class="hint" role="status"></p>
         </div>
         <div class="perf-grid">
           <div>
@@ -1223,7 +1282,7 @@
             <p id="perfBest" class="hint"></p>
           </div>
         </div>
-        <p class="hint">Connected channel statistics appear here when an analytics source is linked.</p>
+        <p class="hint">YouTube counts update for linked public uploads when a YouTube API key is configured. TikTok links are saved, with counts pending TikTok API access.</p>
       </div>
     </details>
 
@@ -2346,16 +2405,10 @@ async function loadPublish() {
 let stats = { clips: {}, top: [], hours: [] }, statsAsked = false;
 const hh = (h) => `${String(h).padStart(2, "0")}:00`;
 async function loadStats(refresh = false) {
-  if (!pub.configured) {
-    $("#perf").hidden = false;
-    $("#perfRefresh").disabled = true;
-    $("#perfMsg").textContent = "Connect an analytics source to see channel performance here.";
-    return;
-  }
   $("#perf").hidden = false;
   const btn = $("#perfRefresh");
   btn.disabled = false;
-  if (refresh) { btn.disabled = true; btn.classList.add("spin"); $("#perfMsg").textContent = "Asking Postiz for the latest numbers…"; }
+  if (refresh) { btn.disabled = true; btn.classList.add("spin"); $("#perfMsg").textContent = "Updating channel statistics…"; }
   try {
     const r = await fetch(refresh ? "/api/stats/refresh" : "/api/stats", refresh ? { method: "POST" } : undefined);
     const d = await r.json();
@@ -2368,6 +2421,7 @@ async function loadStats(refresh = false) {
   finally { btn.disabled = false; btn.classList.remove("spin"); }
   renderPerf();
   renderPubClips();
+  loadAnalyticsLinks();
   // stale (3+ hours) and something is posted: update once in the background
   const posted = (pub.clips || []).some((c) => ["posted", "scheduled"].includes((c.status || "").toLowerCase()));
   if (!refresh && !statsAsked && posted && Date.now() / 1000 - (stats.updated_at || 0) > 3 * 3600) {
@@ -2376,6 +2430,34 @@ async function loadStats(refresh = false) {
   }
 }
 $("#perfRefresh").onclick = () => loadStats(true);
+async function loadAnalyticsLinks() {
+  const target = $("#analyticsLinks");
+  try {
+    const response = await fetch("/api/analytics/links");
+    if (!response.ok) return;
+    const {links = []} = await response.json();
+    target.replaceChildren();
+    for (const link of links) {
+      const chip = document.createElement("span"); chip.className = "acct-chip";
+      chip.textContent = `${link.platform === "youtube" ? "YouTube" : "TikTok"} · ${link.clip_id}`;
+      chip.title = link.url || "";
+      target.append(chip);
+    }
+  } catch { /* The saved stats still display if the link list is unavailable. */ }
+}
+$("#analyticsLink").onclick = async () => {
+  const clip_id = $("#analyticsClipId").value.trim(), url = $("#analyticsUrl").value.trim();
+  const posted_at = $("#analyticsPostedAt").value ? new Date($("#analyticsPostedAt").value).toISOString() : "";
+  const host = (() => {try {return new URL(url).hostname.toLowerCase();} catch {return "";}})();
+  const platform = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(host) ? "youtube" : "tiktok";
+  try {
+    const r = await fetch("/api/analytics/link", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({clip_id,platform,url,posted_at})});
+    const result = await r.json();if(result.error)throw new Error(result.error);
+    $("#analyticsMsg").textContent = `Linked ${platform} upload. Update stats to fetch public YouTube counts.`;
+    $("#analyticsUrl").value = "";
+    loadAnalyticsLinks();
+  } catch(e) {$("#analyticsMsg").textContent=e.message;}
+};
 function renderPerf() {
   const s = stats;
   $("#perfSummary").innerHTML = "";
@@ -2385,6 +2467,7 @@ function renderPerf() {
     textContent: "No numbers yet: they appear once your clips are live" }));
   const top = $("#perfTop");
   top.innerHTML = "";
+  top.classList.toggle("is-empty", !s.top?.length);
   (s.top || []).forEach((c) => {
     const li = document.createElement("li");
     li.append(c.caption);
@@ -2413,8 +2496,8 @@ function renderPerf() {
   });
   if (!s.hours?.length) box.innerHTML = '<p class="hint">Shows once posted clips have views.</p>';
   $("#perfBest").textContent = s.best_basis === "stats"
-    ? `Your best hours: ${s.best_hours.map(hh).join(", ")}. "Scheduled at the best times" uses them.`
-    : `Not enough numbers yet to pick your best hours (it needs 8 clips with views), so "Scheduled at the best times" uses ${(s.best_hours || []).map(hh).join(", ")}.`;
+    ? `Your strongest posting hours: ${s.best_hours.map(hh).join(", ")}. New calendar suggestions use these hours.`
+    : `Posting suggestions currently use ${(s.best_hours || []).map(hh).join(", ")}. After 8 clips have view counts, they can use your own results.`;
 }
 
 function streamersInLibrary() {
@@ -2719,12 +2802,13 @@ function renderPubClips() {
       syncSend();
     };
     const up = clips.filter(isUploaded).length;
-    h.append(all, " ", clips[0].video_title || "Untitled");
-    h.append(Object.assign(document.createElement("small"), { textContent:
+    h.className = "pub-group-head";
+    h.append(all, Object.assign(document.createElement("span"), {className:"pub-title", textContent:clips[0].video_title || "Untitled"}));
+    h.append(Object.assign(document.createElement("small"), { className:"pub-meta", textContent:
       `${clips[0].channel} · ${clips[0].video_date} · ${clips.length} clips` + (up ? `, ${up} uploaded` : "") }));
     // where it lives, relative to the open folder, when that isn't obvious
     const rel = pubPath ? folder.slice(pubPath.length).replace(/^\//, "") : folder;
-    if (rel && folder !== pubPath) {
+    if (pubPath && rel && folder !== pubPath) {
       const where = Object.assign(document.createElement("button"), { type: "button", className: "where linkish",
         textContent: rel.split("/").join(" › "), title: "Open this folder" });
       where.onclick = () => openFolder(folder);
@@ -2788,7 +2872,11 @@ function renderPubClips() {
       play.setAttribute("aria-label", `Watch ${c.caption}`);
       play.setAttribute("aria-expanded", "false");
       play.onclick = () => togglePreview(row, c, cap, play);
-      row.append(tick, when, cap, sentTo, badge, play);
+      const linkStats = Object.assign(document.createElement("button"), {type:"button", className:"icon link-stats", title:"Link a published video for analytics"});
+      linkStats.innerHTML = ico("link");
+      linkStats.setAttribute("aria-label", `Link published video for ${c.caption}`);
+      linkStats.onclick = () => {$("#analyticsClipId").value=c.clip_id;setView("performance");$("#perf").open=true;$("#analyticsUrl").focus();};
+      row.append(tick, when, cap, sentTo, badge, play, linkStats);
       g.append(row);
     });
     box.append(g);

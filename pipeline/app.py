@@ -487,7 +487,9 @@ def _accounts_file() -> Path:
 def load_accounts() -> dict[str, dict]:
     """Account sets from accounts.json: {name: {"ids": [Postiz channel ids],
     "streamers": [source channels this set is for, e.g. "Windah Basudara"]}}."""
-    data = json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
+    from .cloud_store import configured, read_collection
+    data = (read_collection("accounts") if configured() else
+            json.loads(_accounts_file().read_text(encoding="utf-8-sig")))
     return {k: {"ids": list(v.get("postiz_integration_ids", [])),
                 "streamers": list(v.get("for_channels", [])),
                 "hashtags": list(v.get("hashtags", []))}
@@ -495,9 +497,11 @@ def load_accounts() -> dict[str, dict]:
 
 
 def save_accounts(accounts: dict[str, dict]) -> None:
-    path = _accounts_file()
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    keep = {k: v for k, v in data.items() if k.startswith("_")}  # the how-to note
+    from .cloud_store import configured, read_collection, replace_collection
+    cloud = configured()
+    path = _accounts_file() if not cloud else None
+    data = read_collection("accounts") if cloud else json.loads(path.read_text(encoding="utf-8-sig"))
+    keep = {} if cloud else {k: v for k, v in data.items() if k.startswith("_")}  # local how-to note
     for name, acct in accounts.items():
         name = " ".join(str(name).split())
         if name and not name.startswith("_") and ";" not in name:
@@ -510,7 +514,10 @@ def save_accounts(accounts: dict[str, dict]) -> None:
             keep[name] = {"postiz_integration_ids": [str(i) for i in acct.get("ids", [])],
                           "for_channels": [str(s) for s in acct.get("streamers", [])],
                           "hashtags": tags}
-    path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
+    if cloud:
+        replace_collection("accounts", keep)
+    else:
+        path.write_text(json.dumps(keep, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 # --- saved edits: snapshots of the Clip a video form, to go back to later -------
@@ -522,11 +529,26 @@ def _edits_path() -> Path:
 
 
 def load_edits() -> list[dict]:
+    from .cloud_store import configured, read_collection
+    if configured():
+        return sorted(read_collection("edits").values(), key=lambda e: e.get("saved", 0), reverse=True)
     try:
         data = json.loads(_edits_path().read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
     except (OSError, ValueError):
         return []
+
+
+def _write_edits(edits: list[dict]) -> None:
+    from .cloud_store import configured, replace_collection
+    if configured():
+        replace_collection("edits", {str(e["id"]): e for e in edits})
+        return
+    path = _edits_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
 
 
 def save_edit(name: str, edit: dict, auto: bool = False) -> dict:
@@ -540,11 +562,7 @@ def save_edit(name: str, edit: dict, auto: bool = False) -> dict:
     autos = [e for e in edits if e.get("auto")]
     drop = {e["id"] for e in autos[EDITS_KEEP_AUTO:]}
     edits = [e for e in edits if e["id"] not in drop]
-    path = _edits_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    _write_edits(edits)
     return item
 
 
@@ -558,19 +576,13 @@ def rename_edit(edit_id: str, name: str) -> dict:
     if not item:
         raise ValueError("That saved edit is gone. Refresh the list and try again.")
     item["name"] = name
-    path = _edits_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    _write_edits(edits)
     return item
 
 
 def delete_edit(edit_id: str) -> None:
     edits = [e for e in load_edits() if e.get("id") != edit_id]
-    tmp = _edits_path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(edits, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_edits_path())
+    _write_edits(edits)
 
 
 _last_sync = 0.0
@@ -856,6 +868,9 @@ class Handler(BaseHTTPRequestHandler):
             s = summary()
             hours, basis = best_hours(s)
             self._json({**s, "best_hours": hours, "best_basis": basis})
+        elif u.path == "/api/analytics/links":
+            from .channel_analytics import load_links
+            self._json({"links": list(load_links().values())})
         elif u.path == "/api/best-times":  # the slots "Scheduled at the best times" would use
             from .stats import best_hours, next_slots, scheduled_times
             raw = q.get("n", ["1"])[0]
@@ -934,12 +949,24 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/edits/delete":
             delete_edit(str(self._body().get("id") or ""))
             self._json({"ok": True})
-        elif u.path == "/api/stats/refresh":  # ask Postiz for the latest numbers
-            from .stats import best_hours, refresh, summary
+        elif u.path == "/api/analytics/link":
+            from .channel_analytics import link
             try:
-                r = refresh()
+                b = self._body()
+                self._json({"link": link(str(b.get("clip_id", "")), str(b.get("platform", "")), str(b.get("url", "")), str(b.get("posted_at", "")))})
+            except (ValueError, RuntimeError, OSError) as e:
+                self._json({"error": str(e)[:200]}, 400)
+        elif u.path == "/api/stats/refresh":
+            from .stats import best_hours, summary
+            try:
+                if env("YOUTUBE_API_KEY"):
+                    from .channel_analytics import refresh_youtube
+                    r = refresh_youtube()
+                else:
+                    from .stats import refresh
+                    r = refresh()
             except (Exception, SystemExit) as e:  # noqa: BLE001  Postiz down / not set up
-                return self._json({"error": f"Couldn't get stats from Postiz: {str(e)[:200]}"}, 400)
+                return self._json({"error": f"Couldn't update stats: {str(e)[:200]}"}, 400)
             s = summary()
             hours, basis = best_hours(s)
             self._json({**s, **r, "best_hours": hours, "best_basis": basis})

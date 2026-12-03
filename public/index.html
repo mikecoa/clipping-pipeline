@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klipmoment</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#edece7;background:#121211}
+    *{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}
+    header{padding:24px max(20px,calc((100vw - 1240px)/2));border-bottom:1px solid #30302c;display:flex;gap:20px;align-items:center;justify-content:space-between}
+    h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 14px}p{color:#aeb7c9}main{max-width:1240px;margin:auto;padding:24px 20px 70px}
+    .panel{background:#1b1b19;border:1px solid #34342f;border-radius:16px;padding:22px;margin-bottom:20px}
+    .hidden{display:none!important}.muted{color:#a6a59e}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    button{background:#262623;border:1px solid #494943;color:#edece7;border-radius:9px;padding:9px 13px}button:hover{background:#33332e}
+    button.primary{background:#ff7a50;border-color:#ff7a50;color:#1c0b04;font-weight:650}input{background:#121211;border:1px solid #494943;color:#fff;border-radius:9px;padding:10px 12px;min-width:min(100%,300px)}
+    #message{min-height:24px;color:#ffb17e}#week-label{min-width:220px;text-align:center;font-weight:650}
+    .schedule{overflow:auto;border:1px solid #34342f;border-radius:10px;max-height:650px}
+    .grid{display:grid;grid-template-columns:66px repeat(7,minmax(140px,1fr));min-width:1046px}
+    .head{position:sticky;top:0;z-index:2;background:#262623;padding:12px 6px;text-align:center;border-bottom:1px solid #494943;font-size:13px;font-weight:650}
+    .hour{height:72px;padding:6px;color:#a6a59e;font-size:12px;border-right:1px solid #34342f;border-bottom:1px solid #34342f}
+    .slot{height:72px;border-right:1px solid #34342f;border-bottom:1px solid #34342f;padding:3px;overflow:auto}
+    .event{background:#3a1f15;border-left:3px solid #ff7a50;border-radius:5px;padding:4px 6px;font-size:12px;line-height:1.35;overflow-wrap:anywhere;margin-bottom:3px}
+    .event small{display:block;color:#e4b09f}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #34342f;padding:10px}th{color:#a6a59e;font-size:12px}
+    @media(max-width:600px){header{padding:18px 20px}.panel{padding:15px}main{padding:16px 12px}}
+  </style>
+</head>
+<body>
+  <header><h1>Klipmoment</h1><button id="signout" class="hidden">Sign out</button></header>
+  <main>
+    <section id="login" class="panel">
+      <h2>Private calendar</h2><p>Sign in with your email to view your posting reminders and clip performance.</p>
+      <form id="login-form" class="row"><input id="email" type="email" autocomplete="email" placeholder="Your email" required><button class="primary">Send sign-in link</button></form>
+    </section>
+    <div id="dashboard" class="hidden">
+      <section class="panel"><div class="row" style="justify-content:space-between"><div><h2>Posting calendar</h2><span class="muted">Times shown in your device’s time zone</span></div><div class="row"><button id="previous" aria-label="Previous week">←</button><span id="week-label"></span><button id="next" aria-label="Next week">→</button><button id="today">Today</button></div></div><p id="calendar-empty" class="hidden">No reminders in this week.</p><div class="schedule"><div id="calendar" class="grid"></div></div></section>
+      <section class="panel"><h2>Performance</h2><p class="muted" id="stats-note">Saved platform results from your clipping PC.</p><div id="stats"></div></section>
+      <section class="panel"><h2>Finished clips</h2><p class="muted">Details only. Video files stay on your PC.</p><div id="clips"></div></section>
+      <section class="panel"><h2>Saved edits</h2><p class="muted">Open these in Clipping Studio on your PC to continue editing.</p><div id="edits"></div></section>
+    </div>
+    <p id="message" role="status"></p>
+  </main>
+  <script type="module" src="/site.js"></script>
+</body>
+</html>

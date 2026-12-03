@@ -1,4 +1,8 @@
 .env
+.env.*
+!.env.example
+.vercel/
+supabase/.temp/
 # your YouTube sign-in (exported cookies): never commit
 youtube_cookies.txt
 *cookies*.txt

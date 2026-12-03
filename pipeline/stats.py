@@ -30,6 +30,9 @@ def _path() -> Path:
 
 
 def load() -> dict:
+    from .cloud_store import configured, read_collection
+    if configured():
+        return read_collection("stats")
     try:
         return json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -37,6 +40,10 @@ def load() -> dict:
 
 
 def _save(data: dict) -> None:
+    from .cloud_store import configured, replace_collection
+    if configured():
+        replace_collection("stats", data)
+        return
     tmp = _path().with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(_path())

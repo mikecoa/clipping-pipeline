@@ -106,6 +106,9 @@ def _video_meta(manifest: dict, video_dir: Path) -> tuple[str, str, str]:
 
 
 def read_sheet(path: Path) -> list[dict]:
+    from .cloud_store import configured, read_collection
+    if path.resolve() == (library_root() / "clips.csv").resolve() and configured():
+        return list(read_collection("clips").values())
     if not path.exists():
         return []
     with path.open(newline="", encoding="utf-8-sig") as f:
@@ -114,6 +117,10 @@ def read_sheet(path: Path) -> list[dict]:
 
 def write_sheet(path: Path, rows: list[dict]) -> None:
     rows.sort(key=lambda r: (r.get("channel", ""), r.get("video_date", ""), r.get("start_in_video", "")))
+    from .cloud_store import configured, replace_collection
+    if path.resolve() == (library_root() / "clips.csv").resolve() and configured():
+        replace_collection("clips", {r["clip_id"]: r for r in rows})
+        return
     tmp = path.with_suffix(".tmp")
     # utf-8-sig so Excel shows non-English titles correctly
     with tmp.open("w", newline="", encoding="utf-8-sig") as f:

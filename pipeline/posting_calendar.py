@@ -12,6 +12,9 @@ def _path():
 
 
 def load_calendar() -> list[dict]:
+    from .cloud_store import configured, read_collection
+    if configured():
+        return sorted(read_collection("calendar").values(), key=lambda e: e.get("when", ""))
     try:
         entries = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -35,6 +38,10 @@ def record_calendar(clips: list[dict], rows: dict[str, dict]) -> None:
         row = rows[item["id"]]
         saved[item["id"]] = {"clip_id": item["id"], "title": item["title"] or row.get("caption") or "Clip",
                              "channel": row.get("channel") or "", "when": when.isoformat(), "sent_at": sent_at}
+    from .cloud_store import configured, replace_collection
+    if configured():
+        replace_collection("calendar", saved)
+        return
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")

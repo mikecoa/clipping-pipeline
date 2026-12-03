@@ -647,6 +647,9 @@ def _settings_path() -> Path:
 
 
 def load_settings() -> dict:
+    from .cloud_store import configured, read_collection
+    if configured():
+        return read_collection("discover").get("settings", {"streamers": {}})
     try:
         return json.loads(_settings_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -654,6 +657,10 @@ def load_settings() -> dict:
 
 
 def save_settings(data: dict) -> None:
+    from .cloud_store import configured, replace_collection
+    if configured():
+        replace_collection("discover", {"settings": data})
+        return
     path = _settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

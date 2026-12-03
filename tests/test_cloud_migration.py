@@ -1,0 +1,59 @@
+"""Metadata migration and direct analytics regression checks; no live services."""
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline import channel_analytics, cloud_store, export, migrate_supabase
+
+
+class CloudMigrationTests(unittest.TestCase):
+    def test_cloud_clip_updates_do_not_touch_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            csv_path = Path(directory) / "clips.csv"
+            csv_path.write_text("original", encoding="utf-8")
+            rows = [{"clip_id": "source@12", "caption": "edited"}]
+            with patch.object(export, "library_root", return_value=Path(directory)), patch.object(
+                    cloud_store, "configured", return_value=True), patch.object(
+                    cloud_store, "read_collection", return_value={"source@12": rows[0]}), patch.object(
+                    cloud_store, "replace_collection") as replace:
+                self.assertEqual(export.read_sheet(csv_path), rows)
+                export.write_sheet(csv_path, rows)
+                replace.assert_called_once_with("clips", {"source@12": rows[0]})
+            self.assertEqual(csv_path.read_text(encoding="utf-8"), "original")
+
+    def test_isolated_csv_stays_local_with_cloud_configured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "clips.csv"
+            path.write_text("clip_id,caption\nsource@1,local\n", encoding="utf-8")
+            with patch.object(export, "library_root", return_value=Path(directory) / "real_library"), patch.object(
+                    cloud_store, "configured", return_value=True), patch.object(
+                    cloud_store, "read_collection") as remote:
+                self.assertEqual(export.read_sheet(path)[0]["caption"], "local")
+                remote.assert_not_called()
+
+    def test_migration_preserves_clip_and_edit_timestamps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (root / "clips.csv").open("w", newline="", encoding="utf-8-sig") as file:
+                writer = csv.DictWriter(file, fieldnames=["clip_id", "caption", "posted_at"])
+                writer.writeheader();writer.writerow({"clip_id": "source@12", "caption": "manual", "posted_at": "2026-11-30T12:00:00+07:00"})
+            (root / "edits.json").write_text(json.dumps([{"id": "123", "saved": 123.5, "edit": {"ranges": []}}]), encoding="utf-8")
+            (root / "posting_calendar.json").write_text(json.dumps([{"clip_id": "source@12", "when": "2026-12-04T15:00:00+07:00"}]), encoding="utf-8")
+            with patch.object(migrate_supabase, "library_root", return_value=root):
+                records = migrate_supabase.local_records()
+            self.assertEqual(records["clips"]["source@12"]["posted_at"], "2026-11-30T12:00:00+07:00")
+            self.assertEqual(records["edits"]["123"]["saved"], 123.5)
+            self.assertEqual(records["calendar"]["source@12"]["when"], "2026-12-04T15:00:00+07:00")
+
+    def test_video_links_reject_unrelated_hosts(self):
+        self.assertEqual(channel_analytics.video_id("https://youtu.be/AbCdEfGhI12", "youtube"), "AbCdEfGhI12")
+        self.assertEqual(channel_analytics.video_id("https://www.tiktok.com/@owner/video/123456", "tiktok"), "123456")
+        with self.assertRaises(ValueError):
+            channel_analytics.video_id("https://youtube.com.evil.example/watch?v=AbCdEfGhI12", "youtube")
+
+
+if __name__ == "__main__":
+    unittest.main()
