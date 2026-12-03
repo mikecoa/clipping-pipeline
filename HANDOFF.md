@@ -230,6 +230,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- At >=1280px the Send clips section is a two-column grid: #schedulePreview
+  docks sticky in the right column (compact 7-day week, chips stack thumbnail
+  over text); below that width the original stacked layout is unchanged.
 - Motion system in app.html (end of <style>): tokens --ease-out/--ease-in/
   --ease-move and --t-* durations; full reduced-motion off switch. Dialogs
   use showModal()/dismissModal() (enter/exit animation, focus restored).

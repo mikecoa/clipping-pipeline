@@ -955,6 +955,32 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
   }
+  /* ---- wide screens: the posting calendar docks beside the clips -------------
+     It stays pinned while you scroll and tick clips, so new slots are always in view. */
+  @media (min-width: 1280px) {
+    .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 46%);
+                       column-gap: 22px; row-gap: 0; align-items: start; }
+    .publish-section > * { grid-column: 1; min-width: 0; }
+    .publish-section > #schedulePreview { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 16px;
+      margin-top: 0; max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; }
+    #schedulePreview .schedule-head { margin-top: 12px; }
+    #schedulePreview .schedule-controls { flex-wrap: wrap; gap: 8px; }
+    #schedulePreview .schedule-month-nav strong { min-width: 0; font-size: .875rem; }
+    #schedulePreview .schedule-scroll.week { max-height: calc(100vh - 250px); }
+    /* a compact week: seven narrow days, chips stack their thumbnail over the text */
+    #schedulePreview .schedule-grid.week { grid-template-columns: 44px repeat(7, minmax(0, 1fr)); min-width: 0; }
+    #schedulePreview .schedule-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 0; }
+    #schedulePreview .schedule-weekday { font-size: .6875rem; padding: 5px 2px; }
+    #schedulePreview .schedule-hour { padding-right: 4px; font-size: .6875rem; }
+    #schedulePreview .schedule-grid.week .schedule-event { flex-direction: column; align-items: stretch; gap: 3px;
+                                                          padding: 3px; font-size: .6875rem; }
+    #schedulePreview .schedule-grid.week .ev-thumb { width: 100%; height: auto; aspect-ratio: 9 / 12; }
+    #schedulePreview .schedule-event .ev-text { display: -webkit-box; -webkit-box-orient: vertical;
+                                                -webkit-line-clamp: 2; white-space: normal; }
+    #schedulePreview .schedule-day { min-height: 70px; padding: 4px; }
+    #schedulePreview .schedule-row { grid-template-columns: minmax(0, 1fr) 112px 70px; }
+  }
+
   /* ---- motion: one calm "dashboard" personality ------------------------------
      enter = ease-out, exit = ease-in (≈30% shorter), movement on screen = ease-in-out.
      Only transform and opacity move, so nothing reflows while animating. */
