@@ -73,7 +73,7 @@ class Job:
         environ = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
                    "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", **settings}
         if module in ("pipeline.run", "pipeline.combine"):
-            environ["TG_JOB_DELIVERY"] = "1" if telegram_ready() and env("TELEGRAM_AUTO_SEND", "1") == "1" else "0"
+            environ["TG_JOB_DELIVERY"] = "0"  # manual sends require an explicit set profile
         with self.lock:
             if self.running:
                 raise ValueError("A job is already running.")
@@ -492,8 +492,48 @@ def load_accounts() -> dict[str, dict]:
             json.loads(_accounts_file().read_text(encoding="utf-8-sig")))
     return {k: {"ids": list(v.get("postiz_integration_ids", [])),
                 "streamers": list(v.get("for_channels", [])),
-                "hashtags": list(v.get("hashtags", []))}
+                "hashtags": list(v.get("hashtags", [])),
+                "account_ids": list(v.get("account_ids", [])),
+                "telegram_bot": str(v.get("telegram_bot", ""))}
             for k, v in data.items() if not k.startswith("_") and k != "ExampleAccount"}
+
+
+def load_social_accounts() -> list[dict]:
+    from .cloud_store import configured, read_collection
+
+    data = read_collection("accounts") if configured() else json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
+    rows = data.get("_social_accounts", {}).get("items", [])
+    return [r for r in rows if isinstance(r, dict) and r.get("platform") in {"youtube", "tiktok"}]
+
+
+def save_social_accounts(rows: list[dict]) -> None:
+    from .cloud_store import configured, read_collection, replace_collection
+
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise ValueError("Save up to 100 accounts.")
+    clean, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid account.")
+        platform = str(row.get("platform", "")).lower()
+        name = " ".join(str(row.get("name", "")).split())[:100]
+        handle = " ".join(str(row.get("handle", "")).split())[:200]
+        identifier = str(row.get("id", "")).strip()
+        if platform not in {"youtube", "tiktok"} or not name or not re.fullmatch(r"[a-zA-Z0-9_-]{8,80}", identifier) or identifier in seen:
+            raise ValueError("Each account needs a platform, name, and unique ID.")
+        seen.add(identifier)
+        clean.append({"id": identifier, "platform": platform, "name": name, "handle": handle})
+    cloud = configured()
+    data = read_collection("accounts") if cloud else json.loads(_accounts_file().read_text(encoding="utf-8-sig"))
+    data["_social_accounts"] = {"items": clean}
+    valid_ids = {row["id"] for row in clean}
+    for name, profile in data.items():
+        if not name.startswith("_") and isinstance(profile, dict) and "account_ids" in profile:
+            profile["account_ids"] = [i for i in profile["account_ids"] if i in valid_ids]
+    if cloud:
+        replace_collection("accounts", data)
+    else:
+        _accounts_file().write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def save_accounts(accounts: dict[str, dict]) -> None:
@@ -501,7 +541,8 @@ def save_accounts(accounts: dict[str, dict]) -> None:
     cloud = configured()
     path = _accounts_file() if not cloud else None
     data = read_collection("accounts") if cloud else json.loads(path.read_text(encoding="utf-8-sig"))
-    keep = {} if cloud else {k: v for k, v in data.items() if k.startswith("_")}  # local how-to note
+    keep = {k: v for k, v in data.items() if k.startswith("_")}  # metadata and local how-to note
+    social_ids = {row["id"] for row in load_social_accounts()}
     for name, acct in accounts.items():
         name = " ".join(str(name).split())
         if name and not name.startswith("_") and ";" not in name:
@@ -513,7 +554,9 @@ def save_accounts(accounts: dict[str, dict]) -> None:
             tags = ["#" + t.lstrip("#") for t in (str(t).strip() for t in tags) if t.lstrip("#")]
             keep[name] = {"postiz_integration_ids": [str(i) for i in acct.get("ids", [])],
                           "for_channels": [str(s) for s in acct.get("streamers", [])],
-                          "hashtags": tags}
+                          "hashtags": tags,
+                          "account_ids": [str(i) for i in acct.get("account_ids", []) if str(i) in social_ids],
+                          "telegram_bot": str(acct.get("telegram_bot", "")).strip()[:100]}
     if cloud:
         replace_collection("accounts", keep)
     else:
@@ -818,7 +861,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
-            self._json({"server_version": SERVER_VERSION, "auto_telegram": telegram_ready() and env("TELEGRAM_AUTO_SEND", "1") == "1",
+            self._json({"server_version": SERVER_VERSION, "auto_telegram": False,
                         "caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
@@ -850,7 +893,7 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:  # noqa: BLE001  csv open in Excel: next time
                         pass
                 synced = sync_postiz() if chans.get("configured") and not chans.get("error") else {}
-                self._json({**chans, **synced, "accounts": load_accounts(), "clips": library_clips(),
+                self._json({**chans, **synced, "accounts": load_accounts(), "social_accounts": load_social_accounts(), "clips": library_clips(),
                             "telegram_ready": telegram_ready(), "posting_calendar": load_calendar()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
@@ -946,6 +989,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "accounts": load_accounts()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/social-accounts":
+            try:
+                save_social_accounts(self._body().get("accounts"))
+                self._json({"ok": True, "accounts": load_social_accounts()})
+            except (ValueError, OSError) as e:
+                self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/clips":
             try:
                 update_clips(self._body().get("updates") or [])
@@ -1057,6 +1106,23 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Each posting time needs a time zone.")
         if not isinstance(req["sets"], list) or not isinstance(req["account"], str):
             raise ValueError("Invalid delivery account.")
+        from .telegram_bots import routes as saved_bot_routes
+        profiles = load_accounts()
+        selected = req["sets"]
+        if not selected or len(selected) > 20 or any(not isinstance(n, str) for n in selected) or len(selected) != len(set(selected)):
+            raise ValueError("Select at least one set profile.")
+        routes = saved_bot_routes()
+        social_ids = {row["id"] for row in load_social_accounts()}
+        for name in selected:
+            profile = profiles.get(name)
+            if not profile:
+                raise ValueError(f"Set profile {name} is no longer available.")
+            bot = profile.get("telegram_bot", "").casefold()
+            if not bot or bot not in routes or not all(routes[bot]):
+                raise ValueError(f"Assign a saved Telegram bot to {name} before sending.")
+            if not any(identifier in social_ids for identifier in profile.get("account_ids", [])):
+                raise ValueError(f"Add a YouTube or TikTok account to {name} before sending.")
+        req["manual"] = True
         WORK.mkdir(exist_ok=True)
         with NamedTemporaryFile(mode="w", prefix="telegram-plan-", suffix=".json", dir=WORK, encoding="utf-8", delete=False) as f:
             json.dump(req, f)

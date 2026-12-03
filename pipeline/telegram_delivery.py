@@ -118,11 +118,28 @@ def calendar(events):
 
 
 def deliver(plan):
-    from .app import load_accounts
+    from .app import load_accounts, load_social_accounts
+    from .telegram_bots import routes as saved_bot_routes
     routes = destinations()
+    saved_routes = saved_bot_routes()
+    accounts = load_accounts()
+    social = {row["id"]: row for row in load_social_accounts()}
+    if plan.get("manual"):
+        names = plan.get("sets", [])
+        if not names:
+            raise ValueError("Select a set profile before sending.")
+        for name in names:
+            profile = accounts.get(name)
+            bot = str(profile.get("telegram_bot", "")).casefold() if profile else ""
+            if not bot or bot not in saved_routes or not all(saved_routes[bot]):
+                raise ValueError(f"Set profile {name} needs a registered Telegram bot.")
+            if not any(identifier in social for identifier in profile.get("account_ids", [])):
+                raise ValueError(f"Set profile {name} needs a YouTube or TikTok account.")
+        for name in names:
+            deliver({**plan, "manual": False, "profile": name, "sets": [name], "account": ""})
+        return
     root = library_root().resolve()
     rows = {r["clip_id"]: r for r in read_sheet(root / "clips.csv")}
-    accounts = load_accounts()
     sets = plan["sets"]
     brand = [tag for name in sets for tag in accounts.get(name, {}).get("hashtags", [])]
     receipts = WORK / "telegram-receipts"
@@ -134,7 +151,11 @@ def deliver(plan):
         if not row:
             raise ValueError(f"Clip {cid} is missing from the library.")
         source = row.get("channel", "").strip()
-        token, chat = routes.get(source.casefold(), routes.get("", (None, None)))
+        profile_name = plan.get("profile", "")
+        profile = accounts.get(profile_name, {}) if profile_name else {}
+        route_name = profile.get("telegram_bot", "").casefold() if profile_name else source.casefold()
+        token, chat = (saved_routes.get(route_name, (None, None)) if profile_name else
+                       routes.get(route_name, routes.get("", (None, None))))
         if not token or not chat or not chat.isdecimal():
             raise ValueError(f"Configure a private Telegram bot and chat ID for {source or cid}, or a default bot.")
         destination = (token, chat)
@@ -151,8 +172,14 @@ def deliver(plan):
         title = item["title"] or row["caption"] or path.stem
         matched = sets or [n for n, a in accounts.items() if row.get("channel") in a.get("streamers", [])]
         tags = brand if sets else [tag for n in matched for tag in accounts[n]["hashtags"]]
-        target = plan["account"] or " + ".join(matched)
-        label = title + ("\nStreamer: " + source if source else "") + ("\nAccount: " + target if target else "")
+        chosen_accounts = [social[identifier] for identifier in profile.get("account_ids", []) if identifier in social]
+        target = (" + ".join(f"{r['name']} ({'YouTube' if r['platform'] == 'youtube' else 'TikTok'})" for r in chosen_accounts)
+                  if profile_name else plan["account"] or " + ".join(matched))
+        label = title + ("\nStreamer: " + source if source else "")
+        if profile_name:
+            label += "\nSet profile: " + profile_name
+        if target:
+            label += "\nAccount: " + target
         if when:
             label += f"\nPost on {when:%a %d %b %Y, %H:%M (UTC%z)}"
         caption = post_text("short", cid, title, row["source_url"], tags)
@@ -166,7 +193,13 @@ def deliver(plan):
         youtube_tags = ", ".join(keywords)[:490]
         texts = [("YouTube title", title[:100]), ("YouTube description", description),
                  ("YouTube tags", youtube_tags), ("TikTok caption and hashtags", caption)]
-        uid = key(token.partition(":")[0], chat, cid, path.stat().st_mtime_ns, target, item.get("when"), texts)
+        if profile_name:
+            platforms = {r["platform"] for r in chosen_accounts}
+            texts = [(field, value) for field, value in texts
+                     if (field.startswith("YouTube") and "youtube" in platforms) or
+                     (field.startswith("TikTok") and "tiktok" in platforms)]
+        receipt_parts = (token.partition(":")[0], chat, cid, path.stat().st_mtime_ns, target, item.get("when"), texts)
+        uid = key(*receipt_parts, profile_name) if profile_name else key(*receipt_parts)
         receipt = receipts / (uid + ".json")
         saved = json.loads(receipt.read_text()) if receipt.exists() else {}
         if "video" not in saved:

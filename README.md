@@ -218,21 +218,28 @@ python -m pipeline.export --all
 
 ## Telegram setup for manual YouTube and TikTok uploads
 
+In **Send clips**, set up your destinations once:
+
+1. Under **Accounts**, add the names of your YouTube and TikTok accounts, with an optional handle or channel URL. These are saved account records for posting instructions; analytics sign-in is separate future work.
+2. Under **Telegram bots**, register your private bot using its BotFather token and chat ID.
+3. Under **Set profiles**, create a profile such as “Windah Clipped”, tick one or more accounts, choose its Telegram bot, and click **Save profiles**.
+4. When sending clips, tick the clips and explicitly select one or more set profiles. Each selected profile sends a copy to its assigned bot, with posting text for the platforms in that profile. Clipping and joining no longer send automatically.
+
 Open **Send clips → Telegram bots** in local Clipping Studio to register a bot once:
 
 1. Create a bot with [BotFather](https://t.me/BotFather), then open the bot's private chat and send `/start`.
 2. Choose the streamer's channel in the app, paste the BotFather token, and click **Find my chat ID**. Choose your private chat (or paste its ID), then click **Save bot**.
-3. The saved route is used for that streamer's future clips. Repeat this short form once per additional streamer. You can remove or replace a route from the same panel. Tokens are encrypted for your Windows account in `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`; they are not put in the repo or the private website. Reopen Clipping Studio if the panel says the server is too old.
+3. Assign the saved bot to a set profile. Repeat this short form once per additional bot. You can remove or replace a route from the same panel. Tokens are encrypted for your Windows account in `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`; they are not put in the repo or the private website. Reopen Clipping Studio if the panel says the server is too old.
 
-The **Posting account label** under the clip list saves automatically on this browser. It is for your YouTube or TikTok account name; it does not select the Telegram bot. Existing `.env` routes still work and take precedence over saved routes for the same streamer.
+Accounts and set profiles are saved in `Desktop/Clipping/accounts.json` (or Supabase when configured). Manual profile sends use the exact bot registered in the panel. Existing `.env` routes remain available to legacy command-line delivery.
 
 The `.env` method below remains available for advanced setup:
 
 1. Open [BotFather](https://t.me/BotFather) in Telegram, use `/newbot`, and follow its prompts. Save the token privately in the repository's `.env` as `TELEGRAM_BOT_TOKEN=...`.
 2. Open your new bot's private chat and send `/start`. From PowerShell in this repository run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id`. Match your own Telegram account in the output and save its number in `.env` as `TELEGRAM_CHAT_ID=...`.
-3. Run **Start Clipping Studio.bat**. It starts the local clipping app. Every completed app clipping run or library join delivers its final videos to your private chat. Set `TELEGRAM_AUTO_SEND=0` to use manual batches only. To start the legacy Postiz stack as well, set `START_POSTIZ=1` before launching.
+3. Run **Start Clipping Studio.bat**. It starts the local clipping app. Choose set profiles in **Send clips** before sending. To start the legacy Postiz stack as well, set `START_POSTIZ=1` before launching.
 
-Each MP4 comes with copyable YouTube title, description and keyword tags, and a TikTok caption with hashtags. Oversized videos get a smaller delivery copy for Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching fields into each platform.
+Each MP4 comes with posting details for the platforms in the selected profile: YouTube title, description and tags and/or a TikTok caption with hashtags. Oversized videos get a smaller delivery copy for Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching fields into each platform.
 
 ### Add a separate bot for another streamer
 

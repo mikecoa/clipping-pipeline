@@ -693,6 +693,21 @@
   .acct-head button { margin-left: auto; }
   .acct .chans { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .acct .chans label.check { min-height: 36px; font-size: .875rem; }
+  #socialAccounts .acct-edit { margin-left: auto; }
+  .social-list { display: grid; gap: 8px; }
+  .social-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+                border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .social-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .social-row small { color: var(--muted); }
+  .social-row button { min-height: 34px; padding: 0 10px; }
+  .social-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .social-add input { flex: 1 1 220px; min-width: 0; }
+  .social-platforms, .profile-bots { display: flex; flex-wrap: wrap; gap: 6px; }
+  .social-platforms button, .profile-bots button { min-height: 40px; }
+  .social-platforms button[aria-pressed=true], .profile-bots button[aria-pressed=true] {
+    border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .profile-bots { margin: 8px 0 12px; }
+  .profile-empty { color: var(--muted); font-size: .875rem; }
   .pub-video { margin: 0 0 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px;
                background: var(--surface); }
   .pub-video h3 { font-size: .9375rem; margin: 0; }
@@ -1262,7 +1277,7 @@
     <div class="section-head">
       <div class="head-text">
         <h2 id="h-publish">Send clips to Telegram</h2>
-        <p class="hint">Pick the finished clips in order. Each video and its YouTube and TikTok text will go to your private chat.</p>
+        <p class="hint">Choose a set profile, then pick finished clips in order. Each profile sends to its assigned Telegram bot with the matching posting text.</p>
       </div>
       <div class="head-tools">
         <span id="pubStatus" class="status-pill" hidden></span>
@@ -1270,6 +1285,19 @@
                 title="Refresh clips and channels"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
       </div>
     </div>
+    <details id="socialAccounts" class="pub-accounts">
+      <summary><span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span><span class="acct-title">Accounts <span id="socialCount" class="hint"></span></span><span class="hint">YouTube and TikTok accounts</span><span class="acct-edit">Manage<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></summary>
+      <p class="hint">Register the accounts you upload to. This saves their names for set profiles; channel analytics connections can be added later.</p>
+      <div id="socialList" class="social-list"></div>
+      <div class="social-add"><div class="social-platforms" role="group" aria-label="Platform"><button type="button" id="socialYouTube" aria-pressed="true">YouTube</button><button type="button" id="socialTikTok" aria-pressed="false">TikTok</button></div><input id="socialName" type="text" maxlength="100" placeholder="Account name, e.g. Windah Clipped" aria-label="Account name"><input id="socialHandle" type="text" maxlength="200" placeholder="@handle or channel URL (optional)" aria-label="Account handle or URL, optional"><button type="button" id="socialSave" class="primary">Add account</button></div>
+      <p id="socialMsg" class="hint" role="status"></p>
+    </details>
+    <details id="pubAccounts" class="pub-accounts">
+      <summary><span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span><span class="acct-title">Set profiles <span class="hint" id="accountsCount"></span></span><span id="accountsSummary" class="acct-summary"></span><span class="acct-edit">Manage<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></summary>
+      <p class="hint">Group one or more YouTube/TikTok accounts with the Telegram bot that should receive their clips. Select a profile when sending.</p>
+      <div id="accountList"></div>
+      <div class="row" style="margin-top:10px"><label for="newAccount" class="sr-only">New set profile name</label><input type="text" id="newAccount" placeholder="Profile name, e.g. Windah Clipped" style="flex:1;min-width:200px"><button id="addAccount"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add profile</button><button id="saveAccounts" class="primary">Save profiles</button><span id="accountsMsg" class="hint"></span></div>
+    </details>
     <details id="pubSetup" class="bot-manager">
       <summary><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Telegram bots <span id="botCount" class="hint"></span></summary>
       <div class="bot-body">
@@ -1293,26 +1321,6 @@
       </div>
     </details>
     <p id="pubError" class="err"></p>
-
-    <details id="pubAccounts" class="pub-accounts" hidden>
-      <summary>
-        <span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span>
-        <span class="acct-title">Account sets <span class="hint" id="accountsCount"></span></span>
-        <span id="accountsSummary" class="acct-summary"></span>
-        <span class="acct-edit">Edit<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>
-      </summary>
-      <p class="hint">An account set is a group of your channels that post the same clips, for example
-        "Windah Clips" = a YouTube channel + a TikTok account. Link a set to the streamers it's for and
-        it's picked automatically when you tick their clips.</p>
-      <div id="accountList"></div>
-      <div class="row" style="margin-top:10px">
-        <label for="newAccount" class="sr-only">New account set name</label>
-        <input type="text" id="newAccount" placeholder="New set name, e.g. Windah Clips" style="flex:1;min-width:200px">
-        <button id="addAccount"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add set</button>
-        <button id="saveAccounts" class="primary">Save sets</button>
-        <span id="accountsMsg" class="hint"></span>
-      </div>
-    </details>
 
     <details id="perf" class="pub-accounts perf" open>
       <summary>
@@ -1397,17 +1405,13 @@
       </div>
     </div>
 
-    <div class="pub-targets" hidden>
-      <span class="field-label">Send the ticked clips to</span>
+    <div class="pub-targets">
+      <span class="field-label">Send with set profiles</span>
       <div id="pubTargets" class="chips"></div>
     </div>
     <div class="pub-actions">
       <div id="tgOptions">
-        <label class="field">Posting account label (optional)
-          <input type="text" id="tgAccount" placeholder="Your YouTube or TikTok account" maxlength="80">
-        </label>
-        <div><p class="hint">Saved as you type on this device. Put your YouTube or TikTok account here; register the Telegram bot above.</p>
-          <p id="tgHint" class="hint">Tick clips to preview a suggested posting calendar. You can change every date and time before sending.</p></div>
+        <p id="tgHint" class="hint">Select a set profile and tick clips to preview posting times.</p>
       </div>
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
@@ -2443,7 +2447,7 @@ async function poll() {
 // --- Finished clips and Telegram delivery ------------------------------------
 const PLATFORM = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram",
                    "instagram-standalone": "Instagram" };
-let pub = { configured: false, channels: [], accounts: {}, clips: [] };
+let pub = { configured: false, channels: [], accounts: {}, social_accounts: [], bots: [], clips: [] };
 
 function pubStatus(text, kind) {
   const s = $("#pubStatus");
@@ -2484,12 +2488,13 @@ async function loadPublish() {
   finally { btn.classList.remove("spin"); }
   if (d.error && !d.clips) { $("#pubError").textContent = d.error; pubStatus("Could not load clips", "bad"); return; }
   pub = d;
+  pub.bots = pub.bots || [];
   confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : [];
-  pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
+  pubStatus(d.telegram_ready ? "Telegram bot configured" : "Telegram setup needed", "");
   if (!botManagerInitialized) {$("#pubSetup").open = !d.telegram_ready;botManagerInitialized = true;}
   loadBots();
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
-  $("#pubAccounts").hidden = true;
+  renderSocialAccounts();
   renderAccounts();
   renderPubClips();
   loadStats();
@@ -2513,6 +2518,8 @@ async function loadBots() {
     if (data.error) throw new Error(data.error);
     list.replaceChildren(); choices.replaceChildren();
     const bots = data.bots || [];
+    pub.bots = bots;
+    pubStatus(bots.length ? "Telegram bot saved" : "Register a Telegram bot", "");
     $("#botCount").textContent = `${bots.length} saved on this PC`;
     if (!bots.length) list.append(Object.assign(document.createElement("p"), {className:"hint", textContent:"No bots saved in the app yet."}));
     for (const bot of bots) {
@@ -2533,6 +2540,8 @@ async function loadBots() {
       const button = Object.assign(document.createElement("button"), {type:"button", textContent:streamer});
       button.onclick = () => {$("#botStreamer").value = streamer;}; choices.append(button);
     }
+    renderAccounts();
+    syncSend();
   } catch(error) {$("#botMsg").textContent = error.message;}
 }
 $("#botFindChat").onclick = async () => {
@@ -2669,10 +2678,64 @@ function streamersInLibrary() {
   return [...all].sort();
 }
 function setPlatforms(name) {
-  const ids = new Set(pub.accounts[name].ids);
-  const kinds = pub.channels.filter((c) => ids.has(c.id)).map((c) => PLATFORM[c.platform] || c.platform);
-  return [...new Set(kinds)].join(" + ") || "no channels yet";
+  const ids = new Set(pub.accounts[name].account_ids || []);
+  const kinds = (pub.social_accounts || []).filter((c) => ids.has(c.id)).map((c) => c.platform === "youtube" ? "YouTube" : "TikTok");
+  return [...new Set(kinds)].join(" + ") || "no accounts yet";
 }
+let socialPlatform = "youtube", socialEditingId = "";
+function renderSocialAccounts() {
+  const rows = pub.social_accounts || [];
+  $("#socialCount").textContent = `(${rows.length})`;
+  const list = $("#socialList"); list.replaceChildren();
+  if (!rows.length) list.append(Object.assign(document.createElement("p"), {className:"hint", textContent:"No accounts registered yet."}));
+  for (const row of rows) {
+    const item = document.createElement("div"); item.className = "social-row";
+    const kind = Object.assign(document.createElement("small"), {textContent:row.platform === "youtube" ? "YouTube" : "TikTok"});
+    const name = Object.assign(document.createElement("strong"), {textContent:row.name});
+    const handle = Object.assign(document.createElement("small"), {textContent:row.handle || ""});
+    const edit = Object.assign(document.createElement("button"), {type:"button", textContent:"Edit"});
+    edit.onclick = () => {
+      socialEditingId = row.id; socialPlatform = row.platform; $("#socialName").value = row.name; $("#socialHandle").value = row.handle || "";
+      $("#socialSave").textContent = "Save account"; syncSocialPlatform(); $("#socialName").focus();
+    };
+    const remove = Object.assign(document.createElement("button"), {type:"button", className:"quiet-danger", textContent:"Remove"});
+    remove.onclick = async () => {
+      if (!await confirmBox(`Remove ${row.name}?`, "Set profiles using this account will need another account before sending.", "Remove account")) return;
+      await saveSocialAccounts(rows.filter((r) => r.id !== row.id));
+    };
+    item.append(kind, name, handle, edit, remove); list.append(item);
+  }
+}
+function syncSocialPlatform() {
+  $("#socialYouTube").setAttribute("aria-pressed", socialPlatform === "youtube");
+  $("#socialTikTok").setAttribute("aria-pressed", socialPlatform === "tiktok");
+}
+$("#socialYouTube").onclick = () => { socialPlatform = "youtube"; syncSocialPlatform(); };
+$("#socialTikTok").onclick = () => { socialPlatform = "tiktok"; syncSocialPlatform(); };
+async function saveSocialAccounts(rows) {
+  try {
+    const response = await fetch("/api/social-accounts", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({accounts:rows})});
+    const data = await response.json();
+    if (!response.ok || data.error) throw new Error(data.error || "Could not save account.");
+    pub.social_accounts = data.accounts;
+    const savedIds = new Set(data.accounts.map((row) => row.id));
+    for (const profile of Object.values(pub.accounts)) profile.account_ids = (profile.account_ids || []).filter((id) => savedIds.has(id));
+    socialEditingId = ""; $("#socialName").value = ""; $("#socialHandle").value = ""; $("#socialSave").textContent = "Add account";
+    $("#socialMsg").textContent = "Accounts saved.";
+    renderSocialAccounts(); renderAccounts(); syncSend();
+  } catch (error) { $("#socialMsg").textContent = error.message; }
+}
+$("#socialSave").onclick = () => {
+  const name = $("#socialName").value.trim().replace(/\s+/g, " ");
+  const handle = $("#socialHandle").value.trim().replace(/\s+/g, " ");
+  if (!name) { $("#socialMsg").textContent = "Enter the account name."; return; }
+  const rows = (pub.social_accounts || []).map((row) => ({...row}));
+  if (socialEditingId) {
+    const row = rows.find((r) => r.id === socialEditingId);
+    if (row) { row.name = name; row.platform = socialPlatform; row.handle = handle; }
+  } else rows.push({id:crypto.randomUUID(), platform:socialPlatform, name, handle});
+  saveSocialAccounts(rows);
+};
 function checkList(items, isOn, onToggle) {
   const list = document.createElement("div");
   list.className = "chans";
@@ -2690,7 +2753,6 @@ function checkList(items, isOn, onToggle) {
 function renderAccounts() {
   const names = Object.keys(pub.accounts);
   $("#accountsCount").textContent = `(${names.length})`;
-  if (!names.length) $("#pubAccounts").open = true;
   // what the sets are, at a glance, while the panel is closed
   const sum = $("#accountsSummary");
   sum.innerHTML = "";
@@ -2701,9 +2763,10 @@ function renderAccounts() {
     chip.append(n, Object.assign(document.createElement("small"), { textContent: setPlatforms(n) }));
     sum.append(chip);
   });
-  const chans = pub.channels.filter((c) => c.supported && !c.disabled);
+  const social = pub.social_accounts || [];
+  const bots = pub.bots || [];
   const streamers = streamersInLibrary();
-  $("#accountList").innerHTML = names.length ? "" : '<p class="hint">No account sets yet: add one below.</p>';
+  $("#accountList").innerHTML = names.length ? "" : '<p class="hint">No set profiles yet. Add one below, then choose its accounts and bot.</p>';
   names.forEach((name) => {
     const set = pub.accounts[name];
     const div = document.createElement("div");
@@ -2712,23 +2775,33 @@ function renderAccounts() {
     head.className = "acct-head";
     head.append(name);
     const rm = Object.assign(document.createElement("button"), { className: "ghost", textContent: "Remove" });
-    rm.onclick = () => { delete pub.accounts[name]; targets.delete(name); renderAccounts(); };
+    rm.onclick = () => { delete pub.accounts[name]; targets.delete(name); renderAccounts(); markProfilesDirty(); };
     head.append(rm);
     div.append(head);
-    div.append(Object.assign(document.createElement("p"), { className: "sub-label", textContent: "Posts to these channels" }));
-    if (chans.length) {
-      div.append(checkList(chans.map((c) => [c.id, `${PLATFORM[c.platform] || c.platform} · ${c.name || c.id}`]),
-        (id) => set.ids.includes(id),
-        (id, on) => { set.ids = on ? [...new Set([...set.ids, id])] : set.ids.filter((x) => x !== id); renderTargets(); }));
+    div.append(Object.assign(document.createElement("p"), { className: "sub-label", textContent: "Accounts in this profile" }));
+    if (social.length) {
+      div.append(checkList(social.map((c) => [c.id, `${c.platform === "youtube" ? "YouTube" : "TikTok"} · ${c.name}${c.handle ? " (" + c.handle + ")" : ""}`]),
+        (id) => (set.account_ids || []).includes(id),
+        (id, on) => { set.account_ids = on ? [...new Set([...(set.account_ids || []), id])] : (set.account_ids || []).filter((x) => x !== id); renderTargets(); markProfilesDirty(); }));
     } else {
       div.append(Object.assign(document.createElement("p"), { className: "hint",
-        textContent: "No YouTube, TikTok or Instagram channels are connected in Postiz yet." }));
+        textContent: "Register a YouTube or TikTok account above first." }));
     }
+    div.append(Object.assign(document.createElement("p"), { className: "sub-label", textContent: "Telegram bot for this profile" }));
+    const botChoices = document.createElement("div"); botChoices.className = "profile-bots";
+    if (bots.length) for (const bot of bots) {
+      const choice = Object.assign(document.createElement("button"), {type:"button", textContent:`@${bot.username} · ${bot.streamer}`});
+      choice.setAttribute("aria-pressed", (set.telegram_bot || "").toLowerCase() === bot.streamer.toLowerCase());
+      choice.onclick = () => { set.telegram_bot = bot.streamer; renderAccounts(); markProfilesDirty(); };
+      botChoices.append(choice);
+    }
+    else botChoices.append(Object.assign(document.createElement("span"), {className:"profile-empty", textContent:"Register a Telegram bot below first."}));
+    div.append(botChoices);
     div.append(Object.assign(document.createElement("p"), { className: "sub-label",
-      textContent: "Used for clips of (picked automatically when you tick their clips)" }));
+      textContent: "Streamer source (optional, for captions)" }));
     if (streamers.length) {
       div.append(checkList(streamers.map((x) => [x, x]), (x) => set.streamers.includes(x),
-        (x, on) => { set.streamers = on ? [...new Set([...set.streamers, x])] : set.streamers.filter((y) => y !== x); }));
+        (x, on) => { set.streamers = on ? [...new Set([...set.streamers, x])] : set.streamers.filter((y) => y !== x); markProfilesDirty(); }));
     } else {
       div.append(Object.assign(document.createElement("p"), { className: "hint", textContent: "No clipped streamers yet." }));
     }
@@ -2737,7 +2810,7 @@ function renderAccounts() {
     tagLabel.append("Brand hashtags (added to every post of this set)");
     const tagInput = Object.assign(document.createElement("input"), { type: "text",
       value: (set.hashtags || []).join(" "), placeholder: "#windahclipped #klipmoment" });
-    tagInput.oninput = () => { set.hashtags = tagInput.value.split(/[\s,]+/).filter(Boolean); };
+    tagInput.oninput = () => { set.hashtags = tagInput.value.split(/[\s,]+/).filter(Boolean); markProfilesDirty(); };
     tagLabel.append(tagInput);
     div.append(tagLabel);
     $("#accountList").append(div);
@@ -2747,9 +2820,10 @@ function renderAccounts() {
 $("#addAccount").onclick = () => {
   const name = $("#newAccount").value.trim().replace(/\s+/g, " ");
   if (!name || name.includes(";") || name.startsWith("_") || name in pub.accounts) return;
-  pub.accounts[name] = { ids: [], streamers: [], hashtags: [] };
+  pub.accounts[name] = { ids: [], streamers: [], hashtags: [], account_ids: [], telegram_bot: "" };
   $("#newAccount").value = "";
   renderAccounts();
+  markProfilesDirty();
 };
 $("#saveAccounts").onclick = async () => {
   $("#accountsMsg").textContent = "";
@@ -2760,19 +2834,25 @@ $("#saveAccounts").onclick = async () => {
     pub.accounts = d.accounts;
     $("#accountsMsg").textContent = "Saved.";
     targetsTouched = false;
+    profilesDirty = false;
     renderAccounts();
     syncSend();
   } catch (e) { $("#accountsMsg").textContent = e.message; }
 };
 
 // --- which account sets the ticked clips go to ---
-let targets = new Set(), targetsTouched = false;
+let targets = new Set(), targetsTouched = false, profilesDirty = false;
+function markProfilesDirty() {
+  profilesDirty = true;
+  $("#accountsMsg").textContent = "Unsaved changes. Save profiles.";
+  syncSend();
+}
 function renderTargets() {
   const box = $("#pubTargets");
   box.innerHTML = "";
   const names = Object.keys(pub.accounts);
   if (!names.length) {
-    box.innerHTML = '<span class="hint">Make an account set first (Account sets, above).</span>';
+    box.innerHTML = '<span class="hint">Create a set profile above before sending.</span>';
     return;
   }
   names.forEach((n) => {
@@ -2784,15 +2864,12 @@ function renderTargets() {
       if (cb.checked) targets.add(n); else targets.delete(n);
       syncSend();
     };
-    lab.append(cb, n, Object.assign(document.createElement("small"), { textContent: setPlatforms(n) }));
+    const bot = (pub.bots || []).find((row) => row.streamer.toLowerCase() === (pub.accounts[n].telegram_bot || "").toLowerCase());
+    lab.append(cb, n, Object.assign(document.createElement("small"), { textContent: `${setPlatforms(n)} · ${bot ? "@" + bot.username : "no bot"}` }));
     box.append(lab);
   });
 }
-// until you pick sets yourself, the sets linked to the ticked clips' streamers are chosen
 function autoTargets() {
-  if (targetsTouched) return;
-  const streamers = new Set(pickedClips().map((c) => c.channel || ""));
-  targets = new Set(Object.keys(pub.accounts).filter((n) => pub.accounts[n].streamers.some((x) => streamers.has(x))));
   renderTargets();
 }
 
@@ -2804,8 +2881,6 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-$("#tgAccount").value = store.get("telegramAccount", "");
-$("#tgAccount").addEventListener("input", () => store.set("telegramAccount", $("#tgAccount").value.trim()));
 let pubPath = store.get("pubPath", "");            // open folder, "" = every clip
 let pubOpen = new Set(store.get("pubOpen", []));   // expanded folders in the tree
 let pubQuery = "";
@@ -3194,12 +3269,18 @@ function syncSend() {
   autoTargets();
   const n = pickedClips().length;
   $("#pubSend").textContent = n ? `Send ${n} clip${n === 1 ? "" : "s"} to Telegram` : "Send to Telegram";
-  $("#pubSend").disabled = !n || !pub.telegram_ready;
-  $("#tgHint").textContent = pub.telegram_ready
-    ? n ? "Videos and posting details arrive when you confirm. Import the included calendar on your phone; you post manually."
-        : "Select clips below to add proposed times to the calendar above."
-    : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
-    : "Register a private bot for this streamer in Telegram bots above.";
+  const selected = [...targets].map((name) => pub.accounts[name]).filter(Boolean);
+  const socialIds = new Set((pub.social_accounts || []).map((row) => row.id));
+  const botNames = new Set((pub.bots || []).map((bot) => bot.streamer.toLowerCase()));
+  const ready = selected.length && selected.every((profile) =>
+    (profile.account_ids || []).some((id) => socialIds.has(id)) && botNames.has((profile.telegram_bot || "").toLowerCase()));
+  $("#pubSend").disabled = !n || !pub.telegram_ready || !ready || profilesDirty;
+  $("#tgHint").textContent = !pub.telegram_ready ? "Register a private Telegram bot above."
+    : !selected.length ? "Select a set profile above before sending."
+    : profilesDirty ? "Save the profile changes above before sending."
+    : !ready ? "Each selected profile needs an account and assigned Telegram bot. Save changes above."
+    : n ? "Videos and posting details go to each selected profile's bot when you confirm."
+    : "Tick clips to preview posting times.";
   renderSchedule();
 }
 let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));
@@ -3473,7 +3554,6 @@ $("#pubSend").onclick = async () => {
   if (!entries.length) return;
   const error = scheduleError(entries);
   if (error) { $("#pubErr").textContent = error; renderSchedule(); return; }
-  const account = $("#tgAccount").value.trim();
   const clips = entries.map(({row, when: date}) => {
       const offset = -date.getTimezoneOffset(), abs = Math.abs(offset);
       const local = new Date(+date + offset * 60000).toISOString().slice(0, 19);
@@ -3482,13 +3562,17 @@ $("#pubSend").onclick = async () => {
         pad(Math.floor(abs / 60)) + ":" + pad(abs % 60)};
   });
   const planned = entries.map((e) => +e.when).sort((a, b) => a - b);
-  if (!await confirmBox(`Send ${clips.length} clip(s) to Telegram now?`,
-    `The videos and posting details arrive now. Your calendar will contain the dates you reviewed, from ${new Date(planned[0]).toLocaleString()} to ${new Date(planned.at(-1)).toLocaleString()}. You will upload manually.`,
+  const destinations = sets.map((name) => {
+    const profile = pub.accounts[name];
+    const bot = (pub.bots || []).find((row) => row.streamer.toLowerCase() === (profile.telegram_bot || "").toLowerCase());
+    return `${name} → ${bot ? "@" + bot.username : "no bot"} (${setPlatforms(name)})`;
+  }).join("\n");
+  if (!await confirmBox(`Send ${clips.length} clip(s) to ${sets.join(", ")}?`,
+    `${destinations}\n\nThe videos and posting details arrive now. Your calendar will contain the dates you reviewed, from ${new Date(planned[0]).toLocaleString()} to ${new Date(planned.at(-1)).toLocaleString()}. You will upload manually.`,
     "Send videos")) return;
-  store.set("telegramAccount", account);
   try {
     const response = await fetch("/api/telegram", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({account, sets: targetsTouched ? sets : [], clips})});
+      body: JSON.stringify({account:"", sets, clips})});
     if (response.status === 404) throw new Error("Restart the Clipping app server to enable Telegram delivery.");
     const d = await response.json();
     if (!response.ok || d.error) throw new Error(d.error || "Could not start delivery.");

@@ -23,6 +23,21 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Accounts and set profiles for Telegram (2026-12-03):** Send clips now
+  places Accounts and Set profiles panels above Telegram bots. Accounts
+  register YouTube/TikTok posting labels, saved in the existing accounts
+  collection/`accounts.json`; they do not authorize platform analytics yet.
+  A set profile contains one or more accounts, an assigned saved Telegram bot,
+  optional streamer sources, and brand hashtags. Manual Send clips requires
+  the user to choose one or more saved profiles. Each profile sends to its
+  assigned bot and includes posting text for its registered platforms. The
+  confirmation lists the exact profile/bot destinations. Manual profile sends
+  use the saved bot registry directly, so `.env` overrides cannot silently
+  change the selected destination. Clipping and joining
+  no longer automatically send to Telegram, so choosing a profile is required
+  for app deliveries. No real message was sent in tests; fake bots verified
+  separate destinations and platform text. Bot tokens remain in the local
+  encrypted registry and are not copied to account profiles or Supabase.
 - **Bot form visibility (2026-12-03):** The user has registered the Windah
   bot and wants the large Add or update form shown only on demand. Send clips
   now shows saved bots and an Add bot button by default. Each saved bot has
@@ -41,11 +56,11 @@ isolated temporary clips library.
   its BotFather token, find a private chat ID, and save or remove the route.
   Tokens are encrypted with Windows DPAPI in
   `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`, outside the repo; bot
-  metadata is listed without exposing tokens. Saved routes are used for manual
-  and automatic Telegram delivery. Existing complete `.env` routes take
-  precedence for the same streamer. The Posting account label saves as typed
-  in browser storage and labels YouTube/TikTok posting details; it is not bot
-  routing. Setup itself sends no clips. Python syntax and isolated fake-token
+  metadata is listed without exposing tokens. Manual profile sends use the
+  selected saved bot. Existing complete `.env` routes remain for legacy CLI
+  delivery. The older Posting account label field has been replaced by
+  account registration and profile selection.
+  Setup itself sends no clips. Python syntax and isolated fake-token
   tests pass. The running local backend may be stale; ask the user to reopen
   Clipping Studio. The user has since registered the Windah bot through the
   panel. The private website bot manager remains future work after secure
@@ -108,7 +123,8 @@ isolated temporary clips library.
   go to Telegram as calendar reminders when the user confirms the send;
   videos and posting details arrive immediately, and uploads remain manual.
   Existing Postiz code is retained for older data and the separate Performance
-  page. Telegram sending still requires the owner's bot credentials in `.env`.
+  page. Manual Telegram sending uses the locally registered bot assigned to
+  each selected set profile.
 - The local UI now has a separate Performance tab. The existing statistics card
   was moved out of the publishing pane and given responsive inner cards. It
   currently reads the existing Postiz statistics endpoint; it needs a new data
@@ -122,11 +138,11 @@ isolated temporary clips library.
   compares the app.py hash to restart stale instances. It starts Docker and
   Postiz only when START_POSTIZ=1 is set in the launcher environment.
 
-- Manual YouTube/TikTok workflow: configure a private Telegram bot in local
-  `.env` (README → Telegram setup). The clipping app delivers final solo and
-  joined MP4s and both platforms' post text when a run finishes. Library sends
-  optionally include an importable reminder calendar. No real delivery was requested
-  for a specific existing clip. Bot setup and live phone delivery require the owner's credentials.
+- Manual YouTube/TikTok workflow: register accounts, a bot, and a set profile
+  in the local Send clips page. Choose profiles and clips explicitly before
+  sending. The app includes posting text for the platforms in each selected
+  profile and an optional importable reminder calendar. App clipping and
+  joining do not automatically send clips.
 
 - The old Python server on `127.0.0.1:8765` rejected newer API actions. Duplicate
   stale listeners were removed; the current repo app is now running on the port.
@@ -186,6 +202,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Added account registration and profile assignment above the saved bot list.
+  Removed the free-text posting label from Send clips; profile selection is
+  required by the UI and server for manual Telegram sends.
 - The registered bot list now stays visible while the add/update form starts
   collapsed; Add bot and per-route Update open it explicitly.
 - Refined the Telegram bot form layout for desktop and phone widths and fixed
