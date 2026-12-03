@@ -841,14 +841,19 @@
   .schedule-grid.week { grid-template-columns: 52px repeat(7, minmax(120px, 1fr));
                         min-width: 892px; gap: 0; }
   .schedule-weekday { color: var(--muted); font-size: .75rem; font-weight: 700; text-align: center; padding: 5px; }
-  .schedule-grid.week .schedule-weekday { position: sticky; top: 0; z-index: 1;
+  .schedule-grid.week .schedule-weekday { position: sticky; top: 0; z-index: 3;
                                          background: var(--surface); border-bottom: 1px solid var(--line-strong); }
   .schedule-hour { min-height: 60px; padding: 5px 6px 0 0; text-align: right; color: var(--muted);
                    font-size: .75rem; font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); }
   .schedule-hour-cell { min-height: 60px; padding: 3px; border-top: 1px solid var(--line);
                         border-left: 1px solid var(--line); background: var(--surface); }
   .schedule-hour-cell.today { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
-  .schedule-hour-cell.now { border-top-color: var(--accent); }
+  .schedule-grid.week { position: relative; }
+  .schedule-now { position: absolute; left: 0; right: 0; height: 0; z-index: 2; pointer-events: none;
+                  border-top: 2px solid var(--accent); }
+  .schedule-now span { position: absolute; left: 2px; bottom: 3px; padding: 0 4px; border-radius: 4px;
+                       background: var(--surface); color: var(--accent); font-size: .6875rem; font-weight: 700;
+                       font-variant-numeric: tabular-nums; line-height: 1.4; }
   .schedule-day { min-height: 83px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
   .schedule-day.outside { opacity: .35; }
   .schedule-day.today { border-color: var(--accent); }
@@ -3509,18 +3514,28 @@ function renderSchedule() {
         textContent: date.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"})}));
     }
     for (let hour = 0; hour < 24; hour++) {
-      grid.append(Object.assign(document.createElement("span"), {className: "schedule-hour",
-        textContent: `${schedulePad(hour)}:00`}));
+      const label = Object.assign(document.createElement("span"), {className: "schedule-hour",
+        textContent: `${schedulePad(hour)}:00`});
+      label.dataset.hour = String(hour);
+      grid.append(label);
       for (let day = 0; day < 7; day++) {
         const date = new Date(weekStart);
         date.setDate(weekStart.getDate() + day);
         const key = scheduleDay(date);
         const cell = document.createElement("div");
-        cell.className = "schedule-hour-cell" + (key === today ? " today" : "") +
-          (key === today && hour === new Date().getHours() ? " now" : "");
+        cell.className = "schedule-hour-cell" + (key === today ? " today" : "");
         allEvents.filter((e) => e.day === key && e.when.getHours() === hour).forEach((e) => addEvent(cell, e));
         grid.append(cell);
       }
+    }
+    // the current time, as a line across the whole week (only when this week is shown)
+    const nowTime = new Date();
+    if (nowTime >= weekStart && nowTime < weekEnd) {
+      const line = Object.assign(document.createElement("div"), {className: "schedule-now"});
+      line.setAttribute("aria-hidden", "true");
+      line.append(document.createElement("span"));
+      grid.append(line);
+      placeScheduleNow();
     }
   } else {
     ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((day) =>
@@ -3546,6 +3561,23 @@ function renderSchedule() {
   if (scroll.getClientRects().length && $("#schedulePreview").open) scheduleGridKey = gridKey;
   $("#scheduleError").textContent = scheduleError(entries);
 }
+// put the week view's "now" line at the current minute of the current hour row
+function placeScheduleNow() {
+  const line = document.querySelector("#scheduleGrid .schedule-now");
+  if (!line) return;
+  const now = new Date();
+  const row = document.querySelector(`#scheduleGrid .schedule-hour[data-hour="${now.getHours()}"]`);
+  if (!row) return;
+  line.style.top = `${row.offsetTop + row.offsetHeight * now.getMinutes() / 60}px`;
+  line.firstChild.textContent = `${schedulePad(now.getHours())}:${schedulePad(now.getMinutes())}`;
+}
+setInterval(() => {
+  const line = document.querySelector("#scheduleGrid .schedule-now");
+  if (!line) return;
+  // past midnight on the last day of the week, the line belongs to the next week
+  if (scheduleWeekStart(new Date()) > scheduleWeekStart(scheduleFocus || new Date())) line.remove();
+  else placeScheduleNow();
+}, 30000);
 // the library clip behind a calendar entry (sent reminders only store its id)
 function scheduleClip(e) {
   return e.row.file ? e.row : (pub.clips || []).find((c) => c.clip_id === e.row.clip_id) || null;
