@@ -72,7 +72,8 @@ async function loadDashboard() {
   const [calendar,stats,clips,edits]=await Promise.all(['calendar','stats','clips','edits'].map(loadCollection));
   events=calendar.map(row=>row.data);renderCalendar();
   renderStats(Object.fromEntries(stats.map(row=>[row.record_key,row.data])));
-  renderList('clips',clips.map(row=>row.data).sort((a,b)=>(b.video_date||'').localeCompare(a.video_date||'')),
+  // The PC marks rows whose video file it no longer has with on_pc "0".
+  renderList('clips',clips.map(row=>row.data).filter(row=>row.on_pc!=='0').sort((a,b)=>(b.video_date||'').localeCompare(a.video_date||'')),
     ['Clip','Channel','Source date','Duration','Status'],
     row=>[row.caption||row.clip_id,row.channel||'—',row.video_date||'—',row.duration_s?`${row.duration_s}s`:'—',row.status||'—'],'No finished clips yet.');
   renderList('edits',edits.map(row=>row.data).sort((a,b)=>(b.saved||0)-(a.saved||0)),

@@ -48,6 +48,20 @@ class CloudMigrationTests(unittest.TestCase):
             self.assertEqual(records["edits"]["123"]["saved"], 123.5)
             self.assertEqual(records["calendar"]["source@12"]["when"], "2026-12-04T15:00:00+07:00")
 
+    def test_cloud_clips_flag_files_missing_from_pc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "kept.mp4").write_bytes(b"x")
+            rows = [{"clip_id": "a@1", "file": "kept.mp4"}, {"clip_id": "a@2", "file": "deleted.mp4"},
+                    {"clip_id": "a@3", "file": ""}]
+            with patch.object(export, "library_root", return_value=root), patch.object(
+                    cloud_store, "configured", return_value=True), patch.object(
+                    cloud_store, "replace_collection") as replace:
+                export.write_sheet(root / "clips.csv", rows)
+                sent = replace.call_args.args[1]
+                self.assertEqual({k: v["on_pc"] for k, v in sent.items()}, {"a@1": "1", "a@2": "0", "a@3": "0"})
+                self.assertFalse(export.mark_on_pc(rows))
+
     def test_migration_preserves_registered_accounts_and_set_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

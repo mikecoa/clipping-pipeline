@@ -115,10 +115,23 @@ def read_sheet(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def mark_on_pc(rows: list[dict]) -> bool:
+    """Flag each cloud clip row with whether its video file is still in the library,
+    so the companion site can hide deleted clips. Returns True if any flag changed."""
+    root = library_root()
+    changed = False
+    for r in rows:
+        flag = "1" if r.get("file") and (root / r["file"]).is_file() else "0"
+        if r.get("on_pc") != flag:
+            r["on_pc"], changed = flag, True
+    return changed
+
+
 def write_sheet(path: Path, rows: list[dict]) -> None:
     rows.sort(key=lambda r: (r.get("channel", ""), r.get("video_date", ""), r.get("start_in_video", "")))
     from .cloud_store import configured, replace_collection
     if path.resolve() == (library_root() / "clips.csv").resolve() and configured():
+        mark_on_pc(rows)
         replace_collection("clips", {r["clip_id"]: r for r in rows})
         return
     tmp = path.with_suffix(".tmp")

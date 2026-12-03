@@ -677,9 +677,14 @@ def set_video_game(video_id: str, game: str, short: str, hashtag: str) -> dict:
 
 def library_clips() -> list[dict]:
     """clips.csv rows whose file still exists, newest video first."""
-    from .export import read_sheet
+    from .cloud_store import configured, replace_collection
+    from .export import mark_on_pc, read_sheet
     root = library_root()
-    rows = [r for r in read_sheet(root / "clips.csv") if r.get("file") and (root / r["file"]).is_file()]
+    every = read_sheet(root / "clips.csv")
+    if configured() and mark_on_pc(every):
+        # Files deleted outside the app: keep the companion site's list in step.
+        replace_collection("clips", {r["clip_id"]: r for r in every})
+    rows = [r for r in every if r.get("file") and (root / r["file"]).is_file()]
     rows.sort(key=lambda r: (r.get("video_date", ""), r.get("video_title", ""),
                              -int(re.match(r"\d*", (r.get("clip_id") or "@0").partition("@")[2]).group() or 0)),
               reverse=True)
