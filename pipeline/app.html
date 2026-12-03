@@ -857,8 +857,26 @@
                     border-radius: 5px; border: 0; background: var(--accent-soft); color: var(--text);
                     font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .schedule-event.confirmed { background: var(--surface-2); }
+  .schedule-event { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .schedule-event:hover { outline: 1px solid var(--accent); }
+  .schedule-event .ev-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .schedule-event .ev-text b { display: block; font-variant-numeric: tabular-nums; }
+  .ev-thumb { flex: none; width: 24px; height: 34px; border-radius: 4px; object-fit: cover;
+              background: #000; pointer-events: none; }
+  .schedule-grid.week .ev-thumb { width: 34px; height: 50px; }
   .schedule-grid.week .schedule-event { white-space: normal; line-height: 1.25;
                                         overflow-wrap: anywhere; }
+  .modal.clip-modal { width: min(880px, 100%); max-height: calc(100vh - 32px); overflow: auto;
+                      display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; }
+  .clip-modal video { width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
+  .clip-modal .no-video { display: grid; place-items: center; min-height: 200px; border-radius: 10px;
+                          background: var(--bg); color: var(--muted); text-align: center; padding: 16px; }
+  .clip-modal .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: .8125rem;
+                      margin: 0 0 12px; }
+  .clip-modal .badge { padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text); }
+  .clip-modal .badge.sent { background: var(--surface-2); }
+  .clip-modal .post-text { max-height: 180px; overflow: auto; }
+  @media (max-width: 700px) { .modal.clip-modal { grid-template-columns: 1fr; } }
   .schedule-list { display: grid; gap: 8px; margin-top: 16px; }
   .schedule-list h4 { margin: 8px 0 0; font-size: .875rem; }
   .schedule-row { display: grid; grid-template-columns: minmax(150px, 1fr) 125px 78px;
@@ -3466,9 +3484,20 @@ function renderSchedule() {
   const addEvent = (cell, e) => {
     const event = Object.assign(document.createElement("button"), {type: "button",
       className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
-      textContent: `${e.clock} ${e.row.caption}`,
       title: `${e.day} ${e.clock} · ${e.row.caption} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
-    event.onclick = () => entryRows.get(e.row.clip_id)?.scrollIntoView({behavior: "smooth", block: "center"});
+    const clip = scheduleClip(e);
+    if (clip?.file) {
+      // a frame from the clip itself; only its metadata and that frame are loaded
+      const thumb = Object.assign(document.createElement("video"), {className: "ev-thumb", muted: true,
+        preload: "metadata", playsInline: true, src: mediaUrl(clip.file) + "#t=1"});
+      thumb.setAttribute("aria-hidden", "true");
+      thumb.tabIndex = -1;
+      event.append(thumb);
+    }
+    const text = Object.assign(document.createElement("span"), {className: "ev-text"});
+    text.append(Object.assign(document.createElement("b"), {textContent: e.clock}), e.row.caption);
+    event.append(text);
+    event.onclick = () => openScheduleClip(e, entryRows.get(e.row.clip_id));
     cell.append(event);
   };
   if (scheduleView === "week") {
@@ -3516,6 +3545,88 @@ function renderSchedule() {
     : scheduleView === "week" ? Math.max(0, (weekHours.length ? Math.min(...weekHours) - 2 : 8) * 60) : 0;
   if (scroll.getClientRects().length && $("#schedulePreview").open) scheduleGridKey = gridKey;
   $("#scheduleError").textContent = scheduleError(entries);
+}
+// the library clip behind a calendar entry (sent reminders only store its id)
+function scheduleClip(e) {
+  return e.row.file ? e.row : (pub.clips || []).find((c) => c.clip_id === e.row.clip_id) || null;
+}
+// app-drawn details for one calendar entry: playback, timing and the post texts
+function openScheduleClip(e, editRow) {
+  const clip = scheduleClip(e);
+  const back = document.createElement("div");
+  back.className = "modal-back";
+  const box = document.createElement("div");
+  box.className = "modal clip-modal";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", e.row.caption);
+  const media = clip?.file
+    ? Object.assign(document.createElement("video"), {controls: true, autoplay: true, playsInline: true,
+        preload: "metadata", src: mediaUrl(clip.file)})
+    : Object.assign(document.createElement("div"), {className: "no-video",
+        textContent: "This clip's video is no longer in your Clipping folder."});
+  const side = Object.assign(document.createElement("div"), {className: "detail-side"});
+  side.append(Object.assign(document.createElement("h3"), {textContent: e.row.caption}));
+  const meta = Object.assign(document.createElement("p"), {className: "meta"});
+  const when = e.when ? e.when.toLocaleString(undefined, {weekday: "long", day: "numeric", month: "long",
+    year: "numeric", hour: "2-digit", minute: "2-digit"}) : `${e.day} ${e.clock}`;
+  meta.append(Object.assign(document.createElement("span"), {className: "badge" + (e.confirmed ? " sent" : ""),
+    textContent: e.confirmed ? "Sent to Telegram" : "Proposed"}),
+    Object.assign(document.createElement("span"), {textContent: when}));
+  const channel = clip?.channel || e.row.channel;
+  if (channel) meta.append(Object.assign(document.createElement("span"), {textContent: channel}));
+  if (clip?.duration_s) meta.append(Object.assign(document.createElement("span"),
+    {textContent: `${Math.round(Number(clip.duration_s))}s`}));
+  const folder = (clip?.file || "").split(/[\\/]/).slice(-2, -1)[0];
+  if (folder) meta.append(Object.assign(document.createElement("span"), {textContent: folder}));
+  const texts = document.createElement("div");
+  texts.append(Object.assign(document.createElement("p"), {className: "hint", textContent: "Loading the post text…"}));
+  const actions = Object.assign(document.createElement("div"), {className: "row"});
+  const close = () => {
+    if (media.pause) media.pause();
+    back.remove();
+    document.removeEventListener("keydown", key);
+  };
+  const key = (ev) => { if (ev.key === "Escape") close(); };
+  if (!e.confirmed && editRow) {
+    const edit = Object.assign(document.createElement("button"), {type: "button", textContent: "Edit time"});
+    edit.onclick = () => {
+      close();
+      editRow.scrollIntoView({behavior: "smooth", block: "center"});
+      editRow.querySelector("input")?.focus({preventScroll: true});
+    };
+    actions.append(edit);
+  }
+  const done = Object.assign(document.createElement("button"), {type: "button", className: "primary", textContent: "Close"});
+  done.onclick = close;
+  actions.append(done);
+  side.append(meta, texts, actions);
+  box.append(media, side);
+  back.append(box);
+  back.onclick = (ev) => { if (ev.target === back) close(); };
+  document.addEventListener("keydown", key);
+  document.body.append(back);
+  done.focus({preventScroll: true});
+  loadScheduleTexts(texts, e, clip);
+}
+async function loadScheduleTexts(target, e, clip) {
+  const channel = clip?.channel || e.row.channel || "";
+  const sets = [...targets].length ? [...targets] : Object.keys(pub.accounts || {}).filter((n) =>
+    (pub.accounts[n].streamers || []).includes(channel));
+  const label = (t) => Object.assign(document.createElement("p"), {className: "sub-label", textContent: t});
+  const pre = (t) => Object.assign(document.createElement("pre"), {className: "post-text", textContent: t});
+  let d;
+  try {
+    d = await (await fetch("/api/post-preview?" + new URLSearchParams({clip_id: e.row.clip_id,
+      sets: sets.join(";"), caption: clip?.caption || e.row.caption}))).json();
+  } catch { d = {error: "The app isn't running."}; }
+  target.innerHTML = "";
+  if (d.error) {
+    target.append(Object.assign(document.createElement("p"), {className: "hint", textContent: d.error}));
+    return;
+  }
+  target.append(label("Title"), pre(clip?.caption || e.row.caption),
+    label("YouTube description"), pre(d.youtube || ""), label("TikTok / Instagram caption"), pre(d.short || ""));
 }
 function moveSchedule(direction) {
   if (scheduleView === "week") scheduleFocus.setDate(scheduleFocus.getDate() + 7 * direction);

@@ -230,6 +230,10 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Posting calendar entries show a frame from the clip (a muted `<video>`
+  thumbnail via /media). Clicking one opens an app-drawn panel with playback,
+  date/status, channel, folder, title, and the YouTube/TikTok post text from
+  /api/post-preview; proposed entries offer "Edit time".
 - Send clips: the Posting calendar now sits above Send to Telegram so the
   suggested schedule is reviewed before sending. The companion site's
   Finished clips table shows each clip's folder (batch).
