@@ -218,6 +218,16 @@ python -m pipeline.export --all
 
 ## Telegram setup for manual YouTube and TikTok uploads
 
+Open **Send clips → Telegram bots** in local Clipping Studio to register a bot once:
+
+1. Create a bot with [BotFather](https://t.me/BotFather), then open the bot's private chat and send `/start`.
+2. Choose the streamer's channel in the app, paste the BotFather token, and click **Find my chat ID**. Choose your private chat (or paste its ID), then click **Save bot**.
+3. The saved route is used for that streamer's future clips. Repeat this short form once per additional streamer. You can remove or replace a route from the same panel. Tokens are encrypted for your Windows account in `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`; they are not put in the repo or the private website. Reopen Clipping Studio if the panel says the server is too old.
+
+The **Posting account label** under the clip list saves automatically on this browser. It is for your YouTube or TikTok account name; it does not select the Telegram bot. Existing `.env` routes still work and take precedence over saved routes for the same streamer.
+
+The `.env` method below remains available for advanced setup:
+
 1. Open [BotFather](https://t.me/BotFather) in Telegram, use `/newbot`, and follow its prompts. Save the token privately in the repository's `.env` as `TELEGRAM_BOT_TOKEN=...`.
 2. Open your new bot's private chat and send `/start`. From PowerShell in this repository run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id`. Match your own Telegram account in the output and save its number in `.env` as `TELEGRAM_CHAT_ID=...`.
 3. Run **Start Clipping Studio.bat**. It starts the local clipping app. Every completed app clipping run or library join delivers its final videos to your private chat. Set `TELEGRAM_AUTO_SEND=0` to use manual batches only. To start the legacy Postiz stack as well, set `START_POSTIZ=1` before launching.
@@ -238,7 +248,7 @@ TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
 3. To find the chat ID, save the token line first, then run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` in PowerShell. Copy the number beside your Telegram name into `TELEGRAM_CHAT_ID_WINDAH`.
 4. Reopen Clipping Studio. For the next streamer, use a new suffix in all three names (for example `MIAW`) and its exact source channel name. Each route sends that streamer's clips to its own bot chat.
 
-The private website bot manager is planned. For now, keep bot tokens only in local `.env`; do not put them in the README or the website.
+The private website bot manager is planned. Keep bot tokens in the local encrypted registry or `.env`; do not put them in the README or the website.
 For existing files, use **Send clips** and tick clips in posting order. The posting calendar is at the bottom of the page and starts expanded; collapse it when you want more room. It opens in a weekly view with one-hour rows and a column for each day. Use Week/Month, the arrows, and Today to navigate. After a Telegram delivery succeeds, the reminder dates are saved in `posting_calendar.json` in your Clipping folder and remain on the calendar after reopening the app, including when no clips are selected. Choose **Videos per day** (1–6) and edit any new clip's date or time before sending. New suggestions avoid days already filled by saved reminders. They use your saved historical view counts by posting hour when enough data exists; otherwise they use starter daytime and evening hours. These are suggestions, not guaranteed best times. Sending delivers the videos and their posting details immediately, plus a calendar file with the reviewed reminders. Import it into a calendar that syncs to your phone and enable event notifications; you still upload to YouTube and TikTok manually. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
 
 ## Legacy Postiz workflow

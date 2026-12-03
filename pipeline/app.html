@@ -395,6 +395,31 @@
            font-size: .9375rem; margin-bottom: 12px; }
   .setup ol { margin: 8px 0 0; padding-left: 20px; }
   .setup code { font-size: .875em; }
+  .bot-manager { margin: 0 0 16px; padding: 0; background: var(--bg); border: 1px solid var(--line);
+                 border-radius: 12px; }
+  .bot-manager summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer;
+                         list-style: none; font-weight: 650; }
+  .bot-manager summary::-webkit-details-marker { display: none; }
+  .bot-manager summary::after { content: "⌄"; margin-left: auto; color: var(--muted); font-size: 1.25rem;
+                                transition: transform .15s; }
+  .bot-manager[open] summary::after { transform: rotate(180deg); }
+  .bot-manager[open] summary { border-bottom: 1px solid var(--line); }
+  .bot-body { display: grid; gap: 14px; padding: 16px; }
+  .bot-list { display: grid; gap: 8px; }
+  .bot-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px;
+              border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .bot-item strong { flex: 1 1 170px; }
+  .bot-item small { color: var(--muted); }
+  .bot-item button { min-height: 34px; padding: 0 10px; }
+  .bot-form { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .bot-fields { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.4fr) minmax(130px, .7fr);
+                gap: 12px; align-items: end; }
+  .bot-fields input { width: 100%; min-width: 0; }
+  .bot-streamers, .bot-chats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .bot-streamers button, .bot-chats button { min-height: 32px; padding: 0 10px; font-size: .8125rem; }
+  .bot-chats button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+  .bot-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  @media (max-width: 720px) { .bot-fields { grid-template-columns: 1fr; } }
   .perf-body { display: grid; gap: 18px; }
   .perf-page { margin-top: 16px; }
   .perf-page .perf { margin: 0; }
@@ -1213,16 +1238,25 @@
                 title="Refresh clips and channels"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
       </div>
     </div>
-    <div id="pubSetup" class="setup" hidden>
-      <p><strong>Connect a private Telegram bot</strong> before sending clips.</p>
-      <ol>
-        <li>Create a bot with <strong>@BotFather</strong>, then send <code>/start</code> in that bot's private chat.</li>
-        <li>Put its token in the private <code>.env</code> file as <code>TELEGRAM_BOT_TOKEN_WINDAH=...</code>.
-          Run <code>python -m pipeline.telegram_delivery --chat-id WINDAH</code> to see your chat ID.</li>
-        <li>Add <code>TELEGRAM_STREAMER_WINDAH=Windah Basudara</code> and <code>TELEGRAM_CHAT_ID_WINDAH=...</code>,
-          then reopen Clipping Studio. Use a different suffix and streamer name for another bot.</li>
-      </ol>
-    </div>
+    <details id="pubSetup" class="bot-manager">
+      <summary><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Telegram bots <span id="botCount" class="hint"></span></summary>
+      <div class="bot-body">
+        <p class="hint">Register each streamer's bot once on this PC. Its token is encrypted for your Windows account. Registering does not send any clips.</p>
+        <div id="botList" class="bot-list" aria-label="Registered Telegram bots"></div>
+        <div class="bot-form">
+          <strong>Add or update a streamer bot</strong>
+          <p class="hint">1. Create a bot with @BotFather. 2. Open its private chat and send <code>/start</code>. 3. Choose the streamer, paste the token, find your chat ID, then save. You won't need to enter these again.</p>
+          <div class="bot-fields">
+            <label class="field">Streamer channel<input id="botStreamer" type="text" placeholder="e.g. Windah Basudara" maxlength="100" autocomplete="off"></label>
+            <label class="field">Bot token<input id="botToken" type="password" placeholder="Paste BotFather API token" autocomplete="new-password" spellcheck="false"></label>
+            <label class="field">Private chat ID<input id="botChatId" type="text" inputmode="numeric" placeholder="Find or paste ID" autocomplete="off"></label>
+          </div>
+          <div id="botStreamerChoices" class="bot-streamers" aria-label="Available streamer channels"></div>
+          <div id="botChats" class="bot-chats" aria-label="Found private chats"></div>
+          <div class="bot-actions"><button type="button" id="botFindChat">Find my chat ID</button><button type="button" id="botSave" class="primary">Save bot</button><span id="botMsg" class="hint" role="status"></span></div>
+        </div>
+      </div>
+    </details>
     <p id="pubError" class="err"></p>
 
     <details id="pubAccounts" class="pub-accounts" hidden>
@@ -1334,10 +1368,11 @@
     </div>
     <div class="pub-actions">
       <div id="tgOptions">
-        <label class="field">Account label (optional)
-          <input type="text" id="tgAccount" placeholder="@windah.clipped" maxlength="80">
+        <label class="field">Posting account label (optional)
+          <input type="text" id="tgAccount" placeholder="Your YouTube or TikTok account" maxlength="80">
         </label>
-        <p id="tgHint" class="hint">Tick clips to preview a suggested posting calendar. You can change every date and time before sending.</p>
+        <div><p class="hint">Saved as you type on this device. Put your YouTube or TikTok account here; register the Telegram bot above.</p>
+          <p id="tgHint" class="hint">Tick clips to preview a suggested posting calendar. You can change every date and time before sending.</p></div>
       </div>
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
@@ -2381,6 +2416,7 @@ function pubStatus(text, kind) {
   s.textContent = text;
   s.className = "status-pill" + (kind ? " " + kind : "");
 }
+let botManagerInitialized = false;
 async function loadPublish() {
   $("#pubError").textContent = "";
   const btn = $("#pubRefresh");
@@ -2393,13 +2429,80 @@ async function loadPublish() {
   pub = d;
   confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : [];
   pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
-  $("#pubSetup").hidden = !!d.telegram_ready;
+  if (!botManagerInitialized) {$("#pubSetup").open = !d.telegram_ready;botManagerInitialized = true;}
+  loadBots();
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
   $("#pubAccounts").hidden = true;
   renderAccounts();
   renderPubClips();
   loadStats();
 }
+
+async function botRequest(path, payload) {
+  const response = await fetch("/api/telegram-bots/" + path, {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+  });
+  if (response.status === 404) throw new Error("Reopen Clipping Studio to enable bot registration.");
+  const data = await response.json();
+  if (!response.ok || data.error) throw new Error(data.error || "Bot setup did not finish.");
+  return data;
+}
+async function loadBots() {
+  const list = $("#botList"), choices = $("#botStreamerChoices");
+  try {
+    const response = await fetch("/api/telegram-bots");
+    if (response.status === 404) throw new Error("Reopen Clipping Studio to enable bot registration.");
+    const data = await response.json();
+    if (data.error) throw new Error(data.error);
+    list.replaceChildren(); choices.replaceChildren();
+    const bots = data.bots || [];
+    $("#botCount").textContent = `${bots.length} saved on this PC`;
+    if (!bots.length) list.append(Object.assign(document.createElement("p"), {className:"hint", textContent:"No bots saved in the app yet."}));
+    for (const bot of bots) {
+      const item = document.createElement("div"); item.className = "bot-item";
+      const name = document.createElement("strong"); name.textContent = bot.streamer;
+      const details = document.createElement("small"); details.textContent = `@${bot.username} · private chat ${bot.chat_id}`;
+      const remove = Object.assign(document.createElement("button"), {type:"button", className:"quiet-danger", textContent:"Remove"});
+      remove.onclick = async () => {
+        if (!await confirmBox(`Remove the bot for ${bot.streamer}?`, "Future clips from this streamer will need another bot route. Finished clips and past Telegram messages stay as they are.", "Remove bot")) return;
+        try {await botRequest("delete", {streamer:bot.streamer});await loadBots();await loadPublish();}
+        catch(error) {$("#botMsg").textContent = error.message;}
+      };
+      item.append(name, details, remove); list.append(item);
+    }
+    for (const streamer of data.streamers || []) {
+      const button = Object.assign(document.createElement("button"), {type:"button", textContent:streamer});
+      button.onclick = () => {$("#botStreamer").value = streamer;}; choices.append(button);
+    }
+  } catch(error) {$("#botMsg").textContent = error.message;}
+}
+$("#botFindChat").onclick = async () => {
+  const token = $("#botToken").value.trim();
+  $("#botMsg").textContent = "Checking private chats…";
+  try {
+    const data = await botRequest("find", {token});
+    const chats = $("#botChats"); chats.replaceChildren();
+    for (const chat of data.chats || []) {
+      const button = Object.assign(document.createElement("button"), {type:"button", textContent:`${chat.name || "Private chat"} · ${chat.id}`});
+      button.onclick = () => {$("#botChatId").value = chat.id;chats.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === button));};
+      chats.append(button);
+    }
+    $("#botMsg").textContent = data.chats?.length
+      ? `Found @${data.username}. Choose your private chat above.`
+      : `Connected to @${data.username}. Send it /start in Telegram, then try again, or paste your chat ID.`;
+  } catch(error) {$("#botMsg").textContent = error.message;}
+};
+$("#botSave").onclick = async () => {
+  const button = $("#botSave"); button.disabled = true; $("#botMsg").textContent = "Verifying and saving bot…";
+  try {
+    const data = await botRequest("register", {streamer:$("#botStreamer").value.trim(),
+      token:$("#botToken").value.trim(), chat_id:$("#botChatId").value.trim()});
+    $("#botToken").value = "";
+    $("#botMsg").textContent = `Saved @${data.bot.username} for ${data.bot.streamer}. You won't need to enter its token again.`;
+    await loadBots(); await loadPublish();
+  } catch(error) {$("#botMsg").textContent = error.message;}
+  finally {button.disabled = false;}
+};
 
 // --- performance stats ---------------------------------------------------------
 let stats = { clips: {}, top: [], hours: [] }, statsAsked = false;
@@ -2641,6 +2744,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+$("#tgAccount").value = store.get("telegramAccount", "");
+$("#tgAccount").addEventListener("input", () => store.set("telegramAccount", $("#tgAccount").value.trim()));
 let pubPath = store.get("pubPath", "");            // open folder, "" = every clip
 let pubOpen = new Set(store.get("pubOpen", []));   // expanded folders in the tree
 let pubQuery = "";
@@ -3034,8 +3139,7 @@ function syncSend() {
     ? n ? "Videos and posting details arrive when you confirm. Import the included calendar on your phone; you post manually."
         : "Select clips below to add proposed times to the calendar above."
     : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
-    : "Create a bot in BotFather, send it /start, then add its token and chat ID to .env using the guide above.";
-  if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
+    : "Register a private bot for this streamer in Telegram bots above.";
   renderSchedule();
 }
 let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));

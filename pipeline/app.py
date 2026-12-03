@@ -786,6 +786,26 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}")
 
+    def _bot_request(self, write: bool = False) -> bool:
+        """Keep token-handling APIs local and reject cross-origin form requests."""
+        port = self.server.server_port
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host", "").lower() not in allowed:
+            self._json({"error": "Open Clipping Studio on localhost."}, 403)
+            return False
+        if write:
+            origin = self.headers.get("Origin", "").lower()
+            if origin and origin not in {"http://" + host for host in allowed}:
+                self._json({"error": "This request must come from Clipping Studio."}, 403)
+                return False
+            if self.headers.get_content_type() != "application/json":
+                self._json({"error": "Expected JSON."}, 415)
+                return False
+            if not 0 < int(self.headers.get("Content-Length") or 0) <= 8192:
+                self._json({"error": "Invalid bot setup request size."}, 413)
+                return False
+        return True
+
     def do_GET(self) -> None:
         u = urlparse(self.path)
         q = parse_qs(u.query)
@@ -834,6 +854,17 @@ class Handler(BaseHTTPRequestHandler):
                             "telegram_ready": telegram_ready(), "posting_calendar": load_calendar()})
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/telegram-bots":
+            if not self._bot_request():
+                return
+            try:
+                from .telegram_bots import list_bots
+                from .export import read_sheet
+                streamers = sorted({row.get("channel", "").strip() for row in read_sheet(library_root() / "clips.csv")
+                                    if row.get("channel", "").strip()})
+                self._json({"bots": list_bots(), "streamers": streamers})
+            except (OSError, ValueError, RuntimeError) as e:
+                self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/status":
             self._json(JOB.status(int(q.get("since", ["0"])[0])))
         elif u.path == "/api/info":
@@ -930,6 +961,24 @@ class Handler(BaseHTTPRequestHandler):
                 self._telegram(self._body())
             except (ValueError, TypeError, KeyError, OSError) as e:
                 self._json({"error": str(e)}, 400)
+        elif u.path.startswith("/api/telegram-bots/"):
+            if not self._bot_request(write=True):
+                return
+            try:
+                from .telegram_bots import find_chats, register, unregister
+                b = self._body()
+                if u.path == "/api/telegram-bots/find":
+                    self._json(find_chats(str(b.get("token", ""))))
+                elif u.path == "/api/telegram-bots/register":
+                    self._json({"bot": register(str(b.get("streamer", "")), str(b.get("token", "")),
+                                                str(b.get("chat_id", "")), str(b.get("account_label", "")))})
+                elif u.path == "/api/telegram-bots/delete":
+                    unregister(str(b.get("streamer", "")))
+                    self._json({"ok": True})
+                else:
+                    self.send_error(404)
+            except (OSError, ValueError, RuntimeError) as e:
+                self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/join":
             self._join(self._body())
         elif u.path == "/api/edits/save":

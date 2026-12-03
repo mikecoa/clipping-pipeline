@@ -22,7 +22,9 @@ from .export import library_root, read_sheet
 
 def destinations():
     """A default bot plus optional routes keyed by the exported source channel."""
-    routes = {}
+    from .telegram_bots import routes as saved_routes
+    routes = saved_routes()
+    env_seen = set()
     default_chat = env("TELEGRAM_CHAT_ID", "")
     if env("TELEGRAM_BOT_TOKEN") and default_chat:
         routes[""] = (env("TELEGRAM_BOT_TOKEN"), default_chat)
@@ -30,9 +32,13 @@ def destinations():
         if setting.startswith("TELEGRAM_STREAMER_") and channel.strip():
             suffix = setting.removeprefix("TELEGRAM_STREAMER_")
             name = channel.strip().casefold()
-            if name in routes:
+            if name in env_seen:
                 raise ValueError(f"Multiple Telegram routes for {channel}.")
-            routes[name] = (env("TELEGRAM_BOT_TOKEN_" + suffix), env("TELEGRAM_CHAT_ID_" + suffix) or default_chat)
+            env_seen.add(name)
+            token = env("TELEGRAM_BOT_TOKEN_" + suffix)
+            chat = env("TELEGRAM_CHAT_ID_" + suffix) or default_chat
+            if token and chat:
+                routes[name] = (token, chat)
     return routes
 
 

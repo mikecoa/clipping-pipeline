@@ -23,6 +23,21 @@ isolated temporary clips library.
 
 ## Current work
 
+- **One-time local Telegram bot registration (2026-12-03):** Send clips now
+  includes a Telegram bots panel to choose the exact streamer channel, paste
+  its BotFather token, find a private chat ID, and save or remove the route.
+  Tokens are encrypted with Windows DPAPI in
+  `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`, outside the repo; bot
+  metadata is listed without exposing tokens. Saved routes are used for manual
+  and automatic Telegram delivery. Existing complete `.env` routes take
+  precedence for the same streamer. The Posting account label saves as typed
+  in browser storage and labels YouTube/TikTok posting details; it is not bot
+  routing. Setup itself sends no clips. Python syntax and isolated fake-token
+  tests pass. The running local backend may be stale; ask the user to reopen
+  Clipping Studio. No real bot has been registered through this new panel.
+  The current Windah token is unavailable to Codex; the user can enter it in
+  the panel. The private website bot manager remains future work after secure
+  cloud auth and PC sync are available.
 - **Active cloud migration work (2026-12-03):** Added a Supabase
   metadata store and guarded import for clip rows, saved edits/timestamps,
   posting calendar, statistics, account and discovery settings, and analytics
@@ -36,8 +51,8 @@ isolated temporary clips library.
   checks pass. The user has a Vercel account but no Supabase project yet;
   neither CLI is signed in here. The user still needs a Supabase account.
   A Windah private Telegram bot was created, and its private chat ID was found
-  with `getUpdates`. The user still needs to enter the current bot token,
-  streamer route, and chat ID in local `.env`; none are stored in this repo.
+  with `getUpdates`. The user can register the token, streamer, and chat ID in
+  the new local bot panel; none are stored in this repo.
   No migration, deployment, or Telegram send occurred.
   Do not add credentials to the repo or send real clips during setup.
 - The user also requested a UI pass across every page, especially the Send
@@ -159,6 +174,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Added the local Telegram bot manager, guarded API, and DPAPI-backed registry.
+  The README now leads with the one-time in-app flow. Fake-token registry and
+  chat-lookup tests pass; no real clip or Telegram message was sent.
 - On 2026-12-03, the Windah bot's current token was validated with `getMe`
   and a fresh private message exposed the user's chat ID through `getUpdates`.
   No bot message was sent and no credential or chat ID was saved to the repo.
