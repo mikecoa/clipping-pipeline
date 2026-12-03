@@ -3568,8 +3568,13 @@ function placeScheduleNow() {
   const now = new Date();
   const row = document.querySelector(`#scheduleGrid .schedule-hour[data-hour="${now.getHours()}"]`);
   if (!row) return;
-  line.style.top = `${row.offsetTop + row.offsetHeight * now.getMinutes() / 60}px`;
+  const offset = row.offsetHeight * now.getMinutes() / 60;
+  line.style.top = `${row.offsetTop + offset}px`;
   line.firstChild.textContent = `${schedulePad(now.getHours())}:${schedulePad(now.getMinutes())}`;
+  // the hour label sits at the top of its row; hide it while the line and time label cover it
+  document.querySelectorAll("#scheduleGrid .schedule-hour").forEach((label) => {
+    label.style.visibility = label === row && offset < 40 ? "hidden" : "";
+  });
 }
 setInterval(() => {
   const line = document.querySelector("#scheduleGrid .schedule-now");
