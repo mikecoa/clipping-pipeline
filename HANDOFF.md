@@ -47,6 +47,13 @@ isolated temporary clips library.
   compact four-tab navigation on phones. Global spacing and Find clips controls
   were refined; the companion site uses the same warm palette. Desktop and
   phone browser previews were inspected without sending clips.
+- **Future Telegram website manager request (2026-12-03):** The user wants to
+  add a bot for another streamer directly from the private website, with a
+  short guided flow. Design this after Supabase auth and PC sync are live:
+  create a streamer route, accept a bot token securely, guide `/start` and chat
+  ID discovery, show connection status, and let the PC perform delivery.
+  Never put bot tokens in browser-readable Supabase records or site JavaScript.
+  For now, the local Send clips page and README give short `.env` setup steps.
 
 - **Next session reminder, for either Codex or Claude Code:** Publish a private
   companion site on Vercel at klipmoment.fyi and migrate saved edits, timestamps,
@@ -158,6 +165,9 @@ isolated temporary clips library.
   A token-shaped value briefly entered an uncommitted README example; it was
   removed and verified absent from the committed version. If it was real,
   rotate it in BotFather.
+- Send clips now shows Telegram setup guidance when no bot route is configured,
+  replacing an obsolete hidden Postiz setup panel. The shared README explains
+  how to add more streamer bots using unique suffixes in local `.env`.
 - The 2026-12-03 work adds `pipeline/cloud_store.py`,
   `pipeline/migrate_supabase.py`, `pipeline/channel_analytics.py`,
   `supabase/schema.sql`, the Vercel site, and local app changes. Four

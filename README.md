@@ -224,16 +224,21 @@ python -m pipeline.export --all
 
 Each MP4 comes with copyable YouTube title, description and keyword tags, and a TikTok caption with hashtags. Oversized videos get a smaller delivery copy for Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching fields into each platform.
 
-**One chat per streamer.** One default bot is enough if you want all videos in one conversation. For separate chats, create a bot for each streamer and send each bot `/start`. Add a block like this to your private `.env`, using the streamer's source channel name as shown in the clip library:
+### Add a separate bot for another streamer
+
+1. In [BotFather](https://t.me/BotFather), create the bot. Open that bot's private chat and send `/start`.
+2. In your private `.env`, add a route using a short uppercase suffix. The source channel name must match the one shown in **Send clips**:
 
 ```dotenv
 TELEGRAM_STREAMER_WINDAH=Windah Basudara
-TELEGRAM_BOT_TOKEN_WINDAH=<Windah bot token>
+TELEGRAM_BOT_TOKEN_WINDAH=<bot token from BotFather>
 TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
 ```
 
-Run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` to look up the ID after starting that bot. Repeat with a different suffix for another streamer. A named bot can also use the shared `TELEGRAM_CHAT_ID` for your own Telegram account. Both automatic and selected batches route each video by its source channel. Unassigned streamers use the default bot if configured; otherwise the delivery stops and identifies the missing route. Restart the app after changing a route.
+3. To find the chat ID, save the token line first, then run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` in PowerShell. Copy the number beside your Telegram name into `TELEGRAM_CHAT_ID_WINDAH`.
+4. Reopen Clipping Studio. For the next streamer, use a new suffix in all three names (for example `MIAW`) and its exact source channel name. Each route sends that streamer's clips to its own bot chat.
 
+The private website bot manager is planned. For now, keep bot tokens only in local `.env`; do not put them in the README or the website.
 For existing files, use **Send clips** and tick clips in posting order. The posting calendar is at the bottom of the page and starts expanded; collapse it when you want more room. It opens in a weekly view with one-hour rows and a column for each day. Use Week/Month, the arrows, and Today to navigate. After a Telegram delivery succeeds, the reminder dates are saved in `posting_calendar.json` in your Clipping folder and remain on the calendar after reopening the app, including when no clips are selected. Choose **Videos per day** (1–6) and edit any new clip's date or time before sending. New suggestions avoid days already filled by saved reminders. They use your saved historical view counts by posting hour when enough data exists; otherwise they use starter daytime and evening hours. These are suggestions, not guaranteed best times. Sending delivers the videos and their posting details immediately, plus a calendar file with the reviewed reminders. Import it into a calendar that syncs to your phone and enable event notifications; you still upload to YouTube and TikTok manually. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
 
 ## Legacy Postiz workflow

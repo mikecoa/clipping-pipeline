@@ -1214,13 +1214,13 @@
       </div>
     </div>
     <div id="pubSetup" class="setup" hidden>
-      <p><strong>Postiz isn't set up yet.</strong> To publish from here:</p>
+      <p><strong>Connect a private Telegram bot</strong> before sending clips.</p>
       <ol>
-        <li>In Postiz (postiz.com), connect the YouTube, TikTok and Instagram channels you post clips to.</li>
-        <li>Copy your API key from Postiz → Settings → Agents / Dev → API Key (older versions: Settings → Developers).
-          Self-hosted Postiz: also set <code>POSTIZ_URL=http://localhost:4007/api/public/v1</code>.</li>
-        <li>Paste it into the project's <code>.env</code> file as <code>POSTIZ_API_KEY=...</code>, save, and
-          restart the app (close its window, then double-click Clipping App again).</li>
+        <li>Create a bot with <strong>@BotFather</strong>, then send <code>/start</code> in that bot's private chat.</li>
+        <li>Put its token in the private <code>.env</code> file as <code>TELEGRAM_BOT_TOKEN_WINDAH=...</code>.
+          Run <code>python -m pipeline.telegram_delivery --chat-id WINDAH</code> to see your chat ID.</li>
+        <li>Add <code>TELEGRAM_STREAMER_WINDAH=Windah Basudara</code> and <code>TELEGRAM_CHAT_ID_WINDAH=...</code>,
+          then reopen Clipping Studio. Use a different suffix and streamer name for another bot.</li>
       </ol>
     </div>
     <p id="pubError" class="err"></p>
@@ -2393,7 +2393,7 @@ async function loadPublish() {
   pub = d;
   confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : [];
   pubStatus(d.telegram_ready ? "Telegram configured" : "Telegram setup needed", "");
-  $("#pubSetup").hidden = true;
+  $("#pubSetup").hidden = !!d.telegram_ready;
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
   $("#pubAccounts").hidden = true;
   renderAccounts();
@@ -3034,7 +3034,7 @@ function syncSend() {
     ? n ? "Videos and posting details arrive when you confirm. Import the included calendar on your phone; you post manually."
         : "Select clips below to add proposed times to the calendar above."
     : pub.telegram_ready === undefined ? "Restart the Clipping app server to enable Telegram delivery."
-    : "Configure a default bot or a bot per streamer in .env. See Telegram setup in the README.";
+    : "Create a bot in BotFather, send it /start, then add its token and chat ID to .env using the guide above.";
   if (!$("#tgAccount").value) $("#tgAccount").value = store.get("telegramAccount", "");
   renderSchedule();
 }
