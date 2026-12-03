@@ -849,6 +849,25 @@
                         border-left: 1px solid var(--line); background: var(--surface); }
   .schedule-hour-cell.today { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
   .schedule-grid.week { position: relative; }
+  .slot-add { position: relative; cursor: pointer; }
+  .slot-add::after { content: "+"; position: absolute; top: 2px; right: 6px; font-size: 1.125rem; line-height: 1;
+                     color: var(--accent); opacity: 0; transition: opacity .12s; pointer-events: none; }
+  .slot-add:hover::after, .slot-add:focus-visible::after { opacity: 1; }
+  .slot-add:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+  .slot-add:has(.schedule-event:hover)::after { opacity: 0; }
+  .modal.clip-picker { width: min(620px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+  .clip-picker .picker-head { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; margin: 6px 0 10px; }
+  .clip-picker .picker-head input { width: 100%; min-width: 0; }
+  .clip-picker .picker-list { overflow: auto; display: grid; gap: 6px; min-height: 120px; max-height: 55vh; }
+  .clip-picker .picker-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+                              padding: 6px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+  .clip-picker .picker-item:hover, .clip-picker .picker-item:focus-visible { border-color: var(--accent); }
+  .clip-picker .picker-item .ev-thumb { width: 38px; height: 56px; }
+  .clip-picker .picker-item .txt { min-width: 0; flex: 1; }
+  .clip-picker .picker-item small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+                                    white-space: nowrap; }
+  .clip-picker .picker-item .tag { flex: none; font-size: .75rem; color: var(--muted); }
+  .clip-picker .err { min-height: 1.2em; margin: 8px 0 0; }
   .schedule-now { position: absolute; left: 0; right: 0; height: 0; z-index: 2; pointer-events: none;
                   border-top: 2px solid var(--accent); }
   .schedule-now span { position: absolute; left: 2px; bottom: 3px; padding: 0 4px; border-radius: 4px;
@@ -3491,19 +3510,28 @@ function renderSchedule() {
       className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
       title: `${e.day} ${e.clock} · ${e.row.caption} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
     const clip = scheduleClip(e);
-    if (clip?.file) {
-      // a frame from the clip itself; only its metadata and that frame are loaded
-      const thumb = Object.assign(document.createElement("video"), {className: "ev-thumb", muted: true,
-        preload: "metadata", playsInline: true, src: mediaUrl(clip.file) + "#t=1"});
-      thumb.setAttribute("aria-hidden", "true");
-      thumb.tabIndex = -1;
-      event.append(thumb);
-    }
+    // a frame from the clip itself; only its metadata and that frame are loaded
+    if (clip?.file) event.append(clipThumb(clip.file));
     const text = Object.assign(document.createElement("span"), {className: "ev-text"});
     text.append(Object.assign(document.createElement("b"), {textContent: e.clock}), e.row.caption);
     event.append(text);
-    event.onclick = () => openScheduleClip(e, entryRows.get(e.row.clip_id));
+    event.onclick = (ev) => { ev.stopPropagation(); openScheduleClip(e, entryRows.get(e.row.clip_id)); };
     cell.append(event);
+  };
+  // future cells get a "+" on hover; clicking one schedules a clip there by hand
+  const addSlot = (cell, day, hour) => {
+    const end = day + (hour == null ? " 23:59" : ` ${schedulePad(hour)}:59`);
+    if (new Date(end.replace(" ", "T")) <= new Date()) return;
+    cell.classList.add("slot-add");
+    cell.tabIndex = 0;
+    cell.setAttribute("role", "button");
+    const label = hour == null ? day : `${day} ${schedulePad(hour)}:00`;
+    cell.setAttribute("aria-label", `Schedule a clip on ${label}`);
+    cell.title = `Schedule a clip · ${label}`;
+    cell.onclick = () => openSlotPicker(day, hour);
+    cell.onkeydown = (ev) => {
+      if (ev.target === cell && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openSlotPicker(day, hour); }
+    };
   };
   if (scheduleView === "week") {
     grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: "Time"}));
@@ -3524,6 +3552,7 @@ function renderSchedule() {
         const key = scheduleDay(date);
         const cell = document.createElement("div");
         cell.className = "schedule-hour-cell" + (key === today ? " today" : "");
+        addSlot(cell, key, hour);
         allEvents.filter((e) => e.day === key && e.when.getHours() === hour).forEach((e) => addEvent(cell, e));
         grid.append(cell);
       }
@@ -3550,6 +3579,7 @@ function renderSchedule() {
         (key === today ? " today" : "");
       cell.append(Object.assign(document.createElement("span"),
         {className: "schedule-day-num", textContent: String(date.getDate())}));
+      addSlot(cell, key, null);
       allEvents.filter((e) => e.day === key).forEach((e) => addEvent(cell, e));
       grid.append(cell);
     }
@@ -3583,6 +3613,95 @@ setInterval(() => {
   if (scheduleWeekStart(new Date()) > scheduleWeekStart(scheduleFocus || new Date())) line.remove();
   else placeScheduleNow();
 }, 30000);
+// a still frame from a library clip, used in the calendar and the clip picker
+function clipThumb(file) {
+  const thumb = Object.assign(document.createElement("video"), {className: "ev-thumb", muted: true,
+    preload: "metadata", playsInline: true, src: mediaUrl(file) + "#t=1"});
+  thumb.setAttribute("aria-hidden", "true");
+  thumb.tabIndex = -1;
+  return thumb;
+}
+// clicked an empty calendar slot: choose a library clip and pin it to that date and time
+function openSlotPicker(day, hour) {
+  let clock = hour == null ? "" : `${schedulePad(hour)}:00`;
+  if (!clock) {  // month view: the first free suggested hour that's still ahead
+    const taken = new Set(scheduleEntries().concat(confirmedEntries()).filter((e) => e.day === day).map((e) => e.clock));
+    const free = scheduleHours().concat([12, 17, 19, 21]).map((h) => `${schedulePad(h)}:00`)
+      .find((c) => !taken.has(c) && parseScheduleSlot(day, c) > new Date());
+    const next = new Date(Date.now() + 3600000);
+    clock = free || (day === scheduleDay(next) ? `${schedulePad(next.getHours())}:00` : "12:00");
+  }
+  const back = Object.assign(document.createElement("div"), {className: "modal-back"});
+  const box = Object.assign(document.createElement("div"), {className: "modal clip-picker"});
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  const dateText = parseScheduleSlot(day, "12:00").toLocaleDateString(undefined,
+    {weekday: "long", day: "numeric", month: "long"});
+  box.append(Object.assign(document.createElement("h3"), {textContent: `Schedule a clip · ${dateText}`}));
+  box.setAttribute("aria-label", `Schedule a clip on ${dateText}`);
+  const head = Object.assign(document.createElement("div"), {className: "picker-head"});
+  const search = Object.assign(document.createElement("input"), {type: "text", placeholder: "Search clips or folders"});
+  search.setAttribute("aria-label", "Search clips");
+  const time = Object.assign(document.createElement("input"), {type: "text", value: clock, inputMode: "numeric",
+    maxLength: 5, placeholder: "HH:MM"});
+  time.setAttribute("aria-label", "Posting time");
+  head.append(search, time);
+  const list = Object.assign(document.createElement("div"), {className: "picker-list"});
+  const error = Object.assign(document.createElement("p"), {className: "err", role: "alert"});
+  const actions = Object.assign(document.createElement("div"), {className: "row"});
+  const cancel = Object.assign(document.createElement("button"), {type: "button", textContent: "Cancel"});
+  actions.append(cancel);
+  box.append(head, list, error, actions);
+  back.append(box);
+  const close = () => { back.remove(); document.removeEventListener("keydown", key); };
+  const key = (ev) => { if (ev.key === "Escape") close(); };
+  cancel.onclick = close;
+  back.onclick = (ev) => { if (ev.target === back) close(); };
+  const sent = new Set(confirmedSchedule.map((item) => item.clip_id));
+  const plan = new Map(scheduleEntries().map((e) => [e.row.clip_id, e]));
+  const folderOf = (c) => (c.file || "").split(/[\\/]/).slice(-2, -1)[0] || "";
+  const choose = (c) => {
+    const slot = time.value.trim();
+    const when = parseScheduleSlot(day, slot);
+    if (!when) { error.textContent = "Enter the time as HH:MM, e.g. 19:30."; time.focus(); return; }
+    if (when <= new Date()) { error.textContent = "Pick a time that's still ahead."; time.focus(); return; }
+    picked.add(c.clip_id);
+    scheduleManual.set(c.clip_id, {day, clock: slot});
+    store.set("telegramScheduleManual", Object.fromEntries(scheduleManual));
+    scheduleFocus = when;
+    close();
+    renderPubClips();
+    syncSend();
+  };
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const clips = (pub.clips || []).filter((c) => canPick(c) && (!q ||
+      `${c.caption} ${folderOf(c)} ${c.channel}`.toLowerCase().includes(q)));
+    list.innerHTML = "";
+    if (!clips.length) {
+      list.append(Object.assign(document.createElement("p"), {className: "hint",
+        textContent: (pub.clips || []).length ? "No clips match." : "No clips in your Clipping folder yet."}));
+      return;
+    }
+    clips.forEach((c) => {
+      const item = Object.assign(document.createElement("button"), {type: "button", className: "picker-item"});
+      if (c.file) item.append(clipThumb(c.file));
+      const txt = Object.assign(document.createElement("span"), {className: "txt", textContent: c.caption || c.clip_id});
+      txt.append(Object.assign(document.createElement("small"), {textContent: [c.channel, folderOf(c)].filter(Boolean).join(" · ")}));
+      item.append(txt);
+      const planned = picked.has(c.clip_id) && plan.get(c.clip_id);
+      const tag = planned ? `Planned ${planned.day.slice(5)} ${planned.clock}` : sent.has(c.clip_id) ? "Sent before" : "";
+      if (tag) item.append(Object.assign(document.createElement("span"), {className: "tag", textContent: tag}));
+      item.onclick = () => choose(c);
+      list.append(item);
+    });
+  };
+  search.oninput = draw;
+  draw();
+  document.addEventListener("keydown", key);
+  document.body.append(back);
+  search.focus();
+}
 // the library clip behind a calendar entry (sent reminders only store its id)
 function scheduleClip(e) {
   return e.row.file ? e.row : (pub.clips || []).find((c) => c.clip_id === e.row.clip_id) || null;

@@ -230,6 +230,10 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Posting calendar: future week/month cells show "+" on hover; clicking opens
+  an app-drawn clip picker (search, thumbnails, editable HH:MM) that ticks the
+  clip and pins it to that slot via `scheduleManual`. The week view has a
+  full-width current-time line with the time above it on the left.
 - Posting calendar entries show a frame from the clip (a muted `<video>`
   thumbnail via /media). Clicking one opens an app-drawn panel with playback,
   date/status, channel, folder, title, and the YouTube/TikTok post text from
