@@ -825,15 +825,16 @@
   .schedule-summary::after { content: "⌄"; font-size: 1.25rem; line-height: 1; color: var(--muted);
                              transition: transform .15s; }
   .schedule-preview[open] .schedule-summary::after { transform: rotate(180deg); }
-  .schedule-head { display: flex; align-items: center; justify-content: flex-end;
-                   gap: 12px; flex-wrap: wrap; margin-top: 14px; }
-  .schedule-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .schedule-head { display: flex; align-items: center; justify-content: space-between;
+                   gap: 10px 12px; flex-wrap: wrap; margin-top: 14px; }
+  .schedule-period { flex: 1 1 auto; min-width: 0; font-size: 1rem; font-weight: 680; letter-spacing: -.01em;
+                     font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .schedule-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
   .schedule-view-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line);
                           border-radius: 9px; background: var(--surface); }
   .schedule-view-switch button { min-height: 32px; padding: 0 10px; border: 0; background: none; }
   .schedule-view-switch button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .schedule-month-nav { display: flex; align-items: center; gap: 8px; }
-  .schedule-month-nav strong { min-width: 150px; text-align: center; }
   .schedule-month-nav button { min-width: 38px; }
   .schedule-scroll { overflow-x: auto; margin-top: 14px; }
   .schedule-scroll.week { max-height: min(70vh, 860px); overflow: auto; }
@@ -873,10 +874,18 @@
   .schedule-now span { position: absolute; left: 2px; bottom: 3px; padding: 0 4px; border-radius: 4px;
                        background: var(--surface); color: var(--accent); font-size: .6875rem; font-weight: 700;
                        font-variant-numeric: tabular-nums; line-height: 1.4; }
-  .schedule-day { min-height: 83px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
-  .schedule-day.outside { opacity: .35; }
-  .schedule-day.today { border-color: var(--accent); }
-  .schedule-day-num { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
+  /* month view: the same joined grid, header and today tint as week view */
+  .schedule-grid:not(.week) { gap: 0; border-left: 1px solid var(--line); }
+  .schedule-grid:not(.week) .schedule-weekday { background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+  .schedule-day { min-height: 96px; padding: 4px 4px 6px; border-top: 1px solid var(--line);
+                  border-right: 1px solid var(--line); background: var(--surface); }
+  .schedule-day.outside { background: var(--bg); }
+  .schedule-day.outside .schedule-day-num { opacity: .5; }
+  .schedule-day.today { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+  .schedule-day-num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px;
+                      border-radius: 999px; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums;
+                      margin-bottom: 2px; }
+  .schedule-day.today .schedule-day-num { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   .schedule-event { display: block; width: 100%; text-align: left; padding: 4px 5px; margin-top: 3px;
                     border-radius: 5px; border: 0; background: var(--accent-soft); color: var(--text);
                     font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -966,7 +975,6 @@
       margin-top: 0; max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; }
     #schedulePreview .schedule-head { margin-top: 12px; }
     #schedulePreview .schedule-controls { flex-wrap: wrap; gap: 8px; }
-    #schedulePreview .schedule-month-nav strong { min-width: 0; font-size: .875rem; }
     #schedulePreview .schedule-scroll.week { max-height: calc(100vh - 250px); }
     /* a compact week: seven narrow days, chips stack their thumbnail over the text */
     #schedulePreview .schedule-grid.week { grid-template-columns: 44px repeat(7, minmax(0, 1fr)); min-width: 0; }
@@ -1570,6 +1578,8 @@
         <span class="hint">Show or hide the calendar</span>
       </summary>
       <div class="schedule-head">
+        <!-- the period on the left; its length changes, so the buttons on the right never move -->
+        <strong id="schedulePeriod" class="schedule-period" aria-live="polite"></strong>
         <div class="schedule-controls">
           <div class="schedule-view-switch" role="group" aria-label="Calendar view">
             <button type="button" id="scheduleWeek" aria-pressed="true">Week</button>
@@ -1578,7 +1588,6 @@
           <div class="schedule-month-nav">
             <button type="button" id="schedulePrev" aria-label="Previous week">‹</button>
             <button type="button" id="scheduleToday">Today</button>
-            <strong id="schedulePeriod"></strong>
             <button type="button" id="scheduleNext" aria-label="Next week">›</button>
           </div>
         </div>
