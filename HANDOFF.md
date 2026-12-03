@@ -230,6 +230,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- App pages are up to 2000px wide (was 1360px) with 28px side padding
+  (16px on phones). Docked Send layout: 220px folder tree; between 1280 and
+  1700px clip rows use the two-line layout.
 - At >=1280px the Send clips section is a two-column grid: #schedulePreview
   docks sticky in the right column (compact 7-day week, chips stack thumbnail
   over text); below that width the original stacked layout is unchanged.

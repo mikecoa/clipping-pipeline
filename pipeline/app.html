@@ -37,7 +37,7 @@
 
   /* layout */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px;
-         max-width: 1360px; margin: 0 auto; padding: 18px 20px 10px; }
+         max-width: 2000px; margin: 0 auto; padding: 18px 28px 10px; }
   .brand { display: flex; align-items: center; gap: 10px; }
   /* the three things the app does, one at a time */
   .views { display: flex; gap: 4px; padding: 4px; margin-right: auto; margin-left: 12px;
@@ -79,7 +79,7 @@
   .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent);
                 color: var(--on-accent); display: grid; place-items: center; }
   h1 { font-size: 1.25rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
-  main { max-width: 1360px; margin: 0 auto; padding: 20px 20px 72px; }
+  main { max-width: 2000px; margin: 0 auto; padding: 20px 28px 72px; }
   /* Phone: Video, What to clip, Progress stacked. Wide: Video + Progress stay in view
      on the left while you pick times on the right. */
   .layout { display: grid; gap: 16px; }
@@ -957,9 +957,8 @@
   }
   /* ---- wide screens: the posting calendar docks beside the clips -------------
      It stays pinned while you scroll and tick clips, so new slots are always in view. */
+  @media (max-width: 600px) { .top, main { padding-left: 16px; padding-right: 16px; } }
   @media (min-width: 1280px) {
-    /* two columns need the whole screen, not the 1360px reading width of the other pages */
-    body:has(.publish-section:not([hidden])) :is(.top, main) { max-width: 2000px; }
     .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 44%);
                        column-gap: 22px; row-gap: 0; align-items: start; }
     .publish-section > * { grid-column: 1; min-width: 0; }
