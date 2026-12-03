@@ -955,6 +955,80 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
   }
+  /* ---- motion: one calm "dashboard" personality ------------------------------
+     enter = ease-out, exit = ease-in (≈30% shorter), movement on screen = ease-in-out.
+     Only transform and opacity move, so nothing reflows while animating. */
+  :root { --ease-out: cubic-bezier(.2, 0, 0, 1); --ease-in: cubic-bezier(.3, 0, 1, 1);
+          --ease-move: cubic-bezier(.4, 0, .2, 1);
+          --t-hover: 90ms; --t-press: 120ms; --t-card: 240ms; --t-modal: 320ms; --t-view: 300ms; }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes drop-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+  @keyframes modal-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+  @keyframes modal-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes chip-in { 0% { opacity: 0; transform: scale(.8); } 70% { transform: scale(1.03); } 100% { opacity: 1; transform: none; } }
+  @keyframes chip-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+                         to { box-shadow: 0 0 0 9px transparent; } }
+  @keyframes slide-next { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes slide-prev { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+  /* switching between Clip / Find / Send / Performance */
+  main > [data-view]:not([hidden]) { animation: rise-in var(--t-view) var(--ease-out); }
+  /* buttons: quick colour on hover, a small press */
+  button { transition: background-color var(--t-hover) var(--ease-out), border-color var(--t-hover) var(--ease-out),
+                       color var(--t-hover) var(--ease-out), transform var(--t-press) var(--ease-out),
+                       box-shadow var(--t-press) var(--ease-out); }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button.primary:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent); }
+  .views button { transition: background-color var(--t-card) var(--ease-out), color var(--t-hover) var(--ease-out),
+                              transform var(--t-press) var(--ease-out); }
+  /* the main tabs: one orange pill that glides to the chosen tab */
+  .views { position: relative; }
+  .views button { position: relative; z-index: 1; }
+  .views-pill { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 9px;
+                background: var(--accent); z-index: 0; pointer-events: none; }
+  .views-pill.ready { transition: transform var(--t-view) var(--ease-move), width var(--t-view) var(--ease-move); }
+  .views.has-pill button[aria-selected=true],
+  .top .views.has-pill button[aria-selected=true]:hover:not(:disabled) { background: transparent; }
+  /* dropdowns and expanding panels open with a short drop */
+  .dd-list { animation: drop-in 160ms var(--ease-out); transform-origin: top center; }
+  details.just-opened > :not(summary) { animation: rise-in var(--t-card) var(--ease-out); }
+  /* dialogs: the backdrop fades, the box rises; leaving is quicker */
+  .modal-back { animation: fade-in 200ms var(--ease-out); }
+  .modal-back > .modal { animation: modal-in var(--t-modal) var(--ease-out); }
+  .modal-back.closing { animation: fade-out 200ms var(--ease-in) forwards; pointer-events: none; }
+  .modal-back.closing > .modal { animation: modal-out 200ms var(--ease-in) forwards; }
+  .picker-item { animation: rise-in var(--t-card) var(--ease-out) backwards; }
+  .picker-item:nth-child(2) { animation-delay: 25ms; } .picker-item:nth-child(3) { animation-delay: 50ms; }
+  .picker-item:nth-child(4) { animation-delay: 75ms; } .picker-item:nth-child(5) { animation-delay: 100ms; }
+  .picker-item:nth-child(6) { animation-delay: 125ms; } .picker-item:nth-child(n+7) { animation-delay: 150ms; }
+  .picker-item { transition: border-color var(--t-hover) var(--ease-out), transform var(--t-press) var(--ease-out); }
+  .picker-item:hover { transform: translateX(2px); }
+  /* calendar */
+  .schedule-event { transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) var(--ease-out),
+                                box-shadow var(--t-press) var(--ease-out); }
+  .schedule-event:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, .22); }
+  .schedule-event.flash { animation: chip-in 360ms var(--ease-out) backwards, chip-ring 900ms ease-out 300ms 2; }
+  .schedule-grid.swap-next { animation: slide-next var(--t-card) var(--ease-out); }
+  .schedule-grid.swap-prev { animation: slide-prev var(--t-card) var(--ease-out); }
+  .schedule-grid.swap-fade { animation: fade-in var(--t-card) var(--ease-out); }
+  .schedule-now { transition: top 600ms var(--ease-move); }
+  .schedule-now span { animation: fade-in 400ms var(--ease-out); }
+  .err.shake { animation: shake 360ms var(--ease-move); }
+  /* clip rows and cards respond to the pointer */
+  .pub-row { transition: background-color var(--t-hover) var(--ease-out); }
+  .fclip { transition: transform var(--t-card) var(--ease-out), box-shadow var(--t-card) var(--ease-out); }
+  .fclip:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
+  .ev-thumb, .fclip .thumb img { transition: transform var(--t-card) var(--ease-out); }
+  .schedule-event:hover .ev-thumb, .fclip:hover .thumb img { transform: scale(1.04); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important;
+                             animation-iteration-count: 1 !important; transition-duration: 1ms !important;
+                             scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
@@ -2386,10 +2460,33 @@ $("#cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
 $("#openFolder").onclick = () => fetch("/api/open-folder", { method: "POST" });
 
 // --- one view at a time: Clip a video / Find clips / Publish ---
+// the orange pill behind the chosen main tab; it glides between tabs
+function placeViewsPill() {
+  const bar = document.querySelector(".views");
+  const on = bar?.querySelector("[aria-selected=true]");
+  if (!bar || !on) return;
+  let pill = bar.querySelector(".views-pill");
+  if (!pill) {
+    pill = Object.assign(document.createElement("span"), {className: "views-pill"});
+    pill.setAttribute("aria-hidden", "true");
+    bar.prepend(pill);
+    bar.classList.add("has-pill");
+  }
+  pill.style.width = `${on.offsetWidth}px`;
+  pill.style.transform = `translateX(${on.offsetLeft}px)`;
+  // the first placement jumps; later ones animate
+  if (!pill.classList.contains("ready")) requestAnimationFrame(() => pill.classList.add("ready"));
+}
+addEventListener("resize", () => {
+  const pill = document.querySelector(".views-pill");
+  pill?.classList.remove("ready");
+  placeViewsPill();
+});
 function setView(v) {
   if (!["clip", "find", "publish", "performance"].includes(v)) v = "clip";
   document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
   document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
+  placeViewsPill();
   store.set("view", v);
   if (v === "publish") requestAnimationFrame(renderSchedule);
 }
@@ -3336,6 +3433,11 @@ function syncSend() {
 let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));
 let scheduleStats = null, scheduleStatsAsked = false, scheduleFocus = null;
 let scheduleView = "week", scheduleGridKey = "";
+let scheduleSwap = "";  // how the next render should arrive: "next", "prev" or "fade"
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// clips in the plan at the last render; clips just added -> until when they stay highlighted
+let scheduleKnown = null;
+const scheduleFlash = new Map();
 let confirmedSchedule = [];
 const savedSchedule = store.get("telegramScheduleManual", {});
 const scheduleManual = new Map(Object.entries(savedSchedule && typeof savedSchedule === "object" && !Array.isArray(savedSchedule) ? savedSchedule : {}));
@@ -3426,6 +3528,19 @@ function scheduleError(entries) {
 }
 function renderSchedule() {
   const entries = scheduleEntries(), saved = confirmedEntries();
+  // a clip just added to the plan: show its week, then glide to and highlight its slot
+  let glide = false;
+  if (scheduleKnown) {
+    const fresh = entries.filter((e) => !scheduleKnown.has(e.row.clip_id) && e.when);
+    fresh.forEach((e) => scheduleFlash.set(e.row.clip_id, Date.now() + 1800));
+    if (fresh.length) {
+      const before = scheduleFocus ? +scheduleWeekStart(scheduleFocus) : 0;
+      scheduleFocus = new Date(Math.min(...fresh.map((e) => +e.when)));
+      if (before && before !== +scheduleWeekStart(scheduleFocus)) scheduleSwap = before < +scheduleFocus ? "next" : "prev";
+      glide = true;
+    }
+  }
+  scheduleKnown = new Set(entries.map((e) => e.row.clip_id));
   $("#scheduleRateControl").hidden = !entries.length;
   if (entries.length && !scheduleStatsAsked) loadScheduleStats();
   $("#scheduleRate").value = String(scheduleRate);
@@ -3504,7 +3619,9 @@ function renderSchedule() {
   const scroll = $("#scheduleScroll"), oldScroll = scroll.scrollTop;
   scroll.classList.toggle("week", scheduleView === "week");
   const grid = $("#scheduleGrid");
-  grid.className = "schedule-grid" + (scheduleView === "week" ? " week" : "");
+  grid.className = "schedule-grid" + (scheduleView === "week" ? " week" : "") +
+    (scheduleSwap ? ` swap-${scheduleSwap}` : "");
+  scheduleSwap = "";
   grid.innerHTML = "";
   const today = scheduleDay(new Date());
   // one calendar chip per platform account: a clip for YouTube and TikTok shows twice in its slot
@@ -3519,7 +3636,8 @@ function renderSchedule() {
   const addEvent = (cell, e) => {
     const where = e.target ? ` · ${platformName(e.target.platform)}${e.target.account ? ` (${e.target.account})` : ""}` : "";
     const event = Object.assign(document.createElement("button"), {type: "button",
-      className: "schedule-event" + (e.confirmed ? " confirmed" : ""),
+      className: "schedule-event" + (e.confirmed ? " confirmed" : "") +
+        (!e.confirmed && (scheduleFlash.get(e.row.clip_id) || 0) > Date.now() ? " flash" : ""),
       title: `${e.day} ${e.clock} · ${e.row.caption}${where} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
     const clip = scheduleClip(e);
     // a frame from the clip itself; only its metadata and that frame are loaded
@@ -3603,7 +3721,15 @@ function renderSchedule() {
   scroll.scrollTop = gridKey === scheduleGridKey ? oldScroll
     : scheduleView === "week" ? Math.max(0, (weekHours.length ? Math.min(...weekHours) - 2 : 8) * 60) : 0;
   if (scroll.getClientRects().length && $("#schedulePreview").open) scheduleGridKey = gridKey;
-  $("#scheduleError").textContent = scheduleError(entries);
+  shakeIfNew($("#scheduleError"), scheduleError(entries));
+  const added = grid.querySelector(".schedule-event.flash");
+  if (glide && added && scroll.getClientRects().length) {
+    const box = scroll.getBoundingClientRect(), chip = added.getBoundingClientRect();
+    scroll.scrollTo({behavior: reducedMotion() ? "auto" : "smooth",
+      top: scroll.scrollTop + chip.top - box.top - (scroll.clientHeight - chip.height) / 2,
+      left: scroll.scrollLeft + chip.left - box.left - (scroll.clientWidth - chip.width) / 2});
+  }
+  for (const [id, until] of scheduleFlash) if (until <= Date.now()) scheduleFlash.delete(id);
 }
 // put the week view's "now" line at the current minute of the current hour row
 function placeScheduleNow() {
@@ -3696,7 +3822,7 @@ function openSlotPicker(day, hour) {
   actions.append(cancel);
   box.append(head, list, error, actions);
   back.append(box);
-  const close = () => { back.remove(); document.removeEventListener("keydown", key); };
+  const close = () => { dismissModal(back); document.removeEventListener("keydown", key); };
   const key = (ev) => { if (ev.key === "Escape") close(); };
   cancel.onclick = close;
   back.onclick = (ev) => { if (ev.target === back) close(); };
@@ -3740,9 +3866,20 @@ function openSlotPicker(day, hour) {
     });
   };
   search.oninput = draw;
+  // ↓/↑ move from the search box through the clips; Enter picks the focused one
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    const items = [...list.querySelectorAll(".picker-item")];
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    const next = ev.key === "ArrowDown" ? Math.min(i + 1, items.length - 1) : i - 1;
+    ev.preventDefault();
+    (next < 0 ? search : items[next]).focus();
+    items[next]?.scrollIntoView({block: "nearest"});
+  });
   draw();
   document.addEventListener("keydown", key);
-  document.body.append(back);
+  showModal(back);
   search.focus();
 }
 // the library clip behind a calendar entry (sent reminders only store its id)
@@ -3789,16 +3926,16 @@ function openScheduleClip(e, editRow) {
   const actions = Object.assign(document.createElement("div"), {className: "row"});
   const close = () => {
     if (media.pause) media.pause();
-    back.remove();
+    dismissModal(back);
     document.removeEventListener("keydown", key);
   };
   const key = (ev) => { if (ev.key === "Escape") close(); };
   if (!e.confirmed && editRow) {
     const edit = Object.assign(document.createElement("button"), {type: "button", textContent: "Edit time"});
     edit.onclick = () => {
+      back.returnFocus = editRow.querySelector("input");  // focus lands on the date field instead
       close();
-      editRow.scrollIntoView({behavior: "smooth", block: "center"});
-      editRow.querySelector("input")?.focus({preventScroll: true});
+      editRow.scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "center"});
     };
     actions.append(edit);
   }
@@ -3810,7 +3947,7 @@ function openScheduleClip(e, editRow) {
   back.append(box);
   back.onclick = (ev) => { if (ev.target === back) close(); };
   document.addEventListener("keydown", key);
-  document.body.append(back);
+  showModal(back);
   done.focus({preventScroll: true});
   loadScheduleTexts(texts, e, clip);
 }
@@ -3838,13 +3975,20 @@ async function loadScheduleTexts(target, e, clip) {
 function moveSchedule(direction) {
   if (scheduleView === "week") scheduleFocus.setDate(scheduleFocus.getDate() + 7 * direction);
   else scheduleFocus = new Date(scheduleFocus.getFullYear(), scheduleFocus.getMonth() + direction, 1);
+  scheduleSwap = direction > 0 ? "next" : "prev";
   renderSchedule();
 }
 $("#schedulePrev").onclick = () => moveSchedule(-1);
 $("#scheduleNext").onclick = () => moveSchedule(1);
-$("#scheduleToday").onclick = () => { scheduleFocus = new Date(); renderSchedule(); };
-$("#scheduleWeek").onclick = () => { scheduleView = "week"; renderSchedule(); };
-$("#scheduleMonthView").onclick = () => { scheduleView = "month"; renderSchedule(); };
+$("#scheduleToday").onclick = () => {
+  const before = scheduleFocus ? +scheduleWeekStart(scheduleFocus) : 0;
+  scheduleFocus = new Date();
+  const after = +scheduleWeekStart(scheduleFocus);
+  scheduleSwap = before === after ? "fade" : before < after ? "next" : "prev";
+  renderSchedule();
+};
+$("#scheduleWeek").onclick = () => { if (scheduleView !== "week") scheduleSwap = "fade"; scheduleView = "week"; renderSchedule(); };
+$("#scheduleMonthView").onclick = () => { if (scheduleView !== "month") scheduleSwap = "fade"; scheduleView = "month"; renderSchedule(); };
 $("#schedulePreview").open = store.get("scheduleOpen", true) !== false;
 $("#schedulePreview").addEventListener("toggle", () => {
   store.set("scheduleOpen", $("#schedulePreview").open);
@@ -4012,6 +4156,40 @@ function enhanceSelect(sel) {
 }
 document.querySelectorAll("select").forEach(enhanceSelect);
 
+// --- dialogs: open with a rise, leave with a quicker fade, give focus back ---
+function showModal(back) {
+  back.returnFocus = document.activeElement;
+  document.body.append(back);
+}
+function dismissModal(back) {
+  if (!back.isConnected || back.classList.contains("closing")) return;
+  const finish = () => {
+    back.remove();
+    if (back.returnFocus?.isConnected) back.returnFocus.focus({preventScroll: true});
+  };
+  if (reducedMotion()) { finish(); return; }
+  back.classList.add("closing");
+  back.addEventListener("animationend", (e) => { if (e.target === back) finish(); }, {once: true});
+  setTimeout(finish, 260);  // in case the animation event never fires
+}
+// expanding panels animate only when opened, not on every content refresh
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.open) return;
+  d.classList.add("just-opened");
+  setTimeout(() => d.classList.remove("just-opened"), 320);
+}, true);
+// an error message that newly appears gives a short shake
+function shakeIfNew(el, text) {
+  const was = el.textContent;
+  el.textContent = text;
+  if (text && text !== was && !reducedMotion()) {
+    el.classList.remove("shake");
+    void el.offsetWidth;  // restart the animation
+    el.classList.add("shake");
+  }
+}
+
 // --- app-drawn confirmation (instead of the browser's confirm()) -------------
 function confirmBox(title, text, okLabel = "Schedule") {
   return new Promise((resolve) => {
@@ -4023,13 +4201,13 @@ function confirmBox(title, text, okLabel = "Schedule") {
     back.querySelector("h3").textContent = title;
     back.querySelector("p").textContent = text;
     back.querySelector(".yes").textContent = okLabel;
-    const done = (v) => { back.remove(); document.removeEventListener("keydown", key); resolve(v); };
+    const done = (v) => { dismissModal(back); document.removeEventListener("keydown", key); resolve(v); };
     const key = (e) => { if (e.key === "Escape") done(false); };
     back.querySelector(".no").onclick = () => done(false);
     back.querySelector(".yes").onclick = () => done(true);
     back.onclick = (e) => { if (e.target === back) done(false); };
     document.addEventListener("keydown", key);
-    document.body.append(back);
+    showModal(back);
     back.querySelector(".yes").focus();
   });
 }

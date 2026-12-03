@@ -230,6 +230,13 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Motion system in app.html (end of <style>): tokens --ease-out/--ease-in/
+  --ease-move and --t-* durations; full reduced-motion off switch. Dialogs
+  use showModal()/dismissModal() (enter/exit animation, focus restored).
+  Main tabs have a sliding pill (placeViewsPill). Calendar: newly added clips
+  switch to their week, glide into view and pop/glow (scheduleFlash), week/
+  month navigation slides (scheduleSwap), new errors shake (shakeIfNew),
+  picker supports arrow keys. Expanding <details> animate only on open.
 - Calendar entries are per platform account. `record_calendar` stores
   `targets` [{platform, account}] (merged across set profiles sent at the same
   time); proposed clips use the selected profiles' accounts. Each chip has a
