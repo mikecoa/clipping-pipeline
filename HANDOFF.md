@@ -23,6 +23,18 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Supabase live (2026-12-03):** Project `clipping-pipeline`
+  (ref `vvhidtkabpblqzkkkofl`, Singapore, free plan) in the user's org.
+  `supabase/schema.sql` applied. Auth Site URL `https://klipmoment.fyi`, redirect
+  `https://klipmoment.fyi/**`. Owner auth user created (magic-link login, random
+  unused password); its UUID is `SUPABASE_OWNER_ID` in `.env`. `.env` now holds
+  `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (legacy service_role JWT, written
+  without being displayed), and `SUPABASE_OWNER_ID`. Import applied and
+  verified: clips 61, edits 3, accounts 2 (incl. `_social_accounts`),
+  discover 1; calendar/stats/links empty. Local CSV/JSON kept as backup.
+  Clipping Studio must be restarted to switch to Supabase. Next: Vercel project
+  for `public/` with `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon key only) and
+  the klipmoment.fyi domain, then test magic-link sign-in.
 - **Send clips folder navigation consistency (2026-12-03):** The breadcrumb
   now calls its root "All clips", matching the folder tree. It stays on one
   line and truncates long folder names with a tooltip for the full name, so
@@ -206,6 +218,8 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- The Supabase importer now preserves the account registry alongside set
+  profiles; an isolated regression test covers this.
 - Matched the Send clips breadcrumb root to its folder tree and kept long
   paths on one line with ellipsis.
 - Added account registration and profile assignment above the saved bot list.

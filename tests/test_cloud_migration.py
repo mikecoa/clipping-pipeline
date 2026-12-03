@@ -48,6 +48,21 @@ class CloudMigrationTests(unittest.TestCase):
             self.assertEqual(records["edits"]["123"]["saved"], 123.5)
             self.assertEqual(records["calendar"]["source@12"]["when"], "2026-12-04T15:00:00+07:00")
 
+    def test_migration_preserves_registered_accounts_and_set_profiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "clips.csv").write_text("clip_id,caption\n", encoding="utf-8")
+            (root / "accounts.json").write_text(json.dumps({
+                "_social_accounts": {"items": [{"id": "youtube_12345", "platform": "youtube", "name": "Windah Clipped"}]},
+                "Windah set": {"account_ids": ["youtube_12345"], "telegram_bot": "Windah Basudara"},
+                "_comment": {"text": "local only"},
+            }), encoding="utf-8")
+            with patch.object(migrate_supabase, "library_root", return_value=root):
+                records = migrate_supabase.local_records()
+            self.assertEqual(records["accounts"]["_social_accounts"]["items"][0]["name"], "Windah Clipped")
+            self.assertEqual(records["accounts"]["Windah set"]["telegram_bot"], "Windah Basudara")
+            self.assertNotIn("_comment", records["accounts"])
+
     def test_video_links_reject_unrelated_hosts(self):
         self.assertEqual(channel_analytics.video_id("https://youtu.be/AbCdEfGhI12", "youtube"), "AbCdEfGhI12")
         self.assertEqual(channel_analytics.video_id("https://www.tiktok.com/@owner/video/123456", "tiktok"), "123456")

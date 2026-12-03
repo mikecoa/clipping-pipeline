@@ -30,7 +30,8 @@ def local_records() -> dict[str, dict[str, dict]]:
         "edits": {str(e["id"]): e for e in edits if isinstance(e, dict) and e.get("id")},
         "calendar": {e["clip_id"]: e for e in calendar if isinstance(e, dict) and e.get("clip_id")},
         "stats": {k: v for k, v in stats.items() if isinstance(v, dict)},
-        "accounts": {k: v for k, v in accounts.items() if isinstance(v, dict) and not k.startswith("_") and k != "ExampleAccount"},
+        "accounts": {k: v for k, v in accounts.items() if isinstance(v, dict)
+                     and (k == "_social_accounts" or not k.startswith("_") and k != "ExampleAccount")},
         "links": {k: v for k, v in links.items() if isinstance(v, dict)},
         "discover": {"settings": discover} if isinstance(discover, dict) and discover else {},
     }
