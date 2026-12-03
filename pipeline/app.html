@@ -958,7 +958,9 @@
   /* ---- wide screens: the posting calendar docks beside the clips -------------
      It stays pinned while you scroll and tick clips, so new slots are always in view. */
   @media (min-width: 1280px) {
-    .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 46%);
+    /* two columns need the whole screen, not the 1360px reading width of the other pages */
+    body:has(.publish-section:not([hidden])) :is(.top, main) { max-width: 2000px; }
+    .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 44%);
                        column-gap: 22px; row-gap: 0; align-items: start; }
     .publish-section > * { grid-column: 1; min-width: 0; }
     .publish-section > #schedulePreview { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 16px;
@@ -979,6 +981,12 @@
                                                 -webkit-line-clamp: 2; white-space: normal; }
     #schedulePreview .schedule-day { min-height: 70px; padding: 4px; }
     #schedulePreview .schedule-row { grid-template-columns: minmax(0, 1fr) 112px 70px; }
+    .publish-section .pub-browser { grid-template-columns: 220px minmax(0, 1fr); }
+  }
+  /* docked, but not wide enough for one-line clip rows: use the two-line row */
+  @media (min-width: 1280px) and (max-width: 1700px) {
+    .publish-section .pub-row { grid-template-columns: 24px 68px minmax(0, 1fr) auto 38px 38px;
+      grid-template-areas: "pick time caption caption play link" ". . meta badge badge badge"; }
   }
 
   /* ---- motion: one calm "dashboard" personality ------------------------------
