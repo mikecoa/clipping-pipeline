@@ -73,9 +73,11 @@ async function loadDashboard() {
   events=calendar.map(row=>row.data);renderCalendar();
   renderStats(Object.fromEntries(stats.map(row=>[row.record_key,row.data])));
   // The PC marks rows whose video file it no longer has with on_pc "0".
-  renderList('clips',clips.map(row=>row.data).filter(row=>row.on_pc!=='0').sort((a,b)=>(b.video_date||'').localeCompare(a.video_date||'')),
-    ['Clip','Channel','Source date','Duration','Status'],
-    row=>[row.caption||row.clip_id,row.channel||'—',row.video_date||'—',row.duration_s?`${row.duration_s}s`:'—',row.status||'—'],'No finished clips yet.');
+  // Batch = the clip file's parent folder (one folder per source video).
+  const folder=row=>(row.file||'').split(/[\\/]/).slice(-2,-1)[0]||'—';
+  renderList('clips',clips.map(row=>row.data).filter(row=>row.on_pc!=='0').sort((a,b)=>(b.video_date||'').localeCompare(a.video_date||'')||folder(a).localeCompare(folder(b))||(a.file||'').localeCompare(b.file||'')),
+    ['Clip','Folder','Channel','Source date','Duration','Status'],
+    row=>[row.caption||row.clip_id,folder(row),row.channel||'—',row.video_date||'—',row.duration_s?`${row.duration_s}s`:'—',row.status||'—'],'No finished clips yet.');
   renderList('edits',edits.map(row=>row.data).sort((a,b)=>(b.saved||0)-(a.saved||0)),
     ['Name','Saved'],row=>[row.name||'Edit',row.saved?new Date(row.saved*1000).toLocaleString():'—'],'No saved edits yet.');
 }
