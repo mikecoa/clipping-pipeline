@@ -230,6 +230,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Send clips: the Posting calendar now sits above Send to Telegram so the
+  suggested schedule is reviewed before sending. The companion site's
+  Finished clips table shows each clip's folder (batch).
 - Cloud clip rows carry `on_pc` ("1"/"0"), refreshed on every cloud clips
   write and when the library loads; the companion site hides `on_pc == "0"`
   rows (clips whose MP4 was deleted), matching the local library.
