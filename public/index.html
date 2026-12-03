@@ -20,6 +20,17 @@
     .slot{height:72px;border-right:1px solid #34342f;border-bottom:1px solid #34342f;padding:3px;overflow:auto}
     .event{background:#3a1f15;border-left:3px solid #ff7a50;border-radius:5px;padding:4px 6px;font-size:12px;line-height:1.35;overflow-wrap:anywhere;margin-bottom:3px}
     .event small{display:block;color:#e4b09f}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #34342f;padding:10px}th{color:#a6a59e;font-size:12px}
+    details summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px}
+    details summary::-webkit-details-marker{display:none}
+    details summary::before{content:'›';display:inline-block;width:12px;color:#a6a59e;transition:transform .15s}
+    details[open]>summary::before{transform:rotate(90deg)}
+    details summary:hover{background:#262623}
+    .tree-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+    .tree-channel>summary{font-size:15px}
+    .tree-folder{margin-left:18px;border-left:1px solid #34342f;padding-left:8px}
+    .tree-folder>summary{font-size:14px}.tree-folder>summary .tree-name{font-weight:500}
+    .tree-folder table{margin:2px 0 10px 22px;width:calc(100% - 22px)}
+    @media(max-width:600px){.tree-folder{margin-left:6px}.tree-folder table{margin-left:4px;width:calc(100% - 4px)}}
     @media(max-width:600px){header{padding:18px 20px}.panel{padding:15px}main{padding:16px 12px}}
   </style>
 </head>
