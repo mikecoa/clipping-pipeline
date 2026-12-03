@@ -412,6 +412,8 @@
   .bot-list:empty { display: none; }
   .bot-list > .hint { padding: 12px 14px; border: 1px dashed var(--line-strong);
                       border-radius: 10px; background: var(--bg); }
+  .bot-toolbar { display: flex; align-items: center; gap: 10px; }
+  .bot-toolbar button { min-height: 38px; }
   .bot-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px;
               border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .bot-item strong { flex: 1 1 170px; }
@@ -445,6 +447,7 @@
                  padding-top: 4px; border-top: 1px solid var(--line); }
   .bot-actions .hint { max-width: 60ch; }
   .bot-actions .hint:empty { display: none; }
+  #botMsg:empty { display: none; }
   @media (max-width: 900px) { .bot-steps { grid-template-columns: 1fr; } }
   @media (max-width: 720px) { .bot-fields { grid-template-columns: 1fr; } }
   @media (max-width: 500px) { .bot-body { padding: 14px; } .bot-form { padding: 15px; }
@@ -1272,8 +1275,10 @@
       <div class="bot-body">
         <p class="hint bot-intro">Save a bot once for each streamer. Its token stays encrypted on this PC, and saving it does not send any clips.</p>
         <div id="botList" class="bot-list" aria-label="Registered Telegram bots"></div>
-        <div class="bot-form">
-          <strong>Add or update a streamer bot</strong>
+        <div class="bot-toolbar"><button type="button" id="botAdd" aria-expanded="false" aria-controls="botForm"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add bot</button></div>
+        <div id="botForm" class="bot-form" hidden>
+          <strong id="botFormTitle">Add a streamer bot</strong>
+          <p id="botFormHelp" class="hint" hidden>To replace this saved route, paste the bot token again and save.</p>
           <ol class="bot-steps"><li>Create a bot with @BotFather.</li><li>Open its private chat and send <code>/start</code>.</li><li>Choose the streamer and save the bot below.</li></ol>
           <div class="bot-fields">
             <label class="field">Streamer channel<input id="botStreamer" type="text" placeholder="e.g. Windah Basudara" maxlength="100" autocomplete="off"></label>
@@ -1282,8 +1287,9 @@
           </div>
           <div id="botStreamerChoices" class="bot-streamers" aria-label="Available streamer channels"></div>
           <div id="botChats" class="bot-chats" aria-label="Found private chats"></div>
-          <div class="bot-actions"><button type="button" id="botSave" class="primary">Save bot</button><span id="botMsg" class="hint" role="status"></span></div>
+          <div class="bot-actions"><button type="button" id="botSave" class="primary">Save bot</button><button type="button" id="botCancel">Cancel</button></div>
         </div>
+        <p id="botMsg" class="hint" role="status"></p>
       </div>
     </details>
     <p id="pubError" class="err"></p>
@@ -2446,6 +2452,28 @@ function pubStatus(text, kind) {
   s.className = "status-pill" + (kind ? " " + kind : "");
 }
 let botManagerInitialized = false;
+function closeBotForm() {
+  $("#botForm").hidden = true;
+  $("#botAdd").setAttribute("aria-expanded", "false");
+  $("#botAdd").innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add bot';
+  $("#botToken").value = "";
+}
+function openBotForm(bot = null) {
+  $("#botForm").hidden = false;
+  $("#botAdd").setAttribute("aria-expanded", "true");
+  $("#botAdd").textContent = "Close form";
+  $("#botFormTitle").textContent = bot ? `Update ${bot.streamer} bot` : "Add a streamer bot";
+  $("#botFormHelp").hidden = !bot;
+  $("#botStreamer").value = bot?.streamer || "";
+  $("#botChatId").value = bot?.chat_id || "";
+  $("#botToken").value = "";
+  $("#botChats").replaceChildren();
+  $("#botMsg").textContent = "";
+  $("#botForm").scrollIntoView({block:"nearest", behavior:"smooth"});
+  $("#botStreamer").focus({preventScroll:true});
+}
+$("#botAdd").onclick = () => $("#botForm").hidden ? openBotForm() : closeBotForm();
+$("#botCancel").onclick = closeBotForm;
 async function loadPublish() {
   $("#pubError").textContent = "";
   const btn = $("#pubRefresh");
@@ -2491,13 +2519,15 @@ async function loadBots() {
       const item = document.createElement("div"); item.className = "bot-item";
       const name = document.createElement("strong"); name.textContent = bot.streamer;
       const details = document.createElement("small"); details.textContent = `@${bot.username} · private chat ${bot.chat_id}`;
+      const update = Object.assign(document.createElement("button"), {type:"button", textContent:"Update"});
+      update.onclick = () => openBotForm(bot);
       const remove = Object.assign(document.createElement("button"), {type:"button", className:"quiet-danger", textContent:"Remove"});
       remove.onclick = async () => {
         if (!await confirmBox(`Remove the bot for ${bot.streamer}?`, "Future clips from this streamer will need another bot route. Finished clips and past Telegram messages stay as they are.", "Remove bot")) return;
         try {await botRequest("delete", {streamer:bot.streamer});await loadBots();await loadPublish();}
         catch(error) {$("#botMsg").textContent = error.message;}
       };
-      item.append(name, details, remove); list.append(item);
+      item.append(name, details, update, remove); list.append(item);
     }
     for (const streamer of data.streamers || []) {
       const button = Object.assign(document.createElement("button"), {type:"button", textContent:streamer});
@@ -2528,6 +2558,7 @@ $("#botSave").onclick = async () => {
       token:$("#botToken").value.trim(), chat_id:$("#botChatId").value.trim()});
     $("#botToken").value = "";
     $("#botMsg").textContent = `Saved @${data.bot.username} for ${data.bot.streamer}. You won't need to enter its token again.`;
+    closeBotForm();
     await loadBots(); await loadPublish();
   } catch(error) {$("#botMsg").textContent = error.message;}
   finally {button.disabled = false;}

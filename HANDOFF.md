@@ -23,6 +23,12 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Bot form visibility (2026-12-03):** The user has registered the Windah
+  bot and wants the large Add or update form shown only on demand. Send clips
+  now shows saved bots and an Add bot button by default. Each saved bot has
+  an Update button that opens the form with streamer and chat ID filled; the
+  token must be entered again to replace a route. Saving or Cancel collapses
+  the form. The registration token remains outside the repo.
 - **Telegram bot panel styling (2026-12-03):** Refined the Send clips bot
   manager after the user's screenshot: separated the three setup steps,
   aligned the streamer and token fields, placed Find my ID beside the chat
@@ -41,9 +47,8 @@ isolated temporary clips library.
   in browser storage and labels YouTube/TikTok posting details; it is not bot
   routing. Setup itself sends no clips. Python syntax and isolated fake-token
   tests pass. The running local backend may be stale; ask the user to reopen
-  Clipping Studio. No real bot has been registered through this new panel.
-  The current Windah token is unavailable to Codex; the user can enter it in
-  the panel. The private website bot manager remains future work after secure
+  Clipping Studio. The user has since registered the Windah bot through the
+  panel. The private website bot manager remains future work after secure
   cloud auth and PC sync are available.
 - **Active cloud migration work (2026-12-03):** Added a Supabase
   metadata store and guarded import for clip rows, saved edits/timestamps,
@@ -181,6 +186,8 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- The registered bot list now stays visible while the add/update form starts
+  collapsed; Add bot and per-route Update open it explicitly.
 - Refined the Telegram bot form layout for desktop and phone widths and fixed
   its password input's inconsistent browser styling.
 - Added the local Telegram bot manager, guarded API, and DPAPI-backed registry.
