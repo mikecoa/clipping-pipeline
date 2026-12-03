@@ -1,0 +1,5 @@
+# Vercel uploads only the companion site.
+/*
+!/public
+!/api
+!/vercel.json
