@@ -230,6 +230,9 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Cloud clip rows carry `on_pc` ("1"/"0"), refreshed on every cloud clips
+  write and when the library loads; the companion site hides `on_pc == "0"`
+  rows (clips whose MP4 was deleted), matching the local library.
 - The Supabase importer now preserves the account registry alongside set
   profiles; an isolated regression test covers this.
 - Matched the Send clips breadcrumb root to its folder tree and kept long
