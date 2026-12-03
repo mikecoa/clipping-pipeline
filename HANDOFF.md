@@ -32,9 +32,21 @@ isolated temporary clips library.
   without being displayed), and `SUPABASE_OWNER_ID`. Import applied and
   verified: clips 61, edits 3, accounts 2 (incl. `_social_accounts`),
   discover 1; calendar/stats/links empty. Local CSV/JSON kept as backup.
-  Clipping Studio must be restarted to switch to Supabase. Next: Vercel project
-  for `public/` with `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon key only) and
-  the klipmoment.fyi domain, then test magic-link sign-in.
+  Clipping Studio must be restarted to switch to Supabase.
+- **Companion site live (2026-12-03):** Vercel project `klipmoment`
+  (team mikecoas-projects) serves `public/` + `api/config.js` at
+  https://klipmoment.fyi and https://klipmoment.vercel.app. Deployed with the
+  Vercel CLI (`npx.cmd vercel@latest deploy --prod`, logged in on this PC);
+  `.vercelignore` uploads only `public/`, `api/`, `vercel.json`, and
+  `vercel.json` sets `framework: null` (otherwise Vercel detects Python). The
+  Vercel GitHub app is installed on this repo only. Vercel env holds only
+  `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Production + Preview). Anon REST
+  reads of `app_records` are refused (401). Supabase redirect allow-list has
+  both site URLs. Terms/Privacy moved from the Cloudflare Pages project
+  `klipmoment` into `public/` (same /terms, /privacy URLs; privacy now
+  mentions Supabase). Cloudflare DNS: apex `A 216.198.79.1` DNS-only (Pages
+  custom domain removed); `postiz` tunnel and TikTok TXT untouched.
+  Next: user tests magic-link sign-in and restarts Clipping Studio.
 - **Send clips folder navigation consistency (2026-12-03):** The breadcrumb
   now calls its root "All clips", matching the folder tree. It stays on one
   line and truncates long folder names with a tooltip for the full name, so
