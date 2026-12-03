@@ -765,12 +765,15 @@
   .tree .count { flex: none; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tree .count .done { color: var(--ok); }
   .pub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
-  .crumbs { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: .875rem; min-width: 0; }
+  .crumbs { flex: 1 1 260px; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
+            font-size: .875rem; min-width: 0; overflow: hidden; white-space: nowrap; }
   .crumbs button { min-height: 32px; padding: 2px 8px; border: 0; border-radius: 8px; background: none;
-                   color: var(--accent); font: inherit; cursor: pointer; }
+                   color: var(--accent); font: inherit; cursor: pointer; flex: 0 1 auto; min-width: 0;
+                   max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
   .crumbs button:hover { background: var(--surface-2); }
-  .crumbs [aria-current=page] { padding: 2px 8px; font-weight: 650; color: var(--text); }
-  .crumbs .sep { color: var(--muted); }
+  .crumbs [aria-current=page] { flex: 1 1 auto; min-width: 80px; padding: 2px 8px;
+                               overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--text); }
+  .crumbs .sep { flex: none; color: var(--muted); }
   .search { position: relative; flex: 0 1 240px; display: flex; align-items: center; }
   .search > svg.i { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
   .search input { width: 100%; min-height: 38px; padding: 6px 36px 6px 34px; }
@@ -2976,15 +2979,17 @@ function renderCrumbs() {
   const nav = $("#pubCrumbs");
   nav.innerHTML = "";
   const parts = pubPath.split("/").filter(Boolean);
-  const crumbs = [["Clipping", ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])];
+  const crumbs = [["All clips", ""], ...parts.map((p, i) => [p, parts.slice(0, i + 1).join("/")])];
   crumbs.forEach(([name, path], i) => {
     if (i) nav.append(Object.assign(document.createElement("span"), { className: "sep", textContent: "›", ariaHidden: "true" }));
     if (i === crumbs.length - 1) {
       const cur = Object.assign(document.createElement("span"), { textContent: name });
       cur.setAttribute("aria-current", "page");
+      cur.title = name;
       nav.append(cur);
     } else {
       const b = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+      b.title = name;
       b.onclick = () => openFolder(path);
       nav.append(b);
     }

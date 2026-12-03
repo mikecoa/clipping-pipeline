@@ -23,6 +23,10 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Send clips folder navigation consistency (2026-12-03):** The breadcrumb
+  now calls its root "All clips", matching the folder tree. It stays on one
+  line and truncates long folder names with a tooltip for the full name, so
+  video titles no longer jump to a second breadcrumb row at narrower widths.
 - **Accounts and set profiles for Telegram (2026-12-03):** Send clips now
   places Accounts and Set profiles panels above Telegram bots. Accounts
   register YouTube/TikTok posting labels, saved in the existing accounts
@@ -202,6 +206,8 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Matched the Send clips breadcrumb root to its folder tree and kept long
+  paths on one line with ellipsis.
 - Added account registration and profile assignment above the saved bot list.
   Removed the free-text posting label from Send clips; profile selection is
   required by the UI and server for manual Telegram sends.
