@@ -34,8 +34,11 @@ isolated temporary clips library.
   Added a local upload-link flow and public YouTube statistics refresh;
   TikTok statistics still need approved API access. Local tests and syntax
   checks pass. The user has a Vercel account but no Supabase project yet;
-  neither CLI is signed in here. The user needs to create a Supabase account
-  and private Telegram bot. No migration, deployment, or Telegram send occurred.
+  neither CLI is signed in here. The user still needs a Supabase account.
+  A Windah private Telegram bot was created, and its private chat ID was found
+  with `getUpdates`. The user still needs to enter the current bot token,
+  streamer route, and chat ID in local `.env`; none are stored in this repo.
+  No migration, deployment, or Telegram send occurred.
   Do not add credentials to the repo or send real clips during setup.
 - The user also requested a UI pass across every page, especially the Send
   clips rows and Performance form shown in screenshots. The local UI now uses a
@@ -149,6 +152,12 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- On 2026-12-03, the Windah bot's current token was validated with `getMe`
+  and a fresh private message exposed the user's chat ID through `getUpdates`.
+  No bot message was sent and no credential or chat ID was saved to the repo.
+  A token-shaped value briefly entered an uncommitted README example; it was
+  removed and verified absent from the committed version. If it was real,
+  rotate it in BotFather.
 - The 2026-12-03 work adds `pipeline/cloud_store.py`,
   `pipeline/migrate_supabase.py`, `pipeline/channel_analytics.py`,
   `supabase/schema.sql`, the Vercel site, and local app changes. Four
