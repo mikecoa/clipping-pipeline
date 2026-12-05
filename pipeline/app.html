@@ -2648,34 +2648,29 @@ function showEdge(row, res) {
 }
 $("#addAllMoments").onclick = () => moments.forEach(addMoment);
 
-// collapse / expand Top moments; remembered in this browser
+// Top moments, Moments from captions, Chat spikes and Tagged in comments start
+// collapsed (on opening the app and for every new video); click a title to open it
 function setMomentsOpen(open) {
-  $("#momentsToggle").setAttribute("aria-expanded", open);
+  $("#momentsToggle").setAttribute("aria-expanded", String(open));
   $("#momentList").hidden = !open;
-  try { localStorage.setItem("momentsOpen", open ? "1" : "0"); } catch {}
 }
 $("#momentsToggle").onclick = () =>
   setMomentsOpen($("#momentsToggle").getAttribute("aria-expanded") !== "true");
-try { if (localStorage.getItem("momentsOpen") === "0") setMomentsOpen(false); } catch {}
-
-// collapse / expand Moments from captions, Chat spikes and Tagged in comments; remembered too
 function setPanelOpen(panel, open) {
   panel.classList.toggle("folded", !open);
   panel.querySelector(".fold").setAttribute("aria-expanded", String(open));
-  let shut = [];
-  try { shut = JSON.parse(localStorage.getItem("foldedPanels") || "[]"); } catch {}
-  shut = shut.filter((id) => id !== panel.id).concat(open ? [] : [panel.id]);
-  try { localStorage.setItem("foldedPanels", JSON.stringify(shut)); } catch {}
 }
 document.querySelectorAll(".moments.scored").forEach((panel) => {
   panel.querySelector(".fold").onclick = () => setPanelOpen(panel, panel.classList.contains("folded"));
   // starting a scan opens its panel so the progress shows
   panel.querySelector(".scored-tools > button.small-btn")?.addEventListener("click", () => setPanelOpen(panel, true));
 });
-try { JSON.parse(localStorage.getItem("foldedPanels") || "[]").forEach((id) => {
-  const panel = document.getElementById(id);
-  if (panel) { panel.classList.add("folded"); panel.querySelector(".fold")?.setAttribute("aria-expanded", "false"); }
-}); } catch {}
+function foldMomentPanels() {
+  setMomentsOpen(false);
+  document.querySelectorAll(".moments.scored").forEach((panel) => setPanelOpen(panel, false));
+}
+foldMomentPanels();
+try { localStorage.removeItem("momentsOpen"); localStorage.removeItem("foldedPanels"); } catch {}  // old remembered state
 
 // --- your work in progress survives a reload ------------------------------------
 // The video, the mode, every range (times, AI, Join, title, title options) and the
@@ -3185,7 +3180,7 @@ $("#load").onclick = async () => {
     }
     showMoments(d.has_peaks ? d.peaks : []);
     scoredFor(d.id);
-    chatFor(d.id); commentsFor(d.id);
+    chatFor(d.id); commentsFor(d.id); foldMomentPanels();
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server

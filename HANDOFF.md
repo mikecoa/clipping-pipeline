@@ -239,9 +239,9 @@ isolated temporary clips library.
   in work/_comments/<id>.json; endpoints /api/comments/{start,status}; Pick
   times panel "Tagged in comments" (#commentPanel). Works on Windah's
   streams (QSPPyA1736U: 89 of 600 comments tag a time; top = 7:10).
-  The three scan panels (captions, chat, comments) fold via a chevron like
-  Top moments; folded ids live in localStorage "foldedPanels", and pressing a
-  panel's scan button opens it. Every row in Top moments and the three scan
+  Top moments and the three scan panels (captions, chat, comments) start
+  collapsed on app open and on every video load (foldMomentPanels); click a
+  title to open one, and pressing a panel's scan button opens it. Every row in Top moments and the three scan
   lists has a ▶ (rowActions/syncPlaying): plays just that part in the player
   (scrolls it into view), turns into ■ while playing, back to ▶ when paused.
 - Chat spikes, Telegram buttons, compilations (2026-12-05):
