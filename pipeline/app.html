@@ -335,6 +335,7 @@
                 gap: 12px; padding: 6px 6px 6px 14px; border-top: 1px solid var(--line); }
   .moments .rank { font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
   .moments .when { font-variant-numeric: tabular-nums; }
+  .moments .when .span-t, .moments .when small { white-space: nowrap; }
   .moments .when small { color: var(--muted); font-size: .8125rem; margin-left: 6px; }
   .heat { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
   .heat > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
@@ -345,10 +346,17 @@
   .earlier ul { margin: 6px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
   .earlier li { font-variant-numeric: tabular-nums; }
   .moments .done-tag { margin-left: 6px; font-size: .75rem; font-weight: 650; color: var(--muted); }
-  .moments li.added button { color: var(--ok); border-color: transparent; background: transparent; }
+  .moments li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
+  .row-actions { display: flex; align-items: center; gap: 6px; }
+  .moments li button.play-part { width: 36px; padding: 0; justify-content: center; flex: none; }
+  .moments li button.play-part svg.i { width: 14px; height: 14px; }
+  .moments li.playing { background: var(--accent-soft); }
+  .moments li.playing button.play-part { border-color: var(--accent); color: var(--accent); }
   @media (max-width: 520px) {
     .moments li { grid-template-columns: 2em minmax(0, 1fr) auto; }
     .moments .heat { grid-column: 2; grid-row: 2; }
+    #momentList li > .when { grid-column: 2 / 4; }
+    #momentList li > .row-actions { grid-column: 3; grid-row: 2; }
   }
 
   .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -1188,7 +1196,7 @@
   .sub-scores em { font-style: normal; color: var(--text); opacity: .8; }
   @media (max-width: 520px) {
     :is(#scoredList, #chatList, #commentList) li { grid-template-columns: 52px minmax(0, 1fr); }
-    :is(#scoredList, #chatList, #commentList) button.add { grid-column: 2; justify-self: start; }
+    :is(#scoredList, #chatList, #commentList) .row-actions { grid-column: 2; justify-self: start; }
   }
   /* sentence-edge check on each range */
   .range .edge { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
@@ -2142,6 +2150,7 @@ function playRange(start, end) {
 }
 function playRanges(ranges) {
   if (!playerReady || !ranges.length) return;
+  playingKey = "";  // a list row sets its own key right after
   // armed once playback is inside the range: the seek takes a moment, and until
   // then the player still reports the old position
   preview = { ranges, index: 0, start: ranges[0].start, end: ranges[0].end,
@@ -2224,6 +2233,44 @@ function showEarlier(info) {
   });
 }
 
+// ▶ beside Add: play just that part in the player above (it stops at the end); press again to stop
+let playingKey = "";
+function rowActions(li, start, end, onAdd) {
+  const box = Object.assign(document.createElement("span"), { className: "row-actions" });
+  const play = Object.assign(document.createElement("button"), { type: "button", className: "play-part ghost",
+    title: "Play this part", innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-play"/></svg>' });
+  play.setAttribute("aria-label", `Play ${fmt(start)} to ${fmt(end)}`);
+  play.onclick = () => {
+    if (!playerReady) return;
+    const key = `${start}-${end}`;
+    if (li.classList.contains("playing")) { player.pauseVideo(); preview = null; syncPlaying(); return; }
+    const box = document.getElementById("player")?.getBoundingClientRect();
+    if (box && (box.bottom < 60 || box.top > innerHeight - 60))  // the player is off screen: bring it in
+      document.getElementById("player").scrollIntoView({ behavior: "smooth", block: "center" });
+    playRange(start, end);
+    playingKey = key;
+    syncPlaying();
+  };
+  li.dataset.play = `${start}-${end}`;
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
+  add.onclick = onAdd;
+  box.append(play, add);
+  return box;
+}
+function syncPlaying() {
+  // paused in the player: show ▶ again (pressing it starts the part over)
+  const key = preview && playerReady && player.getPlayerState?.() !== 2 ? playingKey : "";
+  document.querySelectorAll("li[data-play]").forEach((li) => {
+    const on = li.dataset.play === key;
+    if (li.classList.contains("playing") === on) return;
+    li.classList.toggle("playing", on);
+    const b = li.querySelector("button.play-part");
+    b.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${on ? "stop" : "play"}"/></svg>`;
+    b.title = on ? "Stop" : "Play this part";
+  });
+}
+setInterval(syncPlaying, 300);  // the part ends, or you play something else
+
 function showMoments(list) {
   moments = list;
   $("#moments").hidden = !list.length;
@@ -2235,10 +2282,10 @@ function showMoments(list) {
     li.dataset.key = momentKey(p);
     const len = Math.round(p.clip_end - p.clip_start);
     li.innerHTML = `<span class="rank">${i + 1}</span>
-      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}${clippedBefore(p) ? '<span class="done-tag" title="A clip you already have overlaps this moment">Clipped before</span>' : ""}</span>
+      <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}"><span class="span-t">${fmt(p.clip_start)}–${fmt(p.clip_end)}</span><small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}${clippedBefore(p) ? '<span class="done-tag" title="A clip you already have overlaps this moment">Clipped before</span>' : ""}</span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
-      <button type="button" class="add"></button>`;
-    li.querySelector("button.add").onclick = () => addMoment(p);
+      <span class="row-actions"></span>`;
+    li.querySelector(".row-actions").replaceWith(rowActions(li, p.clip_start, p.clip_end, () => addMoment(p)));
     $("#momentList").append(li);
   });
   syncMoments();
@@ -2310,7 +2357,7 @@ function renderScored() {
     const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
     const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
       textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: "Play this moment in the player above" });
-    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    when.onclick = () => li.querySelector("button.play-part")?.click();
     meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s` }));
     if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
     else meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
@@ -2328,9 +2375,7 @@ function renderScored() {
     });
     if (m.reason) bars.append(Object.assign(document.createElement("em"), { textContent: m.reason }));
     body.append(bars);
-    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
-    add.onclick = () => addScored(m);
-    li.append(scoreRing(m.score), body, add);
+    li.append(scoreRing(m.score), body, rowActions(li, m.start, m.end, () => addScored(m)));
     list.append(li);
   });
   if (all.length && !shown.length) list.append(Object.assign(document.createElement("li"), { className: "scored-empty",
@@ -2420,7 +2465,7 @@ function renderChat() {
     const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
     const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
       textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: `Chat peaks at ${fmt(m.peak)}. Play it in the player above` });
-    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    when.onclick = () => li.querySelector("button.play-part")?.click();
     meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s · ${m.per_min} msgs/min` }));
     if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
     else if (m.start_ok === false || m.end_ok === false) meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
@@ -2430,9 +2475,7 @@ function renderChat() {
     if ((m.said || []).length) body.append(Object.assign(document.createElement("q"), { className: "quote",
       // YouTube's own emotes come as :face-blue-smiling:; show them as words
       textContent: `Chat: ${m.said.map((w) => w.replace(/:([\w-]+):/g, (_, n) => n.replace(/-/g, " "))).join(" · ")}` }));
-    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
-    add.onclick = () => addScored(m);
-    li.append(scoreRing(m.score), body, add);
+    li.append(scoreRing(m.score), body, rowActions(li, m.start, m.end, () => addScored(m)));
     list.append(li);
   });
   syncMoments();
@@ -2499,7 +2542,7 @@ function renderComments() {
     const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
     const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
       textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: `Viewers tagged ${fmt(m.tag)}. Play it in the player above` });
-    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    when.onclick = () => li.querySelector("button.play-part")?.click();
     const people = m.comments === 1 ? "1 comment" : `${m.comments} comments`;
     meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s · ${people} · ${m.likes.toLocaleString()} likes` }));
     if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
@@ -2508,9 +2551,7 @@ function renderComments() {
       meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
     body.append(meta);
     if (m.quote) body.append(Object.assign(document.createElement("q"), { className: "quote", textContent: m.quote }));
-    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
-    add.onclick = () => addScored(m);
-    li.append(scoreRing(m.score), body, add);
+    li.append(scoreRing(m.score), body, rowActions(li, m.start, m.end, () => addScored(m)));
     list.append(li);
   });
   syncMoments();
