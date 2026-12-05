@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pipeline import chat, combine, posting_calendar, telegram_buttons
+from pipeline import chat, combine, comments, posting_calendar, telegram_buttons
 
 
 def line(ms, text=None, emoji=None):
@@ -41,6 +41,29 @@ class ChatSpikeTests(unittest.TestCase):
 
     def test_filler_words_are_left_out(self):
         self.assertEqual(chat._tokens("di sini aja WKWKWKWK 😂"), ["sini", "wkwkwk", "😂"])
+
+
+class CommentTagTests(unittest.TestCase):
+    def test_times_in_a_comment_are_read_with_their_words(self):
+        self.assertEqual(comments.stamps("7:10 nih buat klip 😂"), [(430.0, "nih buat klip 😂")])
+        self.assertEqual(comments.stamps("1:02:33 fail - 2:05 intro"), [(3753.0, "fail"), (125.0, "intro")])
+        self.assertEqual(comments.stamps("lucu banget 7:10"), [(430.0, "lucu banget")])
+        self.assertEqual(comments.stamps("skor 3:1 jam 12:345 99:99"), [])
+        self.assertEqual(comments.stamps("9:00 later", duration=300), [])
+
+    def test_liked_tags_close_together_are_one_moment(self):
+        got = comments.moments([
+            {"text": "7:10 nih buat klip 😂", "like_count": 371},
+            {"text": "7:12 wkwk", "like_count": 3},
+            {"text": "25:30 karet", "like_count": 20},
+            {"text": "0:10 a 1:00 b 2:00 c 3:00 d", "like_count": 0, "author_is_uploader": True},
+        ], duration=3600)
+        self.assertEqual(len(got), 2)
+        top = got[0]
+        self.assertEqual((top["tag"], top["comments"], top["likes"], top["score"]), (430.0, 2, 374, 1.0))
+        self.assertEqual((top["start"], top["end"]), (430 - comments.LEAD, 430 + comments.TAIL))
+        self.assertEqual(top["quote"], "nih buat klip 😂")
+        self.assertLess(got[1]["score"], 1)
 
 
 class ButtonTests(unittest.TestCase):

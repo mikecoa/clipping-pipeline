@@ -1064,6 +1064,12 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[\w-]{6,20}", vid):
                 return self._json({"error": "Bad video id"}, 400)
             self._json(CHAT.status(vid))
+        elif u.path == "/api/comments/status":
+            from .comments import COMMENTS
+            vid = q.get("id", [""])[0]
+            if not re.fullmatch(r"[\w-]{6,20}", vid):
+                return self._json({"error": "Bad video id"}, 400)
+            self._json(COMMENTS.status(vid))
         elif u.path == "/api/cover/img":
             self._cover_img(q.get("clip_id", [""])[0], q.get("k", [""])[0])
         else:
@@ -1201,6 +1207,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "Load a YouTube link first."}, 400)
             try:
                 self._json({"id": CHAT.start(url)})
+            except (RuntimeError, ValueError) as e:
+                self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/comments/start":
+            from .comments import COMMENTS
+            url = str(self._body().get("url") or "").strip()
+            if not re.match(r"https?://", url):
+                return self._json({"error": "Load a YouTube link first."}, 400)
+            try:
+                self._json({"id": COMMENTS.start(url)})
             except (RuntimeError, ValueError) as e:
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path.startswith("/api/moments/"):

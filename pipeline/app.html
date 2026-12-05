@@ -1156,14 +1156,14 @@
                                 transition: width 600ms var(--ease-move); }
   .scored-progress .hint { flex: 1; min-width: 0; }
   .scored-progress .bar.indeterminate > div { width: 35%; animation: step-run 1.4s var(--ease-move) infinite; }
-  :is(#scoredList, #chatList) { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
-  :is(#scoredList, #chatList) li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  :is(#scoredList, #chatList, #commentList) { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  :is(#scoredList, #chatList, #commentList) li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
                    padding: 10px 8px 10px 14px; border-top: 1px solid var(--line);
                    animation: rise-in var(--t-card) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
-  :is(#scoredList, #chatList) li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
-  :is(#scoredList, #chatList) li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
-  :is(#scoredList, #chatList) li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
-  :is(#scoredList, #chatList) button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
+  :is(#scoredList, #chatList, #commentList) li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
+  :is(#scoredList, #chatList, #commentList) li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  :is(#scoredList, #chatList, #commentList) li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
+  :is(#scoredList, #chatList, #commentList) button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
   .score-ring { --p: 0%; position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
                 background: conic-gradient(var(--ring) var(--p), var(--surface-2) 0);
                 animation: ring-in 700ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms + 80ms); }
@@ -1186,8 +1186,8 @@
                          transform-origin: left; animation: grow-x 600ms var(--ease-out) backwards; animation-delay: 150ms; }
   .sub-scores em { font-style: normal; color: var(--text); opacity: .8; }
   @media (max-width: 520px) {
-    :is(#scoredList, #chatList) li { grid-template-columns: 52px minmax(0, 1fr); }
-    :is(#scoredList, #chatList) button.add { grid-column: 2; justify-self: start; }
+    :is(#scoredList, #chatList, #commentList) li { grid-template-columns: 52px minmax(0, 1fr); }
+    :is(#scoredList, #chatList, #commentList) button.add { grid-column: 2; justify-self: start; }
   }
   /* sentence-edge check on each range */
   .range .edge { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
@@ -1473,6 +1473,20 @@
               <span class="hint" aria-live="polite"></span>
             </div>
             <ol id="chatList"></ol>
+          </div>
+          <div class="moments scored" id="commentPanel">
+            <div class="moments-head">
+              <h3>Tagged in comments <span class="hint" id="commentCount"></span></h3>
+              <div class="scored-tools">
+                <button type="button" id="commentGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Read comments</span></button>
+              </div>
+            </div>
+            <p id="commentNote" class="hint scored-note">Times viewers wrote in the comments, like “7:10 nih buat klip 😂”, ranked by likes.</p>
+            <div id="commentProgress" class="scored-progress" hidden>
+              <div class="bar indeterminate" aria-hidden="true"><div></div></div>
+              <span class="hint" aria-live="polite"></span>
+            </div>
+            <ol id="commentList"></ol>
           </div>
           <div id="ranges"></div>
           <div class="range-tools">
@@ -2223,7 +2237,7 @@ function showMoments(list) {
 function syncMoments() {
   const have = rangeKeys();
   let left = 0;
-  document.querySelectorAll("#momentList li, #scoredList li, #chatList li").forEach((li) => {
+  document.querySelectorAll("#momentList li, #scoredList li, #chatList li, #commentList li").forEach((li) => {
     const added = have.has(li.dataset.key);
     li.classList.toggle("added", added);
     const b = li.querySelector("button.add");
@@ -2457,6 +2471,84 @@ $("#chatGo").onclick = async () => {
   }
 };
 showChatState({ state: "idle", moments: [] });
+
+// --- moments viewers tagged with a time in the comments ("7:10 nih buat klip") ---
+const tagged = { vid: "", moments: [], state: "idle", timer: null, read: 0, count: 0 };
+function renderComments() {
+  const list = $("#commentList");
+  list.innerHTML = "";
+  const all = tagged.moments;
+  $("#commentCount").textContent = all.length ? `(${all.length}, most liked first)` : "";
+  all.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = `${fmt(m.start)}-${fmt(m.end)}`;
+    li.style.setProperty("--i", Math.min(i, 12));
+    const body = Object.assign(document.createElement("div"), { className: "scored-body" });
+    body.append(Object.assign(document.createElement("strong"), {
+      textContent: `💬 Tagged at ${fmt(m.tag)}` }));
+    const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
+    const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
+      textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: `Viewers tagged ${fmt(m.tag)}. Play it in the player above` });
+    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    const people = m.comments === 1 ? "1 comment" : `${m.comments} comments`;
+    meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s · ${people} · ${m.likes.toLocaleString()} likes` }));
+    if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
+    else meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
+    if (clippedBefore({ ai: false, clip_start: m.start, clip_end: m.end }))
+      meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
+    body.append(meta);
+    if (m.quote) body.append(Object.assign(document.createElement("q"), { className: "quote", textContent: m.quote }));
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
+    add.onclick = () => addScored(m);
+    li.append(scoreRing(m.score), body, add);
+    list.append(li);
+  });
+  syncMoments();
+}
+function showCommentState(d) {
+  Object.assign(tagged, { state: d.state, moments: d.moments || [], read: d.read || 0, count: d.tagged || 0 });
+  const running = d.state === "running", ready = ["saved", "done"].includes(d.state);
+  $("#commentProgress").hidden = !running;
+  if (running) $("#commentProgress span").textContent = "Reading the top comments… (about 15 s)";
+  $("#commentGo").disabled = running || !tagged.vid;
+  $("#commentGo span").textContent = ready ? "Read again" : "Read comments";
+  $("#commentNote").classList.toggle("err", d.state === "failed");
+  $("#commentNote").hidden = running;
+  if (d.state === "failed") $("#commentNote").textContent = d.error;
+  else if (ready && !tagged.moments.length) $("#commentNote").textContent = `None of the ${tagged.read} top comments tag a time yet. Try again in a few days.`;
+  else if (ready) $("#commentNote").textContent = `${tagged.count} of the ${tagged.read} top comments tag a time. Read again later to catch new ones.`;
+  else $("#commentNote").textContent = tagged.vid ? "Times viewers wrote in the comments, like “7:10 nih buat klip 😂”, ranked by likes. Only the comments are read, not the video."
+    : "Load a video above, then read its comments to find the times viewers tagged.";
+  renderComments();
+}
+async function pollComments() {
+  clearTimeout(tagged.timer);
+  if (!tagged.vid) return;
+  let d;
+  try { d = await (await fetch("/api/comments/status?id=" + encodeURIComponent(tagged.vid))).json(); }
+  catch { tagged.timer = setTimeout(pollComments, 4000); return; }
+  if (d.error && !d.state) return;
+  showCommentState(d);
+  if (d.state === "running") tagged.timer = setTimeout(pollComments, 1500);
+}
+function commentsFor(videoId) {
+  tagged.vid = videoId || "";
+  showCommentState({ state: "idle", moments: [] });
+  if (videoId) pollComments();
+}
+$("#commentGo").onclick = async () => {
+  $("#commentGo").disabled = true;
+  try {
+    const d = await (await fetch("/api/comments/start", { method: "POST", body: JSON.stringify({ url: $("#url").value.trim() }) })).json();
+    if (d.error) throw new Error(d.error);
+    tagged.vid = d.id;
+    showCommentState({ state: "running", moments: [] });
+    pollComments();
+  } catch (e) {
+    showCommentState({ state: "failed", error: e instanceof TypeError ? "The app isn't running." : e.message, moments: [] });
+  }
+};
+showCommentState({ state: "idle", moments: [] });
 
 // --- does each range start and end on a sentence break? (YouTube's word timings) ---
 var edgeTimer = null, edgeAsked = "";  // var: syncMoments may run before this line
@@ -2989,7 +3081,7 @@ $("#load").onclick = async () => {
   $("#earlier").hidden = true;
   showMoments([]);
   scoredFor("");
-  chatFor("");
+  chatFor(""); commentsFor("");
   $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
@@ -3023,7 +3115,7 @@ $("#load").onclick = async () => {
     }
     showMoments(d.has_peaks ? d.peaks : []);
     scoredFor(d.id);
-    chatFor(d.id);
+    chatFor(d.id); commentsFor(d.id);
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server

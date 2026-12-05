@@ -230,6 +230,15 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Comment timestamps (2026-12-05): `pipeline/comments.py` reads the top 600
+  YouTube comments (yt-dlp getcomments, no video; ~15 s) and turns times
+  viewers wrote ("7:10 nih buat klip") into moments: votes weighted by
+  1 + likes (split across a comment's times), clustered within 30 s, moment
+  = tag − 6 s to tag + 38 s, snapped to sentence breaks via `chat.snap`,
+  score on a log scale. The uploader's own chapter lists are ignored. Cached
+  in work/_comments/<id>.json; endpoints /api/comments/{start,status}; Pick
+  times panel "Tagged in comments" (#commentPanel). Works on Windah's
+  streams (QSPPyA1736U: 89 of 600 comments tag a time; top = 7:10).
 - Chat spikes, Telegram buttons, compilations (2026-12-05):
   - `pipeline/chat.py`: Pick times "Chat spikes" downloads only the YouTube
     chat replay (yt-dlp live_chat), weights laughs x2 / hype x1.5 per 10 s,
