@@ -230,6 +230,16 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Pick times "Recommended" and "Clipped by others" (2026-12-05):
+  "Clipped by others" (#otherPanel) reuses the Find clips page's clips-of-this-
+  video scan (/api/discover/from-source[-status], cached in
+  work/_discover/fromsource) with the clippers ticked for the video's channel.
+  "Recommended" (#recoPanel, top, starts open) lists parts that 2+ of the five
+  lists agree on: each caption/comment/others/chat moment is a seed, a list
+  agrees when one of its moments covers half of the shorter of the two (Top
+  moments only support, never seed), one row per part (seeds overlapping a
+  pick by 30% are dropped), ranked by lists agreeing then summed scores.
+  Re-rendered via queueReco() from syncMoments().
 - Comment timestamps (2026-12-05): `pipeline/comments.py` reads the top 600
   YouTube comments (yt-dlp getcomments, no video; ~15 s) and turns times
   viewers wrote ("7:10 nih buat klip") into moments: votes weighted by

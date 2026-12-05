@@ -1142,6 +1142,7 @@
   .pill.ok::before { content: "✓"; }
   .pill.warn { background: color-mix(in srgb, #e2a72e 18%, transparent); color: color-mix(in srgb, #e2a72e 70%, var(--text)); }
   .pill.warn::before { content: "⚠"; }
+  .pill.src { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes ring-in { from { --p: 0%; opacity: 0; transform: scale(.85); } }
   @property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
@@ -1165,14 +1166,14 @@
                                 transition: width 600ms var(--ease-move); }
   .scored-progress .hint { flex: 1; min-width: 0; }
   .scored-progress .bar.indeterminate > div { width: 35%; animation: step-run 1.4s var(--ease-move) infinite; }
-  :is(#scoredList, #chatList, #commentList) { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
-  :is(#scoredList, #chatList, #commentList) li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
                    padding: 10px 8px 10px 14px; border-top: 1px solid var(--line);
                    animation: rise-in var(--t-card) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
-  :is(#scoredList, #chatList, #commentList) li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
-  :is(#scoredList, #chatList, #commentList) li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
-  :is(#scoredList, #chatList, #commentList) li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
-  :is(#scoredList, #chatList, #commentList) button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
+  :is(#scoredList, #chatList, #commentList, #otherList, #recoList) button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
   .score-ring { --p: 0%; position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
                 background: conic-gradient(var(--ring) var(--p), var(--surface-2) 0);
                 animation: ring-in 700ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms + 80ms); }
@@ -1195,8 +1196,8 @@
                          transform-origin: left; animation: grow-x 600ms var(--ease-out) backwards; animation-delay: 150ms; }
   .sub-scores em { font-style: normal; color: var(--text); opacity: .8; }
   @media (max-width: 520px) {
-    :is(#scoredList, #chatList, #commentList) li { grid-template-columns: 52px minmax(0, 1fr); }
-    :is(#scoredList, #chatList, #commentList) .row-actions { grid-column: 2; justify-self: start; }
+    :is(#scoredList, #chatList, #commentList, #otherList, #recoList) li { grid-template-columns: 52px minmax(0, 1fr); }
+    :is(#scoredList, #chatList, #commentList, #otherList, #recoList) .row-actions { grid-column: 2; justify-self: start; }
   }
   /* sentence-edge check on each range */
   .range .edge { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
@@ -1436,6 +1437,17 @@
         <div class="pane" data-pane="ranges" hidden>
           <p class="hint">Each range becomes one clip. Type times like 1:47:36, or press the timer to use the
             player's time. With the sparkle on, the AI picks the best part of the range.</p>
+          <div class="moments scored" id="recoPanel">
+            <div class="moments-head">
+              <button type="button" class="moments-toggle ghost fold" aria-expanded="true" aria-controls="recoList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Recommended <span class="hint" id="recoCount"></span></h3>
+              </button>
+              <div class="scored-tools"></div>
+            </div>
+            <p id="recoNote" class="hint scored-note"></p>
+            <ol id="recoList"></ol>
+          </div>
           <div class="moments" id="moments" hidden>
             <div class="moments-head">
               <button id="momentsToggle" class="moments-toggle ghost" aria-expanded="true" aria-controls="momentList">
@@ -1505,6 +1517,23 @@
               <span class="hint" aria-live="polite"></span>
             </div>
             <ol id="commentList"></ol>
+          </div>
+          <div class="moments scored" id="otherPanel">
+            <div class="moments-head">
+              <button type="button" class="moments-toggle ghost fold" aria-expanded="true" aria-controls="otherList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Clipped by others <span class="hint" id="otherCount"></span></h3>
+              </button>
+              <div class="scored-tools">
+                <button type="button" id="otherGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Find clips</span></button>
+              </div>
+            </div>
+            <p id="otherNote" class="hint scored-note"></p>
+            <div id="otherProgress" class="scored-progress" hidden>
+              <div class="bar indeterminate" aria-hidden="true"><div></div></div>
+              <span class="hint" aria-live="polite"></span>
+            </div>
+            <ol id="otherList"></ol>
           </div>
           <div id="ranges"></div>
           <div class="range-tools">
@@ -2291,13 +2320,15 @@ function showMoments(list) {
   syncMoments();
 }
 
-function syncMoments() {
+function syncMoments(fromReco) {
+  if (!fromReco) queueReco();  // the lists or your ranges changed: recount Recommended
   const have = rangeKeys();
   let left = 0;
-  document.querySelectorAll("#momentList li, #scoredList li, #chatList li, #commentList li").forEach((li) => {
+  document.querySelectorAll("#momentList li, #scoredList li, #chatList li, #commentList li, #otherList li, #recoList li").forEach((li) => {
     const added = have.has(li.dataset.key);
     li.classList.toggle("added", added);
     const b = li.querySelector("button.add");
+    if (!b) return;
     b.textContent = added ? "Added" : "Add";
     b.disabled = added;
     if (!added && li.closest("#momentList")) left++;
@@ -2601,6 +2632,184 @@ $("#commentGo").onclick = async () => {
 };
 showCommentState({ state: "idle", moments: [] });
 
+// --- moments other clippers made clips of (the Find clips page's "clips of this video") ---
+const others = { vid: "", channel: "", moments: [], state: "idle", timer: null, checked: 0, clips: 0 };
+function othersClippers() {  // the clippers you ticked for this streamer on the Find clips page
+  const saved = find.settings.streamers || {};
+  const name = Object.keys(saved).find((n) => n.toLowerCase() === others.channel.toLowerCase());
+  return ((name && saved[name].clippers) || []).filter((c) => c.on).map((c) => c.url);
+}
+function othersMoments(d) {
+  const clips = Object.fromEntries((d.clips || []).map((c) => [c.id, c]));
+  const top = Math.max(...(d.moments || []).map((m) => m.views || 0), 1);
+  return (d.moments || []).slice(0, 30).map((m) => {
+    // the title of a clip of just this moment says what happens; a compilation's doesn't
+    const best = m.clip_ids.map((id) => clips[id]).filter(Boolean)
+      .sort((a, b) => ((a.parts || []).length > 2) - ((b.parts || []).length > 2) || (b.views || 0) - (a.views || 0))[0];
+    return { start: m.start, end: m.end, clips: m.clips, views: m.views || 0,
+             quote: reuseTitle(best?.title || ""), channel: best?.channel || "",
+             score: Math.round(100 * Math.log1p(m.views || 0) / Math.log1p(top)) / 100 };
+  });
+}
+function renderOthers() {
+  const list = $("#otherList");
+  list.innerHTML = "";
+  $("#otherCount").textContent = others.moments.length ? `(${others.moments.length}, most viewed first)` : "";
+  others.moments.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = `${fmt(m.start)}-${fmt(m.end)}`;
+    li.style.setProperty("--i", Math.min(i, 12));
+    const body = Object.assign(document.createElement("div"), { className: "scored-body" });
+    body.append(Object.assign(document.createElement("strong"), {
+      textContent: `✂️ ${m.clips === 1 ? "1 clip" : `${m.clips} clips`} of this part` }));
+    const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
+    const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
+      textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: "Play it in the player above" });
+    when.onclick = () => li.querySelector("button.play-part")?.click();
+    meta.append(when, Object.assign(document.createElement("small"), {
+      textContent: `${Math.round(m.end - m.start)} s · ${fNum(m.views)} views` }));
+    if (clippedBefore({ ai: false, clip_start: m.start, clip_end: m.end }))
+      meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
+    body.append(meta);
+    if (m.quote) body.append(Object.assign(document.createElement("q"), { className: "quote",
+      textContent: m.channel ? `${m.quote} (${m.channel})` : m.quote }));
+    li.append(scoreRing(m.score), body,
+      rowActions(li, m.start, m.end, () => addScored({ start: m.start, end: m.end, title: m.quote })));
+    list.append(li);
+  });
+  syncMoments();
+}
+function showOtherState(d) {
+  others.state = d.state;
+  if (d.state === "done") Object.assign(others, { moments: othersMoments(d), checked: d.checked || 0, clips: (d.clips || []).length });
+  else others.moments = [];
+  const running = d.state === "working";
+  $("#otherProgress").hidden = !running;
+  if (running) $("#otherProgress span").textContent = `Finding clips of this video: ${d.step || "starting"}… (a minute or two the first time)`;
+  $("#otherGo").disabled = running || !others.vid;
+  $("#otherGo span").textContent = d.state === "done" ? "Find again" : "Find clips";
+  $("#otherNote").classList.toggle("err", d.state === "error");
+  $("#otherNote").hidden = running;
+  if (d.state === "error") $("#otherNote").textContent = d.error;
+  else if (d.state === "busy") $("#otherNote").textContent = "The Find clips page is checking another video. Try again when it's done.";
+  else if (d.state === "done" && !others.moments.length) $("#otherNote").textContent = `No clips of this video found among ${others.checked} checked yet.`;
+  else if (d.state === "done") $("#otherNote").textContent = `Parts other clippers made ${others.clips} clips of (${others.checked} videos checked), the ones their clips got the most views with first.`;
+  else $("#otherNote").textContent = others.vid ? "Searches YouTube (and the clippers you ticked on the Find clips page) for clips made from this video, and shows which parts they used."
+    : "Load a video above, then find which parts of it other clippers already clipped.";
+  renderOthers();
+}
+async function pollOthers() {
+  clearTimeout(others.timer);
+  if (!others.vid) return;
+  const vid = others.vid;
+  let d;
+  try { d = await findApi("from-source-status", { video_id: vid }); }
+  catch { others.timer = setTimeout(pollOthers, 4000); return; }
+  if (vid !== others.vid) return;  // another video was loaded meanwhile
+  if (d.state === "none") d.state = "idle";
+  showOtherState(d);
+  if (d.state === "working") others.timer = setTimeout(pollOthers, 1500);
+}
+function othersFor(videoId, channel = "") {
+  clearTimeout(others.timer);
+  Object.assign(others, { vid: videoId || "", channel: channel || "" });
+  showOtherState({ state: "idle" });
+  if (videoId) pollOthers();
+}
+$("#otherGo").onclick = async () => {
+  $("#otherGo").disabled = true;
+  try {
+    const d = await findApi("from-source", { url: `https://www.youtube.com/watch?v=${others.vid}`,
+      refresh: others.state === "done", clippers: othersClippers() });
+    showOtherState(d.state === "done" ? d : { state: "working", step: d.step });
+    if (d.state !== "done") pollOthers();
+  } catch (e) {
+    showOtherState({ state: "error", error: e instanceof TypeError ? "The app isn't running." : e.message });
+  }
+};
+showOtherState({ state: "idle" });
+
+// --- Recommended: parts that two or more of the lists point at ---------------------
+// Every caption, comment, clipped-by-others and chat moment is checked against all the
+// lists (Top moments too); a list agrees when one of its moments covers at least half
+// of the shorter of the two. Each part is shown once, as its tightest moment.
+const RECO_LISTS = { peaks: "Most replayed", captions: "Captions", chat: "Chat", comments: "Comments", others: "Clipped by others" };
+var recoTimer = null;  // var: the lists call queueReco while the page starts
+function queueReco() { clearTimeout(recoTimer); recoTimer = setTimeout(renderReco, 60); }
+function recoItems() {
+  const top = Math.max(...moments.map((p) => p.score), 0.01);
+  return [
+    ...moments.map((p) => ({ list: "peaks", start: p.clip_start, end: p.clip_end, score: p.score / top })),
+    ...scored.moments.filter((m) => m.score >= scoreFloor).map((m) => ({ list: "captions", start: m.start, end: m.end,
+      score: m.score, title: m.title, start_ok: m.start_ok, end_ok: m.end_ok })),
+    ...tagged.moments.map((m) => ({ list: "comments", start: m.start, end: m.end, score: m.score, quote: m.quote,
+      start_ok: m.start_ok, end_ok: m.end_ok })),
+    ...others.moments.map((m) => ({ list: "others", start: m.start, end: m.end, score: m.score, quote: m.quote })),
+    ...chatSpikes.moments.map((m) => ({ list: "chat", start: m.start, end: m.end, score: m.score,
+      start_ok: m.start_ok, end_ok: m.end_ok })),
+  ];
+}
+function overlaps(a, b, share) {
+  const both = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+  return both > 0 && both >= share * Math.min(a.end - a.start, b.end - b.start);
+}
+function recommend(items) {
+  const order = ["captions", "comments", "others", "chat"];  // tightest, best cut moments first
+  const seeds = items.filter((it) => it.list !== "peaks").map((seed) => {
+    const agree = items.filter((it) => overlaps(seed, it, 0.5));
+    const lists = [...new Set(agree.map((it) => it.list))];
+    const weight = lists.reduce((sum, l) =>
+      sum + Math.max(...agree.filter((it) => it.list === l).map((it) => it.score || 0)), 0);
+    return { ...seed, lists, agree, weight };
+  }).filter((s) => s.lists.length >= 2)
+    .sort((a, b) => b.lists.length - a.lists.length || order.indexOf(a.list) - order.indexOf(b.list) || b.weight - a.weight);
+  const picks = [];
+  for (const s of seeds) if (!picks.some((p) => overlaps(p, s, 0.3))) picks.push(s);  // one row per part
+  return picks.sort((a, b) => b.lists.length - a.lists.length || b.weight - a.weight).slice(0, 20);
+}
+function renderReco() {
+  const list = $("#recoList");
+  list.innerHTML = "";
+  const items = recoItems();
+  const have = Object.keys(RECO_LISTS).filter((l) => items.some((it) => it.list === l));
+  const picks = have.length >= 2 ? recommend(items) : [];
+  $("#recoCount").textContent = picks.length ? `(${picks.length}, most agreed first)` : "";
+  const missing = Object.keys(RECO_LISTS).filter((l) => !have.includes(l)).map((l) => RECO_LISTS[l]);
+  const notRun = missing.length ? ` No results yet from: ${missing.join(", ")}.` : "";
+  $("#recoNote").textContent = have.length < 2
+    ? "Parts that two or more of the lists below agree on. Run at least two of them (Find moments, Read chat, Read comments, Find clips) to fill this."
+    : !picks.length ? `None of the lists agree on a part yet.${notRun}` : `Parts that two or more lists agree on.${notRun}`;
+  picks.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = `${fmt(m.start)}-${fmt(m.end)}`;
+    li.style.setProperty("--i", Math.min(i, 12));
+    const n = m.lists.length;
+    const ring = scoreRing(n / 5);
+    ring.querySelector("b").textContent = `${n}/5`;
+    ring.setAttribute("aria-label", `In ${n} of 5 lists`);
+    const title = m.title || m.agree.find((it) => it.title)?.title || "";
+    const quote = m.quote || m.agree.find((it) => it.quote)?.quote || "";
+    const body = Object.assign(document.createElement("div"), { className: "scored-body" });
+    body.append(Object.assign(document.createElement("strong"), { textContent: title || `⭐ In ${n} lists` }));
+    const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
+    const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
+      textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: "Play it in the player above" });
+    when.onclick = () => li.querySelector("button.play-part")?.click();
+    meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s` }));
+    Object.keys(RECO_LISTS).filter((l) => m.lists.includes(l)).forEach((l) =>
+      meta.append(Object.assign(document.createElement("span"), { className: "pill src", textContent: RECO_LISTS[l] })));
+    if (m.start_ok === false || m.end_ok === false)
+      meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
+    if (clippedBefore({ ai: false, clip_start: m.start, clip_end: m.end }))
+      meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
+    body.append(meta);
+    if (quote && quote !== title) body.append(Object.assign(document.createElement("q"), { className: "quote", textContent: quote }));
+    li.append(ring, body, rowActions(li, m.start, m.end, () => addScored({ start: m.start, end: m.end, title })));
+    list.append(li);
+  });
+  syncMoments(true);
+}
+
 // --- does each range start and end on a sentence break? (YouTube's word timings) ---
 var edgeTimer = null, edgeAsked = "";  // var: syncMoments may run before this line
 function checkEdgesSoon() {
@@ -2667,7 +2876,7 @@ document.querySelectorAll(".moments.scored").forEach((panel) => {
 });
 function foldMomentPanels() {
   setMomentsOpen(false);
-  document.querySelectorAll(".moments.scored").forEach((panel) => setPanelOpen(panel, false));
+  document.querySelectorAll(".moments.scored:not(#recoPanel)").forEach((panel) => setPanelOpen(panel, false));
 }
 foldMomentPanels();
 try { localStorage.removeItem("momentsOpen"); localStorage.removeItem("foldedPanels"); } catch {}  // old remembered state
@@ -3146,7 +3355,7 @@ $("#load").onclick = async () => {
   $("#earlier").hidden = true;
   showMoments([]);
   scoredFor("");
-  chatFor(""); commentsFor("");
+  chatFor(""); commentsFor(""); othersFor("");
   $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
@@ -3180,7 +3389,7 @@ $("#load").onclick = async () => {
     }
     showMoments(d.has_peaks ? d.peaks : []);
     scoredFor(d.id);
-    chatFor(d.id); commentsFor(d.id); foldMomentPanels();
+    chatFor(d.id); commentsFor(d.id); othersFor(d.id, d.channel); foldMomentPanels();
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server
