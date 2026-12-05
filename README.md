@@ -1,9 +1,9 @@
-# Clipping pipeline: yt-dlp → ClipsAI → Postiz
+# Clipping Studio: yt-dlp → ClipsAI → Telegram
 
 ```
 YouTube URL
    │  yt-dlp  (pipeline/fetch.py)
-   │    whole video, or --peaks N: only the N "Most replayed" moments
+   │    whole video, or --peaks N: only the N "Most replayed" moments, or exact ranges
    ▼
 work/<id>/source.mp4 + manifest.json
    │  ClipsAI (pipeline/clip.py)
@@ -17,14 +17,16 @@ work/<id>/clips/clip_XX_final.mp4
    │  export (pipeline/export.py)
    ▼
 Desktop/Clipping/<Channel>/<YYYY-MM-DD> <Video title>/<time> - <caption>.mp4 + .txt
-Desktop/Clipping/clips.csv      ← assign each clip to one of your accounts
-   │  Postiz API (pipeline/publish.py --sheet)
+Desktop/Clipping/clips.csv      (or Supabase, once migrated)
+   │  Send clips → Telegram bot (pipeline/telegram_delivery.py)
    ▼
-Drafts / scheduled posts on the right account's YouTube, TikTok and Instagram
+Your private Telegram chat: the MP4, its YouTube/TikTok text, and a reminder calendar.
+You upload to YouTube and TikTok yourself from your phone.
 ```
 
-Each stage can be re-run on its own and nothing is redone: downloads are tracked
-in `work/downloaded.txt`, clips in each `manifest.json`, posts in `clips.csv`.
+Nothing is posted automatically. Each stage can be re-run on its own and nothing is
+redone: downloads are tracked in `work/downloaded.txt`, clips in each `manifest.json`,
+deliveries in `work/telegram-receipts`.
 
 ## Setup — Windows (NVIDIA GPU, recommended)
 
@@ -48,6 +50,10 @@ Then fill in `.env` (see **Settings** below) and check everything:
 ```
 
 On Windows, use `.venv\Scripts\python` wherever the commands below say `python`.
+
+For AI titles, caption-scored moments and game detection, install
+[Ollama](https://ollama.com) and run `ollama pull gemma4:12b`. Everything else works
+without it.
 
 ### Windows troubleshooting
 - **`CUDA GPU (PyTorch)` FAIL**: a CPU-only torch got installed. Re-run the
@@ -118,61 +124,100 @@ Changing the model re-transcribes the next time a video is processed.
 - `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.
 - `CLIPPING_DIR`: where the library goes (default: your Desktop/Clipping; on
   Windows the real Desktop is found even when OneDrive has moved it).
-- `POSTIZ_API_KEY`: Postiz → Settings → Agents / Dev → API Key (older versions: Settings →
-  Developers). Only needed for publishing. For a self-hosted Postiz (Docker, port 4007) also set
-  `POSTIZ_URL=http://localhost:4007/api/public/v1`.
+- `OLLAMA_MODEL`: the local model for titles and moment scoring (default `gemma4:12b`).
+- `TELEGRAM_BUTTONS`: `1` (default) adds Posted / +1 day / Skip buttons to every clip the
+  bot sends; `0` turns them off. See **Telegram buttons**.
+- `YOUTUBE_API_KEY`: optional, for public YouTube view counts under **Performance**.
 
 ## App
 
-**Windows, everything at once:** double-click **`Start Clipping Studio.bat`** (or the
-"Clipping Studio" shortcut on the Desktop). It starts Docker Desktop (first clearing the
-leftover socket files that can make Docker crash on start), then your self-hosted Postiz
-(`docker compose up -d` in `%USERPROFILE%\postiz`, or `POSTIZ_DIR`), waits for it at
-http://localhost:4007, and opens the Clipping app. Keep its window open while you work;
-closing it stops the Clipping app, while Docker and Postiz run until you quit Docker Desktop.
-Without Docker or Postiz it just opens the Clipping app.
+**Windows:** double-click **`Start Clipping Studio.bat`** (or the "Clipping Studio"
+shortcut on the Desktop). It starts the Clipping app and opens it in your browser; if an
+older copy is still running it restarts it with the current code. Keep its window open
+while you work; closing it stops the app.
 
+On a Mac, double-click **`Clipping App.command`**, or run `python -m pipeline.app` anywhere.
+The page is only reachable from this computer (127.0.0.1:8765).
 
-Double-click **`Clipping App.bat`** (Windows) or **`Clipping App.command`** (Mac), or run
-`python -m pipeline.app`. It opens a page in your browser where you paste a URL and choose:
+The app has four tabs: **Clip a video**, **Find clips**, **Send clips** and **Performance**.
 
-- **Most replayed**: one clip from each of the top N moments
+### Clip a video
+
+Paste a YouTube link, press **Load**, and choose what to clip:
+
+- **Most replayed**: one clip from each of the top N "Most replayed" moments.
 - **Pick times**: exact start–end ranges, typed or marked with the timer button while the
   video plays (each range is one clip as is). Drag or use the arrows to arrange them: the
   joined video plays them in that order ("Sort by time" puts them back in video order).
-  The video's top "Most replayed" moments are listed there too; Add puts in a window
-  centred on the peak and as wide as it (where replays stay above half the peak),
-  between `MOMENT_MIN_SECONDS` (15) and `MOMENT_SECONDS` (60). YouTube splits every
-  video into 100 replay blocks, so that is only precise on short videos. When a peak
-  is wider than 60 s (long streams, where blocks are minutes long) the moment is added
-  with the AI button on: the whole replayed section is downloaded and the AI picks
-  the best sentence-bounded clip nearest the peak, like Most replayed. The button
-  works on any range; off means the range is clipped exactly. When joining, the link
-  button on each range chooses whether it goes in the joined video; every range is
-  saved as its own clip either way. Type a title under a range to show it over that clip's first
-  3 seconds (`TITLE_SECONDS`) and name the clip with it. **Suggest** fills in a title written by a free
-  local model ([Ollama](https://ollama.com), `ollama pull gemma4:12b`) from what YouTube's
-  captions say in that range; **Suggest titles** does every range without one. The play
-  button plays a range from its start and stops at its end. Top moments can be collapsed
-- **Whole video**: the N best segments of the full video
+  The sparkle button on a range lets the AI pick the best sentence-bounded part of it;
+  off means the range is clipped exactly. Type a title under a range to show it over the
+  clip's first 3 seconds (`TITLE_SECONDS`) and name the clip with it; **Suggest** writes
+  3 title options with Ollama from YouTube's captions. Each range shows whether it starts
+  and ends on a sentence break, with a **Snap** button to move it there.
+- **Whole video**: the N best segments of the full video.
 
-Tick **Give each clip an AI title (Ollama)** to have a free local model
-([Ollama](https://ollama.com), `ollama pull gemma4:12b`) write a title for every clip from
-its transcript while it's made, in any mode; it's shown over the clip's first 3 seconds and
-names the file. Ranges with a title you typed keep yours. `CLIP_TITLES=ollama` in `.env`
-ticks it by default. If Ollama isn't running, clips are made without a title.
+Pick times also lists suggested moments, in collapsible panels (they start collapsed).
+Every row has **▶** to play just that part in the player and **Add** to add it as a range:
 
-Tick **Also join the clips into one video** to get one more file of all the
-clips back to back, in the order they happen in the stream, with a short fade
-between clips (or choose straight cuts next to the checkbox). The video's title is
-shown over the first 3 seconds: it's filled in with the YouTube title when you
-press Load, and you can edit it or untick it.
+- **Recommended** (at the top, open): parts that two or more of the lists below agree
+  on, with a 3/5-style count and the lists that found each one. A part is shown once, as
+  its tightest version (captions first), so it starts and ends on sentences.
+- **Top moments**: YouTube's "Most replayed" peaks. YouTube splits a video into 100
+  replay blocks, so on long streams these are wide; they're added with the AI button on.
+- **Moments from captions**: your local Ollama reads the video's YouTube captions in
+  8-minute blocks and scores each moment on its hook, whether it's complete, and how much
+  happens. Nothing is downloaded, so it works on fresh streams with no replay data.
+  Saved per video in `work/_moments`.
+- **Chat spikes**: downloads only the stream's chat replay and finds where chat
+  exploded (laughs like wkwk/🤣 count double). Only streams with a chat replay.
+  Saved in `work/_chat`.
+- **Tagged in comments**: reads the top 600 comments and turns times viewers wrote
+  ("7:10 nih buat klip 😂") into moments, ranked by likes. Saved in `work/_comments`;
+  **Read again** later to catch new comments.
+- **Clipped by others**: which parts of this video other clippers already made clips of,
+  with their views (the same search as on the Find clips page, using the clippers you
+  ticked there for this streamer).
 
-It shows each stage, a progress bar and the log, and plays the finished clips.
-It never publishes; use `pipeline.publish` for that. The page is only reachable
-from this computer (127.0.0.1:8765).
+Tick **Give each clip an AI title (Ollama)** to have a title written for every clip from
+its transcript while it's made, in any mode; ranges with a title you typed keep yours.
+`CLIP_TITLES=ollama` in `.env` ticks it by default. If Ollama isn't running, clips are made
+without a title.
 
-## Run
+Tick **Also join the clips into one video** to get one more file of all the clips back to
+back with a short fade between them (or straight cuts). The video's title is shown over
+the first 3 seconds; edit or untick it.
+
+While clipping, the progress card shows each step (download, voices, transcribe, render,
+save, join). If one fails, **Retry from <step>** continues from there without redoing
+the finished steps.
+
+### Find clips
+
+See **Finding other clippers' clips** below.
+
+### Send clips
+
+1. **Tick clips** from your library (newest week first; **Folders** filters by stream).
+   **Best of the week** ticks up to 10 of the newest week's clips, most viewed first,
+   and opens the Join form.
+2. **Schedule and send**: choose one or more set profiles and check the posting
+   calendar, then send. See **Telegram setup** and **Posting calendar** below.
+
+The play button on a clip opens it with its post text, lets you correct the game, and
+lets you pick a **cover**: three frames from the clip's loudest moments with its title on
+them. With **Send a cover image with each clip** ticked, the bot sends the cover you
+picked (else the frame where the streamer is loudest) with each clip.
+
+**Join** makes one video from the ticked clips:
+- **Vertical**: 1080x1920, like the clips.
+- **YouTube compilation**: 1920x1080, each clip centred over a blurred copy of itself.
+  YouTube chapters (one per clip, 10 s or longer, at least 3) are added to its
+  description automatically, and the form previews them.
+
+## Run (command line)
+
+Always pass `--skip-publish`: without it, `pipeline.run` still tries the old Postiz
+publish step, which this setup no longer uses.
 
 Most-replayed moments only (fast; one clip per moment):
 
@@ -200,15 +245,17 @@ python -m pipeline.run "https://www.youtube.com/watch?v=VIDEO_ID" --top 5 --skip
 
 Add `--combine` to any of these to also save `<date> <title> - all clips.mp4` next to
 the clips: every clip in video order (with `--ranges`, in the order you list the
-ranges), with any part where a clip overlaps the one before it played only once. Clips cross-fade by default (`COMBINE_FADE_SECONDS`, 0.5); add
-`--transition cut` or set `COMBINE_TRANSITION=cut` for straight cuts. The YouTube
-title shows over the first 3 seconds (`COMBINE_TITLE_SECONDS`); use
-`--title "your text"` to change it, or `--no-title` / `COMBINE_TITLE=0` to leave it
-out. To join clips you already made:
+ranges), with any part where a clip overlaps the one before it played only once. Clips
+cross-fade by default (`COMBINE_FADE_SECONDS`, 0.5); add `--transition cut` or set
+`COMBINE_TRANSITION=cut` for straight cuts. The YouTube title shows over the first 3
+seconds (`COMBINE_TITLE_SECONDS`); use `--title "your text"` to change it, or
+`--no-title` / `COMBINE_TITLE=0` to leave it out. To join clips you already made:
 
 ```bash
 python -m pipeline.combine work/VIDEO_ID            # or work/VIDEO_ID_peak1 work/VIDEO_ID_peak2 ...
 ```
+
+Add `--layout horizontal` for a 16:9 YouTube compilation with chapters.
 
 Re-export everything already processed to the Desktop library:
 
@@ -216,35 +263,39 @@ Re-export everything already processed to the Desktop library:
 python -m pipeline.export --all
 ```
 
-## Telegram setup for manual YouTube and TikTok uploads
+## Telegram setup
 
-In **Send clips**, set up your destinations once:
+In **Send clips**, set up your destinations once (the setup folds away when it's done):
 
-1. Under **Accounts**, add the names of your YouTube and TikTok accounts, with an optional handle or channel URL. These are saved account records for posting instructions; analytics sign-in is separate future work.
-2. Under **Telegram bots**, register your private bot using its BotFather token and chat ID.
-3. Under **Set profiles**, create a profile such as “Windah Clipped”, tick one or more accounts, choose its Telegram bot, and click **Save profiles**.
-4. When sending clips, tick the clips and explicitly select one or more set profiles. Each selected profile sends a copy to its assigned bot, with posting text for the platforms in that profile. Clipping and joining no longer send automatically.
+1. Under **Accounts**, add the names of your YouTube and TikTok accounts, with an
+   optional handle or channel URL.
+2. Under **Telegram bots**, register a private bot:
+   1. Create a bot with [BotFather](https://t.me/BotFather), then open the bot's private
+      chat and send `/start`.
+   2. Choose the streamer's channel, paste the BotFather token, and click **Find my ID**.
+      Choose your private chat (or paste its ID), then click **Save bot**.
+   Tokens are encrypted for your Windows account in
+   `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`; they are never put in the repo or
+   the private website. Repeat for each streamer's bot.
+3. Under **Set profiles**, create a profile such as “Windah Clipped”, tick one or more
+   accounts, choose its Telegram bot, and click **Save profiles**.
 
-Open **Send clips → Telegram bots** in local Clipping Studio to register a bot once:
+When sending, tick the clips and select one or more set profiles. Each profile sends a
+copy to its bot with posting text for its platforms: YouTube title, description and
+tags, and/or a TikTok caption with hashtags. Oversized videos get a smaller copy for
+Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching
+fields into each platform. Clipping and joining never send anything by themselves.
 
-1. Create a bot with [BotFather](https://t.me/BotFather), then open the bot's private chat and send `/start`.
-2. Choose the streamer's channel in the app, paste the BotFather token, and click **Find my chat ID**. Choose your private chat (or paste its ID), then click **Save bot**.
-3. Assign the saved bot to a set profile. Repeat this short form once per additional bot. You can remove or replace a route from the same panel. Tokens are encrypted for your Windows account in `%LOCALAPPDATA%\ClippingStudio\telegram_bots.json`; they are not put in the repo or the private website. Reopen Clipping Studio if the panel says the server is too old.
+Accounts and set profiles are saved in `Desktop/Clipping/accounts.json` (or Supabase
+when configured). Retrying the same batch resumes it from `work/telegram-receipts`; if a
+request times out after Telegram received it, check your chat before retrying.
 
-Accounts and set profiles are saved in `Desktop/Clipping/accounts.json` (or Supabase when configured). Manual profile sends use the exact bot registered in the panel. Existing `.env` routes remain available to legacy command-line delivery.
+### Bots in `.env` (advanced)
 
-The `.env` method below remains available for advanced setup:
-
-1. Open [BotFather](https://t.me/BotFather) in Telegram, use `/newbot`, and follow its prompts. Save the token privately in the repository's `.env` as `TELEGRAM_BOT_TOKEN=...`.
-2. Open your new bot's private chat and send `/start`. From PowerShell in this repository run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id`. Match your own Telegram account in the output and save its number in `.env` as `TELEGRAM_CHAT_ID=...`.
-3. Run **Start Clipping Studio.bat**. It starts the local clipping app. Choose set profiles in **Send clips** before sending. To start the legacy Postiz stack as well, set `START_POSTIZ=1` before launching.
-
-Each MP4 comes with posting details for the platforms in the selected profile: YouTube title, description and tags and/or a TikTok caption with hashtags. Oversized videos get a smaller delivery copy for Telegram's 50 MB bot upload limit. Save the video on your phone and paste the matching fields into each platform.
-
-### Add a separate bot for another streamer
-
-1. In [BotFather](https://t.me/BotFather), create the bot. Open that bot's private chat and send `/start`.
-2. In your private `.env`, add a route using a short uppercase suffix. The source channel name must match the one shown in **Send clips**:
+Instead of the panel, a bot can be set in `.env`. Save the token as
+`TELEGRAM_BOT_TOKEN=...`, send `/start` to the bot, run
+`.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id` and save your
+number as `TELEGRAM_CHAT_ID=...`. For a separate bot per streamer, use a suffix:
 
 ```dotenv
 TELEGRAM_STREAMER_WINDAH=Windah Basudara
@@ -252,100 +303,68 @@ TELEGRAM_BOT_TOKEN_WINDAH=<bot token from BotFather>
 TELEGRAM_CHAT_ID_WINDAH=<your private chat ID>
 ```
 
-3. To find the chat ID, save the token line first, then run `.\.venv\Scripts\python.exe -m pipeline.telegram_delivery --chat-id WINDAH` in PowerShell. Copy the number beside your Telegram name into `TELEGRAM_CHAT_ID_WINDAH`.
-4. Reopen Clipping Studio. For the next streamer, use a new suffix in all three names (for example `MIAW`) and its exact source channel name. Each route sends that streamer's clips to its own bot chat.
+Find that chat ID with `... -m pipeline.telegram_delivery --chat-id WINDAH`. The source
+channel name must match the one shown in **Send clips**. Keep tokens out of the README
+and the website.
 
-The private website bot manager is planned. Keep bot tokens in the local encrypted registry or `.env`; do not put them in the README or the website.
-For existing files, use **Send clips** and tick clips in posting order. The posting calendar is at the bottom of the page and starts expanded; collapse it when you want more room. It opens in a weekly view with one-hour rows and a column for each day. Use Week/Month, the arrows, and Today to navigate. After a Telegram delivery succeeds, the reminder dates are saved in `posting_calendar.json` in your Clipping folder and remain on the calendar after reopening the app, including when no clips are selected. Choose **Videos per day** (1–6) and edit any new clip's date or time before sending. New suggestions avoid days already filled by saved reminders. They use your saved historical view counts by posting hour when enough data exists; otherwise they use starter daytime and evening hours. These are suggestions, not guaranteed best times. Sending delivers the videos and their posting details immediately, plus a calendar file with the reviewed reminders. Import it into a calendar that syncs to your phone and enable event notifications; you still upload to YouTube and TikTok manually. The app records confirmed deliveries in `work/telegram-receipts` so retrying the same batch resumes it. If a request times out after Telegram receives it, check your chat before retrying.
+### Telegram buttons
 
-## Legacy Postiz workflow
+Each clip the bot sends has a row of buttons per platform: **✅ Posted**, **⏰ +1 day**
+and **❌ Skip**. Posted marks that platform done on the calendar (once every platform is
+posted or skipped, the clip's status becomes `posted`); +1 day moves only that
+platform's reminder a day later; Skip takes it off the calendar. Taps are picked up while
+Clipping Studio is running (Telegram keeps them for 24 hours) and only from your own
+bot chat. `TELEGRAM_BUTTONS=0` turns them off.
 
-The **Send clips** page uses Telegram only. The older Postiz command-line workflow
-remains in `pipeline.publish` for existing installations; it is not needed for manual
-YouTube and TikTok uploads.
+## Posting calendar
 
-## TikTok with a self-hosted Postiz
+The calendar is in **Send clips**, next to the clip list on wide screens. It has week and
+month views; use the arrows and Today to move around.
 
-TikTok only works when Postiz is reachable on a public HTTPS domain you own (it fetches
-the videos from Postiz and only accepts https redirect addresses). The setup used here:
+- **Plan this week** spreads the ticked clips over your **Posting slots** (the days and
+  times you post, set once), skipping slots already taken. **Undo** puts it back.
+- Suggested times use your saved views by posting hour once at least 8 clips have
+  views (`BEST_TIMES_MIN_CLIPS`); before that, starter daytime and evening hours.
+- Drag a reminder to another time, or open it to change its time or remove it. A clip
+  that was already sent gets a short note from the bot about the new time.
+- After a successful send, the reminders are saved in `posting_calendar.json` in your
+  Clipping folder (or Supabase), and the bot sends a calendar file you can import into
+  a calendar on your phone with notifications on.
 
-- A cheap domain on Cloudflare (e.g. `klipmoment.fyi`), with a Cloudflare Tunnel
-  (`cloudflared tunnel create postiz`, config in `%USERPROFILE%\.cloudflared\config.yml`)
-  sending `postiz.<domain>` to `http://localhost:4007`. **Start Clipping Studio.bat** starts
-  the tunnel. In Postiz's `docker-compose.yaml`, `MAIN_URL` / `FRONTEND_URL` are
-  `https://postiz.<domain>`, `NEXT_PUBLIC_BACKEND_URL` is that plus `/api`, and
-  `DISABLE_REGISTRATION: 'true'` (it's public now). Add
-  `https://postiz.<domain>/integrations/social/youtube` to the Google OAuth client too.
-- Terms and privacy pages at the domain's root (Cloudflare Pages), which TikTok requires.
-- A TikTok developer app in **Sandbox** mode (no app review): Login Kit with redirect
-  `https://postiz.<domain>/integrations/social/tiktok`, Content Posting API, the domain
-  verified with a DNS TXT record, the scopes Postiz asks for (`user.info.basic`,
-  `user.info.profile`, `user.info.stats`, `video.list`, `video.upload`, `video.publish`;
-  a missing one gives TikTok's "scope" error), and your TikTok account as a Target user.
-  The Sandbox's own client key/secret go in `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET`.
-- `TIKTOK_METHOD=UPLOAD` in `.env`: clips arrive as drafts in your TikTok inbox and you
-  post them from the TikTok app with any privacy. That needs no TikTok audit; posting
-  directly (`DIRECT_POST`) stays private until TikTok audits the app.
+These are reminders: you still upload to YouTube and TikTok yourself.
 
 ## Post text (descriptions and captions)
 
 Each post's text is built per clip from two templates in your Clipping folder, created on
 first use: **`youtube_description.txt`** (the YouTube description) and
-**`tiktok_caption.txt`** (TikTok and Instagram). Placeholders: `{title}`, `{handle}`
+**`tiktok_caption.txt`** (TikTok). Placeholders: `{title}`, `{handle}`
 (the streamer's YouTube handle), `{channel}`, `{game}`, `{stream_url}` (the original stream
 at the clip's moment) and `{hashtags}`; a line whose placeholder is empty is left out.
 
 - The handle and the game are looked up once per video (yt-dlp, and your local Ollama model
-  reading the stream's title) and cached in `work/_meta/<video id>.json`. In the app's
-  Send clips list, the play button opens the clip with its post text and lets you correct the
-  game.
-- Hashtags: `#<streamer> #<game> #<streamer><game>`, then the account set's **brand
-  hashtags** (set them under Account sets, e.g. `#windahclipped #klipmoment`), then
-  `HASHTAGS` from `.env`; at most 12.
+  reading the stream's title) and cached in `work/_meta/<video id>.json`.
+- Hashtags: `#<streamer> #<game> #<streamer><game>`, then the set profile's **brand
+  hashtags** (e.g. `#windahclipped #klipmoment`), then `HASHTAGS` from `.env`; at most 12.
 
-## Managing several clipping accounts
-
-1. In Postiz, connect every account's YouTube/TikTok/Instagram channels, then list their ids:
-   ```bash
-   python -m pipeline.publish --list-integrations
-   ```
-2. Edit `Desktop/Clipping/accounts.json` (created on first export): one entry per
-   account with its Postiz integration ids, e.g.
-   `{"GamingClips": {"postiz_integration_ids": ["id1", "id2", "id3"]}}`.
-3. Open `Desktop/Clipping/clips.csv` in Excel or Numbers. For each clip, set
-   **account** (several: `GamingClips;FunnyMoments`), adjust the **caption** if you
-   like, or set **status** to `skip`. Save it as CSV and close it.
-4. Publish (drafts first, so you can check them in Postiz):
-   ```bash
-   python -m pipeline.publish --sheet --mode draft
-   ```
-   Add `--account GamingClips` to publish one account only. Use `--mode schedule`
-   with `--every-hours 6` to space posts out. Each row's status changes to
-   `drafted` / `scheduled` / `posted`, so nothing is posted twice.
-
-## Performance and suggested times
-- **Performance** (separate tab): views, likes, comments and shares of every clip that's
-  live, from YouTube/TikTok through Postiz, with your top clips and the average views
-  by the hour you posted. Press **Update stats** (it also updates by itself when the
-  numbers are over 3 hours old). Saved in `stats.json` in your Clipping folder. TikTok
-  clips sent to your inbox are finished in the TikTok app, so Postiz may not see them.
-- **Send clips** suggests a posting calendar using saved views by posting hour when
-  at least 8 clips have views (`BEST_TIMES_MIN_CLIPS`). Otherwise it uses starter
-  daytime/evening slots. Choose 1–6 videos per day and revise every slot before
-  sending the clips and reminder calendar to Telegram. These suggestions do not
-  automatically upload to either platform.
-- **Title options**: Suggest in Pick times writes 3 titles (a curiosity hook, a funny
-  or dramatic one, a straightforward one); click one to use it.
+## Performance
+- Under **Performance**, click the link icon beside a finished clip and paste its
+  published YouTube or TikTok URL. With `YOUTUBE_API_KEY` set (a YouTube Data API v3
+  key from Google Cloud), **Update stats** fetches public YouTube views, likes and
+  comments. Automatic TikTok counts need TikTok API approval and aren't available yet.
+- It shows your top clips and the average views by the hour you posted, which the
+  posting calendar uses for its suggestions.
 
 ## Finding other clippers' clips
-The app's **Find clips from other clippers** section shows what other channels clipped,
-finds the exact moments in the original stream, and adds them to Pick times so you
-can make your own version:
+The **Find clips** tab shows what other channels clipped, finds the exact moments in the
+original stream, and adds them to Pick times so you can make your own version:
 
 - **Search clips**: type e.g. `Windah GTA` to see matching clips from any channel,
   most viewed first ("Only other channels" hides the streamers' own uploads).
 - **Or follow clippers**: pick a streamer, press **Find clippers** (hashtag pages and
   searches), tick the real clip channels (or add one by `@handle`), then **Show their clips**.
+- **Clips of a video**: paste a stream link to see every clip made from it and its most
+  clipped moments (the same result appears in Pick times as **Clipped by others**).
+  Paste a TikTok clip link to find its original YouTube stream.
 - **Find source** on a clip: the videos linked in its description (or, if none, the
   streamer's streams from the 30 days before it) are compared word for word with the
   clip using YouTube's captions. You get the source stream and start–end of every
@@ -355,9 +374,7 @@ can make your own version:
   frame by your local Ollama model (it must be able to see images, e.g. `gemma4:12b`),
   and used as the range's title, else their YouTube title. Edit any of them before clipping.
 - **Add to Pick times** loads the source video and adds the ticked moments as separate
-  ranges. Clip them on their own; to join some later, tick them under Publish and
-  use **Join into one video** (the result is saved next to the first clip and can be
-  sent like any clip).
+  ranges.
 
 Nothing is downloaded to find a source, only captions, video details and single
 frames; results are cached in `work/_discover`. Your streamers and clipper lists are
@@ -385,26 +402,9 @@ clipping is safest. Reading cookies straight from Chrome or Edge
 (`YTDLP_COOKIES_FROM_BROWSER`) usually fails on Windows because they encrypt
 and lock them; Firefox works.
 
-## Gotchas
-- **ClipsAI is unmaintained** (last commit Jan 2024). `pipeline/compat.py`
-  patches it at runtime for pyannote 4, multilingual clip finding and newer
-  Whisper models; nothing in `.venv` is edited.
-- Import warnings about torchcodec/FFmpeg versions and duplicate `AVF...` classes
-  are harmless: the pipeline never uses torchcodec to read audio.
-- "Most replayed" data only exists on videos with enough views, in ~100 slices
-  (a 4-hour video's slices are ~2.4 minutes long).
-- **TikTok**: until TikTok audits your Postiz app, direct posts can only be `SELF_ONLY`.
-- **Self-hosted Postiz**: media must be reachable over public HTTPS for TikTok/Instagram,
-  and you register your own developer app per platform.
-- Postiz API is rate limited (~30–90 requests/hour); each clip is one `/posts` call
-  covering all of its account's channels.
-- **Rights**: only clip content you have permission to use (creator clipping
-  programs, your own content, licensed material). Reposting others' videos gets
-  channels struck or demonetized.
-
 ## Private cloud companion and metadata migration
 
-Clipping and Telegram delivery still run on your PC. The Vercel site serves only
+Clipping and Telegram delivery run on your PC. The Vercel site serves only
 `public/` and `api/config.js`; it shows saved metadata after Supabase email
 sign-in. MP4s, source downloads, the service-role key, and Telegram credentials
 stay on the PC. The site uses a public Supabase anon key plus row-level security.
@@ -424,19 +424,22 @@ stay on the PC. The site uses a public Supabase anon key plus row-level security
    `.\.venv\Scripts\python.exe -m pipeline.migrate_supabase` for a dry run,
    then repeat with `--apply`. It imports clip rows, saved edits, posting
    reminders, statistics, account and discovery settings, and existing
-   analytics links. It stops if
-   cloud records differ from local records; local files are retained as a
-   backup. Restart Clipping Studio after successful verification. From then on,
-   these records use Supabase and `clips.csv` is no longer written.
+   analytics links. It stops if cloud records differ from local records; local
+   files are retained as a backup. Restart Clipping Studio after successful
+   verification. From then on, these records use Supabase and `clips.csv` is no
+   longer written.
 
-Under **Performance**, click the link icon beside a finished clip and paste its
-published YouTube or TikTok video URL. Link data syncs to Supabase. For public
-YouTube counts, create a YouTube Data API v3 key in Google Cloud, set
-`YOUTUBE_API_KEY` in local `.env`, and press **Update stats**. TikTok links can
-be recorded, but automatic TikTok counts require TikTok API approval and are
-not yet available. Existing Postiz statistics remain accessible when the
-YouTube key is absent; nothing in this setup publishes to Postiz.
-
-For Telegram, create a private bot with `@BotFather`, send `/start` to it,
-then follow the **Telegram setup** section above to set the bot token and chat
-ID in local `.env`. No live clip is sent during setup.
+## Gotchas
+- **ClipsAI is unmaintained** (last commit Jan 2024). `pipeline/compat.py`
+  patches it at runtime for pyannote 4, multilingual clip finding and newer
+  Whisper models; nothing in `.venv` is edited.
+- Import warnings about torchcodec/FFmpeg versions and duplicate `AVF...` classes
+  are harmless: the pipeline never uses torchcodec to read audio.
+- "Most replayed" data only exists on videos with enough views, in ~100 slices
+  (a 4-hour video's slices are ~2.4 minutes long).
+- **Old Postiz code**: Postiz is no longer used. `pipeline/publish.py`, the Postiz
+  settings in `.env.example` and the launcher's `START_POSTIZ=1` option are left over
+  from it; don't set them up.
+- **Rights**: only clip content you have permission to use (creator clipping
+  programs, your own content, licensed material). Reposting others' videos gets
+  channels struck or demonetized.
