@@ -239,6 +239,9 @@ isolated temporary clips library.
   in work/_comments/<id>.json; endpoints /api/comments/{start,status}; Pick
   times panel "Tagged in comments" (#commentPanel). Works on Windah's
   streams (QSPPyA1736U: 89 of 600 comments tag a time; top = 7:10).
+  The three scan panels (captions, chat, comments) fold via a chevron like
+  Top moments; folded ids live in localStorage "foldedPanels", and pressing a
+  panel's scan button opens it.
 - Chat spikes, Telegram buttons, compilations (2026-12-05):
   - `pipeline/chat.py`: Pick times "Chat spikes" downloads only the YouTube
     chat replay (yt-dlp live_chat), weights laughs x2 / hype x1.5 per 10 s,

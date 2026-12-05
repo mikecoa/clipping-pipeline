@@ -329,6 +329,7 @@
   .moments-toggle .chev { transition: transform .2s var(--ease); }
   .moments-toggle[aria-expanded=false] .chev { transform: rotate(-90deg); }
   .moments-head { padding-left: 8px; }
+  .moments.folded > :not(.moments-head), .moments.folded .score-floor { display: none !important; }
   .moments ol { list-style: none; margin: 0; padding: 0; max-height: 330px; overflow: auto; }
   .moments li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) 96px auto; align-items: center;
                 gap: 12px; padding: 6px 6px 6px 14px; border-top: 1px solid var(--line); }
@@ -1439,7 +1440,10 @@
           </div>
           <div class="moments scored" id="scored">
             <div class="moments-head">
-              <h3>Moments from captions <span class="hint" id="scoredCount"></span></h3>
+              <button type="button" class="moments-toggle ghost fold" aria-expanded="true" aria-controls="scoredList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Moments from captions <span class="hint" id="scoredCount"></span></h3>
+              </button>
               <div class="scored-tools">
                 <div class="score-floor" role="group" aria-label="Minimum score">
                   <span class="hint">Min score</span>
@@ -1462,7 +1466,10 @@
           </div>
           <div class="moments scored" id="chatPanel">
             <div class="moments-head">
-              <h3>Chat spikes <span class="hint" id="chatCount"></span></h3>
+              <button type="button" class="moments-toggle ghost fold" aria-expanded="true" aria-controls="chatList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Chat spikes <span class="hint" id="chatCount"></span></h3>
+              </button>
               <div class="scored-tools">
                 <button type="button" id="chatGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Read chat</span></button>
               </div>
@@ -1476,7 +1483,10 @@
           </div>
           <div class="moments scored" id="commentPanel">
             <div class="moments-head">
-              <h3>Tagged in comments <span class="hint" id="commentCount"></span></h3>
+              <button type="button" class="moments-toggle ghost fold" aria-expanded="true" aria-controls="commentList">
+                <svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg>
+                <h3>Tagged in comments <span class="hint" id="commentCount"></span></h3>
+              </button>
               <div class="scored-tools">
                 <button type="button" id="commentGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Read comments</span></button>
               </div>
@@ -2606,6 +2616,25 @@ function setMomentsOpen(open) {
 $("#momentsToggle").onclick = () =>
   setMomentsOpen($("#momentsToggle").getAttribute("aria-expanded") !== "true");
 try { if (localStorage.getItem("momentsOpen") === "0") setMomentsOpen(false); } catch {}
+
+// collapse / expand Moments from captions, Chat spikes and Tagged in comments; remembered too
+function setPanelOpen(panel, open) {
+  panel.classList.toggle("folded", !open);
+  panel.querySelector(".fold").setAttribute("aria-expanded", String(open));
+  let shut = [];
+  try { shut = JSON.parse(localStorage.getItem("foldedPanels") || "[]"); } catch {}
+  shut = shut.filter((id) => id !== panel.id).concat(open ? [] : [panel.id]);
+  try { localStorage.setItem("foldedPanels", JSON.stringify(shut)); } catch {}
+}
+document.querySelectorAll(".moments.scored").forEach((panel) => {
+  panel.querySelector(".fold").onclick = () => setPanelOpen(panel, panel.classList.contains("folded"));
+  // starting a scan opens its panel so the progress shows
+  panel.querySelector(".scored-tools > button.small-btn")?.addEventListener("click", () => setPanelOpen(panel, true));
+});
+try { JSON.parse(localStorage.getItem("foldedPanels") || "[]").forEach((id) => {
+  const panel = document.getElementById(id);
+  if (panel) { panel.classList.add("folded"); panel.querySelector(".fold")?.setAttribute("aria-expanded", "false"); }
+}); } catch {}
 
 // --- your work in progress survives a reload ------------------------------------
 // The video, the mode, every range (times, AI, Join, title, title options) and the
