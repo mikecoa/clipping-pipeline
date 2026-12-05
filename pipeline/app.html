@@ -209,6 +209,12 @@
   button.danger { color: var(--bad, #e5484d); }
   button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad, #e5484d) 12%, transparent); }
   @media (max-width: 760px) { .title-look-grid { grid-template-columns: 130px minmax(0, 1fr); } }
+  @media (max-width: 520px) {
+    .title-look-grid { grid-template-columns: minmax(0, 1fr); }
+    .title-look-grid .title-preview { width: 150px; justify-self: center; }
+  }
+  .title-look-picks .field, .title-look-picks .dd { min-width: 0; }
+  .dd-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .trans-row .field { flex: 1 1 180px; }
 
   /* in-app confirmation dialog */
@@ -542,6 +548,7 @@
   .clipper-owner-copy { display: grid; gap: 2px; min-width: 0; }
   .clipper-owner-copy p { margin: 0; }
   .clipper-toggle .summary { margin-left: auto; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+  @media (max-width: 520px) { .clipper-toggle { flex-wrap: wrap; padding: 8px 12px; row-gap: 4px; } }
   .clipper-toggle .chev { width: 16px; height: 16px; transition: transform .18s ease; }
   .clipper-toggle[aria-expanded=true] .chev { transform: rotate(180deg); }
   .clipper-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -695,7 +702,7 @@
   .acct .chans label.check { min-height: 36px; font-size: .875rem; }
   #socialAccounts .acct-edit { margin-left: auto; }
   .social-list { display: grid; gap: 8px; }
-  .social-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  .social-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px;
                 border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .social-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .social-row small { color: var(--muted); }
@@ -707,6 +714,7 @@
   .social-platforms button[aria-pressed=true], .profile-bots button[aria-pressed=true] {
     border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
   .profile-bots { margin: 8px 0 12px; }
+  .profile-bots button { max-width: 100%; white-space: normal; text-align: left; height: auto; padding-top: 6px; padding-bottom: 6px; }
   .profile-empty { color: var(--muted); font-size: .875rem; }
   .pub-video { margin: 0 0 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px;
                background: var(--surface); }
@@ -736,6 +744,7 @@
                      font-size: .75rem; font-weight: 750; }
   .pub-row .pick-n[hidden] { display: none; }
   .pub-row input[type=text], .pub-row select { min-height: 38px; padding: 6px 10px; font-size: .9375rem; }
+  .badge.ready { display: none; }
   .badge { justify-self: start; white-space: nowrap; font-size: .75rem; font-weight: 650; padding: 3px 8px; border-radius: 999px;
            background: var(--surface-2); color: var(--muted); }
   .badge.drafted, .badge.scheduled, .badge.posted { background: color-mix(in srgb, var(--ok) 16%, transparent);
@@ -765,7 +774,7 @@
   .tree .count { flex: none; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tree .count .done { color: var(--ok); }
   .pub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
-  .crumbs { flex: 1 1 260px; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
+  .crumbs { flex: 1 1 120px; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
             font-size: .875rem; min-width: 0; overflow: hidden; white-space: nowrap; }
   .crumbs button { min-height: 32px; padding: 2px 8px; border: 0; border-radius: 8px; background: none;
                    color: var(--accent); font: inherit; cursor: pointer; flex: 0 1 auto; min-width: 0;
@@ -807,6 +816,34 @@
     .pub-detail video { width: 100%; max-width: 280px; }
   }
   .pub-row.locked input[type=text], .pub-row.locked select { opacity: .6; }
+  .tree-toggle { display: none; flex: none; }
+  .tree-toggle .chev { transition: transform var(--t-card, .2s) var(--ease-out, ease); }
+  .tree-toggle[aria-expanded=true] { border-color: var(--accent); color: var(--accent); }
+  .tree-toggle[aria-expanded=true] .chev { transform: rotate(180deg); }
+  .flow-steps { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 0; padding: 0; list-style: none;
+                counter-reset: flow; font-size: .875rem; color: var(--muted); }
+  .flow-steps li { counter-increment: flow; display: inline-flex; align-items: center; gap: 7px; }
+  .flow-steps li::before { content: counter(flow); display: inline-grid; place-items: center; width: 20px; height: 20px;
+                           border-radius: 50%; background: var(--surface-2); color: var(--text); font-size: .75rem; font-weight: 700; }
+  .step-title { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; font-size: 1rem; font-weight: 700; }
+  .step-title .hint { font-weight: 500; font-size: .875rem; }
+  .step-n { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%;
+            background: var(--accent); color: var(--on-accent); font-size: .8125rem; font-weight: 800; }
+  .send-setup { margin: 0 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .send-setup > summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 56px;
+                          padding: 8px 14px; font-weight: 650; border-radius: 12px; cursor: pointer; }
+  .send-setup > summary::-webkit-details-marker { display: none; }
+  .send-setup > summary:hover { background: var(--surface-2); }
+  .send-setup[open] > summary { border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+  .send-setup[open] > summary .acct-edit svg.i { transform: rotate(180deg); }
+  .send-setup .acct-edit { margin-left: auto; }
+  .setup-body { padding: 14px 14px 0; }
+  .setup-body > details:last-child { margin-bottom: 14px; }
+  .acct-chip.missing { border-style: dashed; color: var(--muted); }
+  @media (max-width: 760px) {
+    .send-setup > summary { flex-wrap: wrap; }
+    .send-setup .acct-summary { order: 4; flex-basis: 100%; }
+  }
   .pub-actions { display: grid; gap: 14px; margin-top: 18px; }
   .pub-actions #tgOptions { display: grid;
                             grid-template-columns: minmax(180px, 320px) 1fr;
@@ -968,14 +1005,28 @@
      It stays pinned while you scroll and tick clips, so new slots are always in view. */
   @media (max-width: 600px) { .top, main { padding-left: 16px; padding-right: 16px; } }
   @media (min-width: 1280px) {
-    .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 44%);
-                       column-gap: 22px; row-gap: 0; align-items: start; }
+    /* left: tick clips; right: the whole "schedule and send" step, pinned while you scroll */
+    .publish-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(560px, 54%);
+                       column-gap: 24px; row-gap: 0; align-items: start; }
     .publish-section > * { grid-column: 1; min-width: 0; }
-    .publish-section > #schedulePreview { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 16px;
-      margin-top: 0; max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; }
+    .publish-section > #sendDock { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 16px;
+      max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; padding: 16px;
+      border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+    #sendDock > .step-title { margin-top: 0; }
+    #sendDock .schedule-preview { margin-top: 12px; padding: 0; border: 0; background: none; }
+    #sendDock .pub-actions { margin-top: 14px; }
+    /* the folder tree drops down from the Folders button, so the clips get the full width */
+    .publish-section .pub-browser { grid-template-columns: minmax(0, 1fr); position: relative; }
+    .publish-section .tree { display: none; }
+    .publish-section .pub-browser.tree-open .tree { display: block; position: absolute; z-index: 30; top: 46px; left: 0;
+      width: min(340px, 100%); max-height: min(60vh, 520px); background: var(--surface);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, .35); animation: drop-in 160ms var(--ease-out); }
+    .publish-section .tree-toggle { display: inline-flex; }
+    .publish-section .pub-detail { grid-template-columns: 180px minmax(0, 1fr); }
+    .publish-section .pub-detail video { width: 180px; }
     #schedulePreview .schedule-head { margin-top: 12px; }
     #schedulePreview .schedule-controls { flex-wrap: wrap; gap: 8px; }
-    #schedulePreview .schedule-scroll.week { max-height: calc(100vh - 250px); }
+    #schedulePreview .schedule-scroll.week { max-height: calc(100vh - 330px); min-height: 300px; }
     /* a compact week: seven narrow days, chips stack their thumbnail over the text */
     #schedulePreview .schedule-grid.week { grid-template-columns: 44px repeat(7, minmax(0, 1fr)); min-width: 0; }
     #schedulePreview .schedule-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 0; }
@@ -988,12 +1039,12 @@
                                                 -webkit-line-clamp: 2; white-space: normal; }
     #schedulePreview .schedule-day { min-height: 70px; padding: 4px; }
     #schedulePreview .schedule-row { grid-template-columns: minmax(0, 1fr) 112px 70px; }
-    .publish-section .pub-browser { grid-template-columns: 220px minmax(0, 1fr); }
   }
   /* docked, but not wide enough for one-line clip rows: use the two-line row */
   @media (min-width: 1280px) and (max-width: 1700px) {
-    .publish-section .pub-row { grid-template-columns: 24px 68px minmax(0, 1fr) auto 38px 38px;
-      grid-template-areas: "pick time caption caption play link" ". . meta badge badge badge"; }
+    .publish-section .pub-row { grid-template-columns: 24px 68px minmax(0, 1fr) auto 38px 38px; row-gap: 0;
+      grid-template-areas: "pick time caption badge play link" ". . meta meta meta meta"; }
+    .publish-section .pub-row .sent-to:not(:empty), .publish-section .pub-row .stats { margin-top: 6px; }
   }
 
   /* ---- motion: one calm "dashboard" personality ------------------------------
@@ -1114,7 +1165,9 @@
   .scored-body { display: grid; gap: 3px; min-width: 0; }
   .scored-body > strong { font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scored-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .8125rem; }
-  .scored-meta .when { font-variant-numeric: tabular-nums; padding: 0; min-height: 0; }
+  .scored-meta .when { font-variant-numeric: tabular-nums; padding: 0; min-height: 0; border: 0; background: none;
+                       color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+  .scored-meta .when:hover { background: none; text-decoration: underline; }
   .scored-meta small { color: var(--muted); }
   .scored-body q { color: var(--muted); font-style: italic; font-size: .8125rem; overflow: hidden;
                    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -1137,6 +1190,7 @@
   /* ---- job steps and retry ---- */
   .steps { list-style: none; margin: 12px 0 2px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
   .steps[hidden] { display: none; }
+  @media (max-width: 520px) { .steps { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; } }
   .step { display: grid; gap: 6px; font-size: .75rem; font-weight: 600; color: var(--muted); text-align: center; min-width: 0; }
   .step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .step-bar { height: 6px; border-radius: 999px; background: var(--surface-2); position: relative; overflow: hidden; }
@@ -1299,7 +1353,7 @@
         <div class="player-wrap" id="playerWrap" hidden><div id="player"></div></div>
       </section>
 
-      <section id="progress" data-state="idle" aria-labelledby="h-progress">
+      <section id="progress" data-state="idle" aria-labelledby="h-progress" hidden>
         <h2 id="h-progress">Progress</h2>
         <div class="status">
           <span class="status-dot" aria-hidden="true"></span>
@@ -1361,10 +1415,8 @@
         </div>
 
         <div class="pane" data-pane="ranges" hidden>
-          <p class="hint">Each range becomes exactly one clip. Type times like 1:47:36, or play the
-            video above and press the timer button to use its current time. Drag the handle or use
-            the arrows to set the order the joined video plays them in. With the sparkle button on,
-            the AI picks the best part of a range instead of clipping all of it.</p>
+          <p class="hint">Each range becomes one clip. Type times like 1:47:36, or press the timer to use the
+            player's time. With the sparkle on, the AI picks the best part of the range.</p>
           <div class="moments" id="moments" hidden>
             <div class="moments-head">
               <button id="momentsToggle" class="moments-toggle ghost" aria-expanded="true" aria-controls="momentList">
@@ -1619,7 +1671,9 @@
     <div class="section-head">
       <div class="head-text">
         <h2 id="h-publish">Send clips to Telegram</h2>
-        <p class="hint">Choose a set profile, then pick finished clips in order. Each profile sends to its assigned Telegram bot with the matching posting text.</p>
+        <ol class="flow-steps" aria-label="How sending works">
+          <li>Tick clips</li><li>Pick a profile and check the dates</li><li>Send to your bot</li>
+        </ol>
       </div>
       <div class="head-tools">
         <span id="pubStatus" class="status-pill" hidden></span>
@@ -1627,6 +1681,14 @@
                 title="Refresh clips and channels"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
       </div>
     </div>
+    <details id="sendSetup" class="send-setup">
+      <summary>
+        <span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span>
+        <span class="acct-title">Setup</span>
+        <span id="setupSummary" class="acct-summary"></span>
+        <span class="acct-edit">Manage<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span>
+      </summary>
+      <div class="setup-body">
     <details id="socialAccounts" class="pub-accounts">
       <summary><span class="acct-icon" aria-hidden="true"><svg class="i"><use href="#i-users"/></svg></span><span class="acct-title">Accounts <span id="socialCount" class="hint"></span></span><span class="hint">YouTube and TikTok accounts</span><span class="acct-edit">Manage<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></summary>
       <p class="hint">Register the accounts you upload to. This saves their names for set profiles; channel analytics connections can be added later.</p>
@@ -1660,6 +1722,8 @@
           <div class="bot-actions"><button type="button" id="botSave" class="primary">Save bot</button><button type="button" id="botCancel">Cancel</button></div>
         </div>
         <p id="botMsg" class="hint" role="status"></p>
+      </div>
+    </details>
       </div>
     </details>
     <p id="pubError" class="err"></p>
@@ -1705,10 +1769,13 @@
       </div>
     </details>
 
+    <h3 class="step-title"><span class="step-n">1</span>Tick clips <span id="pickedCount" class="hint"></span></h3>
     <div class="pub-browser">
       <nav id="pubTree" class="tree" aria-label="Clip folders"></nav>
       <div class="pub-main">
         <div class="pub-bar">
+          <button type="button" id="treeToggle" class="tree-toggle small-btn" aria-expanded="false" aria-controls="pubTree">
+            <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Folders<svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg></button>
           <nav id="pubCrumbs" class="crumbs" aria-label="Current folder"></nav>
           <span class="search">
             <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
@@ -1747,6 +1814,8 @@
       </div>
     </div>
 
+    <aside id="sendDock" class="send-dock" aria-labelledby="h-dock">
+    <h3 class="step-title" id="h-dock"><span class="step-n">2</span>Schedule and send</h3>
     <div class="pub-targets">
       <span class="field-label">Send with set profiles</span>
       <div id="pubTargets" class="chips"></div>
@@ -1814,6 +1883,7 @@
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
     </div>
+    </aside>
   </section>
   <section class="perf-page" data-view="performance" hidden>
     <div class="section-head"><div class="head-text"><h2>Performance</h2>
@@ -2945,7 +3015,7 @@ $(".views").addEventListener("keydown", (e) => {
 // the running job, wherever you are; click it to see its progress
 $("#jobPill").onclick = () => {
   setView("clip");
-  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  ($("#progress").hidden = false, $("#progress")).scrollIntoView({ behavior: "smooth", block: "nearest" });
 };
 // "about 4 min left", rounded so it doesn't jitter
 function timeLeft(s) {
@@ -2999,6 +3069,7 @@ async function poll() {
     if (d.state !== "running") { $("#start").disabled = false; $("#cancel").disabled = true; return; }
     watching = true;
   }
+  if ($("#progress").hidden) $("#progress").hidden = false;
   since = d.next;
   if (d.lines.length) {
     const log = $("#log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -3114,8 +3185,14 @@ async function loadPublish() {
   pub = d;
   pub.bots = pub.bots || [];
   confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : [];
-  pubStatus(d.telegram_ready ? "Telegram bot configured" : "Telegram setup needed", "");
-  if (!botManagerInitialized) {$("#pubSetup").open = !d.telegram_ready;botManagerInitialized = true;}
+  pubStatus(d.telegram_ready ? "" : "Telegram setup needed", d.telegram_ready ? "" : "bad");
+  if (!botManagerInitialized) {
+    // setup stays folded once it's done; it opens itself while something is missing
+    const missing = !d.telegram_ready || !Object.keys(d.accounts || {}).length;
+    $("#sendSetup").open = missing;
+    $("#pubSetup").open = !d.telegram_ready;
+    botManagerInitialized = true;
+  }
   loadBots();
   if (d.error || d.sync_error) $("#pubError").textContent = d.error || d.sync_error;
   renderSocialAccounts();
@@ -3143,7 +3220,7 @@ async function loadBots() {
     list.replaceChildren(); choices.replaceChildren();
     const bots = data.bots || [];
     pub.bots = bots;
-    pubStatus(bots.length ? "Telegram bot saved" : "Register a Telegram bot", "");
+    pubStatus(bots.length ? "" : "Register a Telegram bot", bots.length ? "" : "bad");
     $("#botCount").textContent = `${bots.length} saved on this PC`;
     if (!bots.length) list.append(Object.assign(document.createElement("p"), {className:"hint", textContent:"No bots saved in the app yet."}));
     for (const bot of bots) {
@@ -3533,6 +3610,7 @@ function findNode(root, path) {
   return node;
 }
 function openFolder(path) {
+  setTreeOpen(false);
   pubPath = path;
   // make sure the folder is visible in the tree
   const parts = path.split("/").filter(Boolean);
@@ -3541,6 +3619,24 @@ function openFolder(path) {
   store.set("pubOpen", [...pubOpen]);
   renderPubClips();
 }
+// docked layout: the folder tree drops down from the Folders button
+function setTreeOpen(open) {
+  const browser = document.querySelector(".pub-browser");
+  if (!browser) return;
+  browser.classList.toggle("tree-open", open);
+  $("#treeToggle").setAttribute("aria-expanded", String(open));
+}
+$("#treeToggle").onclick = (ev) => {
+  ev.stopPropagation();
+  setTreeOpen(!document.querySelector(".pub-browser").classList.contains("tree-open"));
+};
+document.addEventListener("click", (ev) => {
+  // composedPath: the tree re-renders on a click inside it, detaching the clicked button
+  if (!ev.composedPath().some((n) => n.id === "pubTree" || n.id === "treeToggle")) setTreeOpen(false);
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && document.querySelector(".pub-browser.tree-open")) { setTreeOpen(false); $("#treeToggle").focus(); }
+});
 function renderTree(root) {
   const nav = $("#pubTree");
   const scroll = nav.scrollTop;
@@ -3947,15 +4043,31 @@ $("#joinGo").onclick = async () => {
   watching = true;
   shownClips = new Set();
   $("#log").textContent = "";
-  $("#progress").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  ($("#progress").hidden = false, $("#progress")).scrollIntoView({ behavior: "smooth", block: "nearest" });
   poll();
 };
 
+// the folded Setup row: what's there, at a glance
+function syncSetupSummary() {
+  const box = $("#setupSummary");
+  box.innerHTML = "";
+  const accounts = (pub.social_accounts || []).length, profiles = Object.keys(pub.accounts || {}).length;
+  const bots = (pub.bots || []).length;
+  const chip = (text, ok) => {
+    const c = Object.assign(document.createElement("span"), {className: "acct-chip" + (ok ? "" : " missing"), textContent: text});
+    box.append(c);
+  };
+  chip(`${accounts} account${accounts === 1 ? "" : "s"}`, accounts > 0);
+  chip(`${profiles} profile${profiles === 1 ? "" : "s"}`, profiles > 0);
+  chip(bots ? `${bots} bot${bots === 1 ? "" : "s"} ✓` : "No bot yet", bots > 0);
+}
 function syncSend() {
+  syncSetupSummary();
   syncJoin();
   syncPickOrder();
   autoTargets();
   const n = pickedClips().length;
+  $("#pickedCount").textContent = n ? `· ${n} ticked` : "";
   $("#pubSend").textContent = n ? `Send ${n} clip${n === 1 ? "" : "s"} to Telegram` : "Send to Telegram";
   const selected = [...targets].map((name) => pub.accounts[name]).filter(Boolean);
   const socialIds = new Set((pub.social_accounts || []).map((row) => row.id));
@@ -4164,8 +4276,8 @@ function renderSchedule() {
     ? `· ${entries.length} proposed, ${saved.length} sent`
     : saved.length ? `· ${saved.length} sent reminder${saved.length === 1 ? "" : "s"}` : "";
   $("#scheduleBasis").textContent = !entries.length
-    ? saved.length ? "Your Telegram reminder dates stay here after sending. Select clips below to preview more."
-                   : "No posting reminders yet. Select clips below to build a suggested plan."
+    ? saved.length ? "Your Telegram reminder dates stay here after sending. Tick clips to plan more."
+                   : "No reminders yet. Tick clips, or press Plan this week."
     : scheduleStats?.best_basis === "stats"
     ? `Suggested from your historical clip views by posting hour. ${scheduleRate} per day, in your local time. Edit any slot below.`
     : `Starter plan: ${scheduleRate} per day at ${scheduleHours().map((h) => `${schedulePad(h)}:00`).join(", ")} local time. Historical views can improve these suggestions later. Edit any slot below.`;
@@ -4843,7 +4955,7 @@ $("#pubSend").onclick = async () => {
   } catch (e) { $("#pubErr").textContent = e.message; return; }
   since = 0; watching = true; shownClips = new Set();
   $("#log").textContent = "";
-  $("#progress").scrollIntoView({behavior: "smooth", block: "nearest"});
+  ($("#progress").hidden = false, $("#progress")).scrollIntoView({behavior: "smooth", block: "nearest"});
   poll();
 };
 

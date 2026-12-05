@@ -230,6 +230,15 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Send clips layout (2026-12-05): numbered flow (1 Tick clips, 2 Schedule
+  and send). Accounts, Set profiles and Telegram bots sit inside one folded
+  `#sendSetup` row (opens itself when a bot or profile is missing). At
+  >=1280px `#sendDock` (profiles, calendar, cover option, Send) is the sticky
+  right column at 54%; the folder tree becomes a "Folders" dropdown
+  (`#treeToggle`, `setTreeOpen`). "ready" badges are hidden; clip rows are one
+  line. The Make clips Progress card stays hidden until a job runs. A text
+  overlap/overflow audit passed on every page at 390, 1000, 1280, 1536, 1920.
+
 - AutoClip-inspired features (2026-12-05), all local, nothing auto-posts:
   - `pipeline/moments.py`: Pick times has "Moments from captions". Ollama
     reads YouTube captions in 8-minute blocks (1-minute overlap) and rates
