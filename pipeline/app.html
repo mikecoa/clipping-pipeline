@@ -1065,6 +1065,157 @@
   .ev-thumb, .fclip .thumb img { transition: transform var(--t-card) var(--ease-out); }
   .schedule-event:hover .ev-thumb, .fclip:hover .thumb img { transform: scale(1.04); }
 
+  /* ---- shared small pieces for the newer features ---- */
+  .small-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; font-size: .875rem; }
+  .small-btn svg.i { width: 16px; height: 16px; }
+  .small-btn[aria-busy=true] { opacity: .65; cursor: progress; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px;
+          font-size: .75rem; font-weight: 650; line-height: 1.5; white-space: nowrap; }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .pill.ok::before { content: "✓"; }
+  .pill.warn { background: color-mix(in srgb, #e2a72e 18%, transparent); color: color-mix(in srgb, #e2a72e 70%, var(--text)); }
+  .pill.warn::before { content: "⚠"; }
+  @keyframes grow-x { from { transform: scaleX(0); } }
+  @keyframes ring-in { from { --p: 0%; opacity: 0; transform: scale(.85); } }
+  @property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+
+  /* ---- moments scored from captions ---- */
+  .moments.scored { overflow: visible; }
+  .scored .moments-head { flex-wrap: wrap; padding: 6px 6px 6px 14px; border-radius: 12px 12px 0 0; }
+  .scored-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .score-floor { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
+                 background: var(--bg); border: 1px solid var(--line); }
+  .score-floor .hint { padding: 0 6px 0 4px; font-size: .75rem; }
+  .score-floor button { min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent;
+                        font-size: .8125rem; font-variant-numeric: tabular-nums; }
+  .score-floor button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  .scored-note { margin: 0; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .scored-note[hidden] { display: none; }
+  .scored-progress { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .scored-progress[hidden] { display: none; }
+  .scored-progress .bar { flex: 0 0 160px; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .scored-progress .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: inherit;
+                                transition: width 600ms var(--ease-move); }
+  .scored-progress .hint { flex: 1; min-width: 0; }
+  #scoredList { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  #scoredList li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+                   padding: 10px 8px 10px 14px; border-top: 1px solid var(--line);
+                   animation: rise-in var(--t-card) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+  #scoredList li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
+  #scoredList li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  #scoredList li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
+  #scoredList button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
+  .score-ring { --p: 0%; position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+                background: conic-gradient(var(--ring) var(--p), var(--surface-2) 0);
+                animation: ring-in 700ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms + 80ms); }
+  .score-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--surface); }
+  .score-ring b { position: relative; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+  .score-ring.hi { --ring: var(--ok); } .score-ring.mid { --ring: #e2a72e; } .score-ring.lo { --ring: var(--muted); }
+  .scored-body { display: grid; gap: 3px; min-width: 0; }
+  .scored-body > strong { font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scored-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .8125rem; }
+  .scored-meta .when { font-variant-numeric: tabular-nums; padding: 0; min-height: 0; }
+  .scored-meta small { color: var(--muted); }
+  .scored-body q { color: var(--muted); font-style: italic; font-size: .8125rem; overflow: hidden;
+                   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .sub-scores { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .75rem; color: var(--muted); }
+  .sub-scores span { display: inline-flex; align-items: center; gap: 5px; }
+  .sub-scores i { position: relative; width: 38px; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .sub-scores i::after { content: ""; position: absolute; inset: 0; width: var(--w); background: var(--muted); border-radius: inherit;
+                         transform-origin: left; animation: grow-x 600ms var(--ease-out) backwards; animation-delay: 150ms; }
+  .sub-scores em { font-style: normal; color: var(--text); opacity: .8; }
+  @media (max-width: 520px) {
+    #scoredList li { grid-template-columns: 52px minmax(0, 1fr); }
+    #scoredList button.add { grid-column: 2; justify-self: start; }
+  }
+  /* sentence-edge check on each range */
+  .range .edge { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
+  .range .edge[hidden] { display: none; }
+  .range .edge .snap { min-height: 30px; padding: 0 10px; font-size: .8125rem; color: var(--accent); }
+  .range.just-added { animation: chip-ring 900ms ease-out 2; }
+
+  /* ---- job steps and retry ---- */
+  .steps { list-style: none; margin: 12px 0 2px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .steps[hidden] { display: none; }
+  .step { display: grid; gap: 6px; font-size: .75rem; font-weight: 600; color: var(--muted); text-align: center; min-width: 0; }
+  .step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step-bar { height: 6px; border-radius: 999px; background: var(--surface-2); position: relative; overflow: hidden; }
+  .step.done .step-bar { background: var(--ok); animation: grow-x 400ms var(--ease-out); transform-origin: left; }
+  .step.done { color: var(--ok); }
+  .step.running { color: var(--accent); }
+  .step.running .step-bar::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: inherit;
+                                   background: var(--accent); animation: step-run 1.4s var(--ease-move) infinite; }
+  @keyframes step-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .step.failed .step-bar, .step.stopped .step-bar { background: var(--bad); }
+  .step.failed, .step.stopped { color: var(--bad); }
+  .step.skipped { opacity: .55; }
+  .step.skipped .step-bar { background: repeating-linear-gradient(90deg, var(--surface-2) 0 6px, transparent 6px 9px); }
+  .retry-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px;
+               border-radius: 10px; background: var(--bad-soft); animation: rise-in var(--t-card) var(--ease-out); }
+  .retry-row[hidden] { display: none; }
+  .retry-row .hint { flex: 1 1 220px; }
+
+  /* ---- planning the week, posting slots, moving reminders ---- */
+  .plan-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .plan-row .hint { flex: 1 1 200px; font-size: .8125rem; }
+  .slots-editor { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+                  animation: drop-in 200ms var(--ease-out); }
+  .slots-editor[hidden] { display: none; }
+  .slots-editor .sub-label { margin: 0 0 8px; font-size: .8125rem; color: var(--muted); font-weight: 600; }
+  .slot-list { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .slot-chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: 999px;
+               border: 1px solid var(--accent); color: var(--accent); font-size: .8125rem; font-weight: 650;
+               font-variant-numeric: tabular-nums; background: var(--surface); animation: chip-in 260ms var(--ease-out); }
+  .slot-chip button.icon { width: 28px; min-height: 28px; border: 0; color: inherit; }
+  .slot-chip button.icon svg.i { width: 14px; height: 14px; }
+  .slot-add-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .slot-days { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+  .slot-days button { min-height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; font-size: .8125rem; }
+  .slot-days button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  #slotTime { width: 76px; min-height: 34px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+  .plan-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px;
+              border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+              animation: drop-in 240ms var(--ease-out); }
+  .plan-bar[hidden] { display: none; }
+  .plan-bar > svg.i { color: var(--accent); }
+  .plan-text { flex: 1 1 200px; display: grid; gap: 1px; }
+  .plan-text .hint { font-size: .8125rem; }
+  .schedule-msg { margin: 8px 0 0; min-height: 0; }
+  .schedule-msg:empty { display: none; }
+  .schedule-msg.pop { animation: rise-in var(--t-card) var(--ease-out); }
+  .schedule-event[draggable=true] { cursor: grab; }
+  .schedule-event.dragging { opacity: .35; transform: none; box-shadow: none; outline: 1px dashed var(--accent); }
+  .schedule-grid.drag-on .slot-add::after { opacity: 0 !important; }
+  .schedule-grid .drop-target { background: var(--accent-soft) !important; box-shadow: inset 0 0 0 2px var(--accent);
+                                transition: background-color var(--t-hover) var(--ease-out); }
+  .schedule-grid .drop-target::before { content: attr(data-drop); position: absolute; left: 4px; top: 2px; z-index: 2;
+    padding: 0 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: .6875rem;
+    font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; animation: fade-in 120ms var(--ease-out); }
+  .schedule-hour-cell, .schedule-day { position: relative; }
+  .move-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .move-row .sub-label { flex: 1 1 100%; margin: 0; }
+  .move-row input { min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; }
+  .move-row input:first-of-type { width: 120px; } .move-row input:nth-of-type(2) { width: 76px; }
+
+  /* ---- cover picker ---- */
+  .cover-pick { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .cover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cover-head .sub-label { margin: 0; }
+  .cover-list { display: flex; gap: 10px; flex-wrap: wrap; }
+  .cover-list:empty { display: none; }
+  .cover-opt { display: grid; gap: 4px; padding: 0; border: 0; background: none; width: 104px; min-height: 0;
+               animation: rise-in var(--t-card) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+  .cover-opt img, .cover-skel { width: 104px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px;
+                                border: 2px solid transparent; background: var(--surface-2); display: block; }
+  .cover-opt:hover img { border-color: var(--line-strong); transform: translateY(-2px); }
+  .cover-opt img { transition: transform var(--t-card) var(--ease-out), border-color var(--t-hover) var(--ease-out); }
+  .cover-opt[aria-pressed=true] img { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .cover-opt span { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cover-opt[aria-pressed=true] span { color: var(--accent); font-weight: 650; }
+  .cover-skel { animation: skel 1.1s ease-in-out infinite alternate; }
+  @keyframes skel { from { opacity: .45; } to { opacity: 1; } }
+  #tgOptions label.check { min-height: 36px; font-size: .875rem; flex-wrap: wrap; gap: 4px 10px; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important;
                              animation-iteration-count: 1 !important; transition-duration: 1ms !important;
@@ -1159,8 +1310,13 @@
                aria-valuemax="100" aria-valuenow="0"><div id="barFill"></div></div>
           <span class="pct" id="pct">0%</span>
         </div>
+        <ol id="steps" class="steps" aria-label="Steps" hidden></ol>
         <p class="hint" id="elapsed"></p>
         <div id="jobErr" class="err"></div>
+        <div id="retryRow" class="retry-row" hidden>
+          <button type="button" id="retry" class="primary small-btn"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>Retry</span></button>
+          <span class="hint">Downloads, transcripts and voices already done are reused, so it picks up from that step.</span>
+        </div>
         <details id="logBox"><summary>Log</summary><pre id="log"></pre></details>
       </section>
     </div>
@@ -1218,6 +1374,29 @@
               <button id="addAllMoments" class="ghost"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add all</button>
             </div>
             <ol id="momentList"></ol>
+          </div>
+          <div class="moments scored" id="scored">
+            <div class="moments-head">
+              <h3>Moments from captions <span class="hint" id="scoredCount"></span></h3>
+              <div class="scored-tools">
+                <div class="score-floor" role="group" aria-label="Minimum score">
+                  <span class="hint">Min score</span>
+                  <button type="button" data-floor="0">All</button>
+                  <button type="button" data-floor="0.5">.5</button>
+                  <button type="button" data-floor="0.6">.6</button>
+                  <button type="button" data-floor="0.7">.7</button>
+                  <button type="button" data-floor="0.8">.8</button>
+                </div>
+                <button type="button" id="scoreGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span>Find moments</span></button>
+              </div>
+            </div>
+            <p id="scoredNote" class="hint scored-note">Your local Ollama reads this video's YouTube captions and scores each moment on its hook, whether it's complete and how much happens. Nothing is downloaded, and it works on fresh streams with no "Most replayed" data.</p>
+            <div id="scoredProgress" class="scored-progress" hidden>
+              <div class="bar" role="progressbar" aria-label="Scoring progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+              <span class="hint" aria-live="polite"></span>
+              <button type="button" id="scoreStop" class="ghost small-btn">Stop</button>
+            </div>
+            <ol id="scoredList"></ol>
           </div>
           <div id="ranges"></div>
           <div class="range-tools">
@@ -1592,6 +1771,29 @@
           </div>
         </div>
       </div>
+      <div class="plan-row">
+        <button type="button" id="planWeek" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span>Plan this week</span></button>
+        <button type="button" id="slotsOpen" class="ghost small-btn" aria-expanded="false" aria-controls="slotsEditor">Posting slots</button>
+        <span class="hint">Fills your free posting slots with clips you haven't sent yet. Drag a clip to move it.</span>
+      </div>
+      <div id="slotsEditor" class="slots-editor" hidden>
+        <p class="sub-label">Your usual posting slots <span class="hint">(your time)</span></p>
+        <div id="slotList" class="slot-list"></div>
+        <div class="slot-add-row">
+          <div id="slotDays" class="slot-days" role="group" aria-label="Days for the new slot"></div>
+          <label class="sr-only" for="slotTime">Slot time</label>
+          <input type="text" id="slotTime" inputmode="numeric" maxlength="5" placeholder="HH:MM" value="19:00">
+          <button type="button" id="slotAdd" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add slot</button>
+          <span id="slotErr" class="err" role="alert"></span>
+        </div>
+      </div>
+      <div id="planBar" class="plan-bar" role="status" hidden>
+        <svg class="i" aria-hidden="true"><use href="#i-ai"/></svg>
+        <div class="plan-text"><strong id="planText"></strong><span id="planSub" class="hint"></span></div>
+        <button type="button" id="planUndo" class="ghost small-btn">Undo</button>
+        <button type="button" id="planKeep" class="primary small-btn">Keep plan</button>
+      </div>
+      <p id="scheduleMsg" class="hint schedule-msg" aria-live="polite"></p>
       <div id="scheduleRateControl" class="schedule-rate" aria-label="Videos per day" hidden>
         <span class="field-label">Videos per day</span>
         <button type="button" id="scheduleLess" aria-label="Fewer videos per day">−</button>
@@ -1606,6 +1808,8 @@
     <div class="pub-actions">
       <div id="tgOptions">
         <p id="tgHint" class="hint">Select a set profile and tick clips to preview posting times.</p>
+        <label class="check"><input type="checkbox" id="tgCovers" checked> Send a cover image with each clip
+          <span class="hint">· the one you picked, else the frame where the streamer is loudest</span></label>
       </div>
       <button class="primary" id="pubSend" disabled>Send to Telegram</button>
       <span id="pubErr" class="err" role="alert"></span>
@@ -1677,6 +1881,7 @@ function addRange(start = "", end = "", { ai = false, peak = null } = {}) {
     <button class="icon small ghost moveDown" title="Move down" aria-label="Move this range down">${ico("down")}</button>
     <button class="icon ghost remove" title="Remove this range" aria-label="Remove this range">${ico("x")}</button>
     <span class="muted len"></span>
+    <span class="edge" hidden></span>
     <div class="title-row">
       <input type="text" class="clip-title" maxlength="120" aria-label="Title for this clip"
              placeholder="Title for this clip (optional), shown for the first 3 s">
@@ -1907,8 +2112,8 @@ function showMoments(list) {
     li.innerHTML = `<span class="rank">${i + 1}</span>
       <span class="when" title="Peak at ${fmt(p.peak)}, about ${p.peak_width} s wide, in the replayed section ${fmt(p.start)}–${fmt(p.end)}">${fmt(p.clip_start)}–${fmt(p.clip_end)}<small>${len} s</small>${p.ai ? '<span class="ai-tag">AI trims</span>' : ""}${clippedBefore(p) ? '<span class="done-tag" title="A clip you already have overlaps this moment">Clipped before</span>' : ""}</span>
       <span class="heat" role="img" aria-label="Replay score ${p.score}"><i style="width:${Math.round(100 * p.score / top)}%"></i></span>
-      <button type="button"></button>`;
-    li.querySelector("button").onclick = () => addMoment(p);
+      <button type="button" class="add"></button>`;
+    li.querySelector("button.add").onclick = () => addMoment(p);
     $("#momentList").append(li);
   });
   syncMoments();
@@ -1917,15 +2122,206 @@ function showMoments(list) {
 function syncMoments() {
   const have = rangeKeys();
   let left = 0;
-  document.querySelectorAll("#momentList li").forEach((li) => {
+  document.querySelectorAll("#momentList li, #scoredList li").forEach((li) => {
     const added = have.has(li.dataset.key);
     li.classList.toggle("added", added);
-    const b = li.querySelector("button");
+    const b = li.querySelector("button.add");
     b.textContent = added ? "Added" : "Add";
     b.disabled = added;
-    if (!added) left++;
+    if (!added && li.closest("#momentList")) left++;
   });
   $("#addAllMoments").disabled = !left;
+  checkEdgesSoon();
+}
+
+// times to a tenth of a second where it matters (sentence breaks), else whole seconds
+function fmtT(sec) {
+  const t = Math.round(sec * 10);
+  return fmt(Math.floor(t / 10)) + (t % 10 ? `.${t % 10}` : "");
+}
+
+// --- moments scored from the captions by the local Ollama model ---
+const scored = { vid: "", moments: [], state: "idle", timer: null };
+let scoreFloor = 0.6;
+try { const f = parseFloat(localStorage.getItem("scoreFloor")); if (f >= 0 && f <= 1) scoreFloor = f; } catch {}
+function scoreRing(score) {
+  const ring = Object.assign(document.createElement("span"), { className: "score-ring" +
+    (score >= 0.75 ? " hi" : score >= 0.55 ? " mid" : " lo") });
+  ring.style.setProperty("--p", `${Math.round(score * 100)}%`);
+  ring.append(Object.assign(document.createElement("b"), { textContent: score.toFixed(2).replace(/^0/, "") }));
+  ring.setAttribute("role", "img");
+  ring.setAttribute("aria-label", `Score ${score.toFixed(2)}`);
+  return ring;
+}
+function edgePill(ok, text, title = "") {
+  return Object.assign(document.createElement("span"), { className: `pill ${ok ? "ok" : "warn"}`, textContent: text, title });
+}
+function addScored(m) {
+  const key = `${fmt(m.start)}-${fmt(m.end)}`;
+  if (rangeKeys().has(key)) return;
+  const empty = [...document.querySelectorAll("#ranges .range")]
+    .find((r) => !r.querySelector(".start").value && !r.querySelector(".end").value);
+  if (empty) empty.remove();
+  const row = addRange(fmtT(m.start), fmtT(m.end));
+  if (m.title) row.querySelector(".clip-title").value = m.title;
+  row.classList.add("just-added");
+  setTimeout(() => row.classList.remove("just-added"), 1200);
+}
+function renderScored() {
+  const list = $("#scoredList");
+  list.innerHTML = "";
+  const all = scored.moments.slice().sort((a, b) => b.score - a.score);
+  const shown = all.filter((m) => m.score >= scoreFloor);
+  document.querySelectorAll(".score-floor button").forEach((b) =>
+    b.setAttribute("aria-pressed", String(+b.dataset.floor === scoreFloor)));
+  $("#scoredCount").textContent = all.length
+    ? `(${shown.length} of ${all.length}${shown.length < all.length ? `, ${all.length - shown.length} below ${String(scoreFloor).replace(/^0/, "")}` : ""})` : "";
+  shown.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = `${fmt(m.start)}-${fmt(m.end)}`;
+    li.style.setProperty("--i", Math.min(i, 12));
+    const body = Object.assign(document.createElement("div"), { className: "scored-body" });
+    body.append(Object.assign(document.createElement("strong"), { textContent: m.title || "Untitled moment" }));
+    const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
+    const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
+      textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: "Play this moment in the player above" });
+    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s` }));
+    if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
+    else meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
+    if (clippedBefore({ ai: false, clip_start: m.start, clip_end: m.end }))
+      meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
+    body.append(meta);
+    if (m.quote) body.append(Object.assign(document.createElement("q"), { className: "quote", textContent: m.quote }));
+    const bars = Object.assign(document.createElement("div"), { className: "sub-scores" });
+    [["Hook", m.hook], ["Complete", m.complete], ["Packed", m.packed]].forEach(([name, v]) => {
+      const s = Object.assign(document.createElement("span"), { textContent: name });
+      const bar = Object.assign(document.createElement("i"), { title: `${name} ${Number(v).toFixed(2)}` });
+      bar.style.setProperty("--w", `${Math.round(v * 100)}%`);
+      s.append(bar);
+      bars.append(s);
+    });
+    if (m.reason) bars.append(Object.assign(document.createElement("em"), { textContent: m.reason }));
+    body.append(bars);
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
+    add.onclick = () => addScored(m);
+    li.append(scoreRing(m.score), body, add);
+    list.append(li);
+  });
+  if (all.length && !shown.length) list.append(Object.assign(document.createElement("li"), { className: "scored-empty",
+    textContent: `No moment scores ${String(scoreFloor).replace(/^0/, "")} or more. Lower the minimum to see the rest.` }));
+  syncMoments();
+}
+function showScoredState(d) {
+  scored.state = d.state;
+  scored.moments = d.moments || [];
+  const running = d.state === "running";
+  const prog = $("#scoredProgress");
+  prog.hidden = !running;
+  if (running) {
+    const pct = d.total ? Math.round(100 * d.done / d.total) : 0;
+    prog.querySelector(".bar > div").style.width = pct + "%";
+    prog.querySelector(".bar").setAttribute("aria-valuenow", pct);
+    prog.querySelector("span").textContent = d.total
+      ? `Reading part ${Math.min(d.done + 1, d.total)} of ${d.total} · ${scored.moments.length} moment${scored.moments.length === 1 ? "" : "s"} so far`
+      : "Getting the captions…";
+  }
+  const label = $("#scoreGo span");
+  $("#scoreGo").disabled = running || !scored.vid;
+  label.textContent = d.state === "stopped" ? "Continue" : ["saved", "done"].includes(d.state) ? "Score again" : "Find moments";
+  $("#scoreGo").title = ["saved", "done"].includes(d.state) ? "Read the captions again (replaces these scores)" : "";
+  $("#scoredNote").textContent = d.state === "failed" ? d.error
+    : !scored.vid ? "Load a YouTube video above, then let your local Ollama read its captions and score each moment."
+    : d.state === "idle" ? "Your local Ollama reads this video's YouTube captions and scores each moment on its hook, whether it's complete and how much happens. Nothing is downloaded, and it works on fresh streams with no \"Most replayed\" data."
+    : d.state === "stopped" ? "Stopped. Continue to read the rest; parts already read are kept."
+    : running ? "" : "Sorted by score. Add a moment to clip it; it's already cut at sentence breaks.";
+  $("#scoredNote").classList.toggle("err", d.state === "failed");
+  $("#scoredNote").hidden = running;
+  renderScored();
+}
+async function pollScored() {
+  clearTimeout(scored.timer);
+  if (!scored.vid) return;
+  let d;
+  try { d = await (await fetch("/api/moments/status?id=" + encodeURIComponent(scored.vid))).json(); }
+  catch { scored.timer = setTimeout(pollScored, 4000); return; }
+  if (d.error) return;
+  showScoredState(d);
+  if (d.state === "running") scored.timer = setTimeout(pollScored, 2000);
+}
+function scoredFor(videoId) {
+  scored.vid = videoId || "";
+  scored.moments = [];
+  showScoredState({ state: "idle", moments: [] });
+  if (videoId) pollScored();
+}
+$("#scoreGo").onclick = async () => {
+  const again = ["saved", "done"].includes(scored.state);
+  $("#scoreGo").disabled = true;
+  try {
+    const d = await (await fetch("/api/moments/score", { method: "POST",
+      body: JSON.stringify({ url: $("#url").value.trim(), refresh: again }) })).json();
+    if (d.error) throw new Error(d.error);
+    scored.vid = d.id;
+    showScoredState({ state: "running", moments: again ? [] : scored.moments, done: 0, total: 0 });
+    pollScored();
+  } catch (e) {
+    showScoredState({ state: "failed", error: e instanceof TypeError ? "The app isn't running." : e.message,
+                      moments: scored.moments });
+  }
+};
+$("#scoreStop").onclick = () => fetch("/api/moments/stop", { method: "POST", body: "{}" });
+document.querySelectorAll(".score-floor button").forEach((b) => b.onclick = () => {
+  scoreFloor = +b.dataset.floor;
+  try { localStorage.setItem("scoreFloor", String(scoreFloor)); } catch {}
+  renderScored();
+});
+showScoredState({ state: "idle", moments: [] });
+
+// --- does each range start and end on a sentence break? (YouTube's word timings) ---
+var edgeTimer = null, edgeAsked = "";  // var: syncMoments may run before this line
+function checkEdgesSoon() {
+  clearTimeout(edgeTimer);
+  edgeTimer = setTimeout(checkEdges, 700);
+}
+async function checkEdges() {
+  const url = $("#url").value.trim();
+  const rows = [...document.querySelectorAll("#ranges .range")].filter((r) => {
+    const s = r.querySelector(".start").value.trim(), e = r.querySelector(".end").value.trim();
+    const ai = r.querySelector(".ai").getAttribute("aria-pressed") === "true";
+    const keep = s && e && toSec(e) > toSec(s) && !ai;
+    if (!keep) r.querySelector(".edge").hidden = true;
+    return keep;
+  });
+  if (!url || !rows.length || !scored.vid) return;
+  const ranges = rows.map((r) => ({ start: toSec(r.querySelector(".start").value), end: toSec(r.querySelector(".end").value) }));
+  const ask = url + JSON.stringify(ranges);
+  if (ask === edgeAsked) return;
+  edgeAsked = ask;
+  let d;
+  try { d = await (await fetch("/api/moments/edges", { method: "POST", body: JSON.stringify({ url, ranges }) })).json(); }
+  catch { return; }
+  if (d.error || ask !== edgeAsked) { rows.forEach((r) => r.querySelector(".edge").hidden = true); return; }
+  d.results.forEach((res, i) => showEdge(rows[i], res));
+}
+function showEdge(row, res) {
+  const box = row.querySelector(".edge");
+  box.innerHTML = "";
+  box.hidden = !res.known;
+  if (!res.known) return;
+  if (res.start_ok && res.end_ok) { box.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break")); return; }
+  const what = !res.start_ok && !res.end_ok ? "Starts and ends mid-sentence" : !res.start_ok ? "Starts mid-sentence" : "Ends mid-sentence";
+  box.append(edgePill(false, what, "From YouTube's word timings: a pause or full stop marks a sentence break"));
+  const s = res.snap_start, e = res.snap_end;
+  if (s == null && e == null) return;
+  const snap = Object.assign(document.createElement("button"), { type: "button", className: "snap small-btn ghost",
+    textContent: s != null && e != null ? `Snap to ${fmtT(s)} – ${fmtT(e)}` : s != null ? `Start at ${fmtT(s)}` : `End at ${fmtT(e)}` });
+  snap.onclick = () => {
+    if (s != null) row.querySelector(".start").value = fmtT(s);
+    if (e != null) row.querySelector(".end").value = fmtT(e);
+    row.querySelector(".start").dispatchEvent(new Event("input"));
+  };
+  box.append(snap);
 }
 $("#addAllMoments").onclick = () => moments.forEach(addMoment);
 
@@ -2412,6 +2808,7 @@ $("#load").onclick = async () => {
   earlier = { clips: [], joined: [] };
   $("#earlier").hidden = true;
   showMoments([]);
+  scoredFor("");
   $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
@@ -2444,6 +2841,7 @@ $("#load").onclick = async () => {
       });
     }
     showMoments(d.has_peaks ? d.peaks : []);
+    scoredFor(d.id);
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server
@@ -2624,6 +3022,7 @@ async function poll() {
   $("#pct").textContent = d.percent + "%";
   $("#jobErr").textContent = d.state === "failed" ? d.error : "";
   if (d.state === "failed") $("#logBox").open = true;
+  showSteps(d);
   $("#start").disabled = running;
   $("#cancel").disabled = !running;
   showClips(d.clips);
@@ -2631,6 +3030,44 @@ async function poll() {
   if (running) polling = setTimeout(poll, 1500);
   else if (watching) loadPublish();  // a job just finished: new clips or new post statuses
 }
+// one chip per step of the job: done, running, failed, waiting or skipped
+const STEP_TEXT = { done: "done", running: "working", failed: "failed here", stopped: "stopped here",
+                    waiting: "not started", skipped: "not needed" };
+function showSteps(d) {
+  const list = $("#steps"), steps = d.steps || [];
+  list.hidden = !steps.length || d.state === "idle";
+  const sig = steps.map((s) => s.key + s.state + s.label).join("|");
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig;
+    list.innerHTML = "";
+    steps.forEach((s) => {
+      const li = Object.assign(document.createElement("li"), { className: `step ${s.state}` });
+      li.append(Object.assign(document.createElement("span"), { className: "step-bar" }),
+                Object.assign(document.createElement("span"), { className: "step-name", textContent: s.label }));
+      li.title = `${s.label}: ${STEP_TEXT[s.state] || s.state}`;
+      li.setAttribute("aria-label", li.title);
+      list.append(li);
+    });
+  }
+  const stuck = steps.find((s) => s.state === "failed" || s.state === "stopped");
+  $("#retryRow").hidden = !d.can_retry;
+  $("#retry span").textContent = stuck ? `Retry from ${stuck.label.replace(/ \d+\/\d+$/, "")}` : "Run again";
+}
+$("#retry").onclick = async () => {
+  $("#retry").disabled = true;
+  try {
+    const d = await (await fetch("/api/retry", { method: "POST", body: "{}" })).json();
+    if (d.error) throw new Error(d.error);
+    since = 0;
+    watching = true;
+    shownClips = new Set();
+    $("#log").textContent = "";
+    $("#retryRow").hidden = true;
+    poll();
+  } catch (e) {
+    $("#jobErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message;
+  } finally { $("#retry").disabled = false; }
+};
 // --- Finished clips and Telegram delivery ------------------------------------
 const PLATFORM = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram",
                    "instagram-standalone": "Instagram" };
@@ -3331,6 +3768,7 @@ function togglePreview(row, c, capInput, btn) {
   const side = document.createElement("div");
   side.className = "detail-side";
   side.innerHTML = '<p class="hint">Loading the post text…</p>';
+  side._cover = coverPicker(c, capInput, video);
   panel.append(video, side);
   row.after(panel);
   loadPostText(side, c, capInput);
@@ -3383,6 +3821,67 @@ async function loadPostText(side, c, capInput) {
   const hint = Object.assign(document.createElement("p"), { className: "hint" });
   hint.textContent = "The layout comes from youtube_description.txt and tiktok_caption.txt in your Clipping folder; edit them to change every post.";
   side.append(hint);
+  if (side._cover) side.prepend(side._cover);
+}
+
+// --- cover image: frames where the streamer is loudest, with the clip's title on them ---
+function coverPicker(c, capInput, video) {
+  const box = Object.assign(document.createElement("div"), {className: "cover-pick"});
+  const head = Object.assign(document.createElement("div"), {className: "cover-head"});
+  head.append(Object.assign(document.createElement("p"), {className: "sub-label", textContent: "Cover image"}));
+  const make = Object.assign(document.createElement("button"), {type: "button", className: "small-btn"});
+  make.innerHTML = ico("ai") + "<span>Find cover frames</span>";
+  head.append(make);
+  const list = Object.assign(document.createElement("div"), {className: "cover-list"});
+  const note = Object.assign(document.createElement("p"), {className: "hint",
+    textContent: "Sent with the clip to Telegram as a file, for the TikTok cover or Shorts thumbnail. Without a pick, the loudest frame is used."});
+  box.append(head, list, note);
+  let chosenK = null;
+  const draw = (found) => {
+    list.innerHTML = "";
+    found.forEach((f, i) => {
+      const b = Object.assign(document.createElement("button"), {type: "button", className: "cover-opt"});
+      b.style.setProperty("--i", i);
+      b.setAttribute("aria-pressed", String(chosenK === f.k));
+      const img = Object.assign(document.createElement("img"), {alt: "",
+        src: `/api/cover/img?clip_id=${encodeURIComponent(c.clip_id)}&k=${f.k}&v=${Date.now()}`});
+      const cap = Object.assign(document.createElement("span"), {textContent: `${f.time.toFixed(1)} s${i === 0 ? " · loudest" : ""}`});
+      b.append(img, cap);
+      b.title = `Use this frame (${f.time.toFixed(1)} s into the clip)`;
+      b.onmouseenter = () => { if (video && video.paused) video.currentTime = f.time; };
+      b.onclick = async () => {
+        try {
+          const d = await (await fetch("/api/cover/choose", {method: "POST",
+            body: JSON.stringify({clip_id: c.clip_id, k: f.k})})).json();
+          if (d.error) throw new Error(d.error);
+          chosenK = f.k;
+          list.querySelectorAll(".cover-opt").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          note.textContent = "Picked. This cover goes to Telegram with the clip.";
+        } catch (e) { note.textContent = e instanceof TypeError ? "The app isn't running." : e.message; }
+      };
+      list.append(b);
+    });
+  };
+  make.onclick = async () => {
+    make.disabled = true;
+    make.setAttribute("aria-busy", "true");
+    note.textContent = "Listening for the loudest moments…";
+    list.innerHTML = '<span class="cover-skel"></span><span class="cover-skel"></span><span class="cover-skel"></span>';
+    try {
+      const d = await (await fetch("/api/cover/candidates", {method: "POST", body: JSON.stringify({
+        clip_id: c.clip_id, title: capInput.value, title_font: $("#titleFont").value,
+        title_background: $("#titleBg").value, title_design: $("#titleDesign").value})})).json();
+      if (d.error) throw new Error(d.error);
+      chosenK = null;
+      draw(d.candidates || []);
+      make.querySelector("span").textContent = "Make again";
+      note.textContent = "Click a frame to use it. Hover to see it in the player.";
+    } catch (e) {
+      list.innerHTML = "";
+      note.textContent = e instanceof TypeError ? "The app isn't running." : e.message;
+    } finally { make.disabled = false; make.removeAttribute("aria-busy"); }
+  };
+  return box;
 }
 
 async function saveClip(c, change) {
@@ -3475,6 +3974,7 @@ function syncSend() {
 let scheduleRate = Math.max(1, Math.min(6, Math.floor(Number(store.get("telegramVideosPerDay", 1)) || 1)));
 let scheduleStats = null, scheduleStatsAsked = false, scheduleFocus = null;
 let scheduleView = "week", scheduleGridKey = "";
+let scheduleDrag = null;  // the calendar chip being dragged
 let scheduleSwap = "";  // how the next render should arrive: "next", "prev" or "fade"
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // clips in the plan at the last render; clips just added -> until when they stay highlighted
@@ -3489,6 +3989,78 @@ function scheduleWeekStart(date) {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   start.setDate(start.getDate() - (start.getDay() + 6) % 7);
   return start;
+}
+const slotOf = (date) => ({when: date, day: scheduleDay(date),
+  clock: `${schedulePad(date.getHours())}:${schedulePad(date.getMinutes())}`});
+// a local time with its UTC offset, e.g. 2026-12-09T19:00:00+07:00
+function localIso(date) {
+  const offset = -date.getTimezoneOffset(), abs = Math.abs(offset);
+  const local = new Date(+date + offset * 60000).toISOString().slice(0, 19);
+  return local + (offset < 0 ? "-" : "+") + schedulePad(Math.floor(abs / 60)) + ":" + schedulePad(abs % 60);
+}
+const scheduleWhen = (date) => date.toLocaleString(undefined, {weekday: "short", day: "numeric", month: "short",
+  hour: "2-digit", minute: "2-digit"});
+function scheduleSay(text) {
+  const msg = $("#scheduleMsg");
+  msg.textContent = text;
+  msg.classList.remove("pop");
+  void msg.offsetWidth;
+  msg.classList.add("pop");
+}
+// a chip dropped on another slot (or a time typed in its details): a planned clip just
+// moves; a reminder already sent moves for that platform, and its bot gets a note
+async function moveScheduleEntry(e, day, clock, {ask = true} = {}) {
+  const when = parseScheduleSlot(day, clock);
+  if (!when) { shakeIfNew($("#scheduleError"), "Enter the time as HH:MM, e.g. 19:30."); return false; }
+  if (when <= new Date()) { shakeIfNew($("#scheduleError"), "Pick a time that's still ahead."); return false; }
+  if (+when === +e.when) return false;
+  if (!e.confirmed) {
+    scheduleManual.set(e.row.clip_id, {day, clock});
+    store.set("telegramScheduleManual", Object.fromEntries(scheduleManual));
+    scheduleFlash.set(e.row.clip_id, Date.now() + 1800);
+    scheduleFocus = when;
+    syncSend();
+    scheduleSay(`Moved “${e.row.caption}” to ${scheduleWhen(when)}.`);
+    return true;
+  }
+  const where = e.target ? `${platformName(e.target.platform)}${e.target.account ? ` (${e.target.account})` : ""}` : "this reminder";
+  if (ask && !await confirmBox(`Move the ${e.target ? platformName(e.target.platform) + " " : ""}reminder?`,
+      `${e.row.caption}\n${where}\n\n${scheduleWhen(e.when)}  →  ${scheduleWhen(when)}\n\nThe clip was already sent, so your Telegram bot gets a note with the new time.`,
+      "Move")) return false;
+  try {
+    const d = await (await fetch("/api/calendar/move", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({clip_id: e.row.clip_id, platform: e.target?.platform || "", account: e.target?.account || "",
+                            when: localIso(when)})})).json();
+    if (d.error) throw new Error(d.error);
+    confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : confirmedSchedule;
+    scheduleFlash.set(e.row.clip_id, Date.now() + 1800);
+    scheduleFocus = when;
+    renderSchedule();
+    scheduleSay(`Moved to ${scheduleWhen(when)}. ` + (d.notified ? "Your bot has the new time."
+      : `Not sent to Telegram: ${d.notify_error || "no bot found"}`));
+    return true;
+  } catch (err) {
+    shakeIfNew($("#scheduleError"), err instanceof TypeError ? "The app isn't running." : err.message);
+    return false;
+  }
+}
+async function removeScheduleEntry(e) {
+  const where = e.target ? platformName(e.target.platform) + (e.target.account ? ` (${e.target.account})` : "") : "";
+  if (!await confirmBox(`Remove this ${e.target ? platformName(e.target.platform) + " " : ""}reminder?`,
+      `${e.row.caption}${where ? "\n" + where : ""}\n${scheduleWhen(e.when)}\n\nYour Telegram bot gets a note that this post is off. The clip stays in your library.`,
+      "Remove")) return false;
+  try {
+    const d = await (await fetch("/api/calendar/remove", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({clip_id: e.row.clip_id, platform: e.target?.platform || "", account: e.target?.account || ""})})).json();
+    if (d.error) throw new Error(d.error);
+    confirmedSchedule = Array.isArray(d.posting_calendar) ? d.posting_calendar : confirmedSchedule;
+    renderSchedule();
+    scheduleSay("Reminder removed. " + (d.notified ? "Your bot has a note." : `Not sent to Telegram: ${d.notify_error || "no bot found"}`));
+    return true;
+  } catch (err) {
+    shakeIfNew($("#scheduleError"), err instanceof TypeError ? "The app isn't running." : err.message);
+    return false;
+  }
 }
 function parseScheduleSlot(day, clock) {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
@@ -3672,7 +4244,9 @@ function renderSchedule() {
   const allEvents = [...entries, ...saved].filter((e) => e.when)
     .flatMap((e) => {
       const list = e.confirmed ? e.targets : proposed;
-      return list.length ? list.map((target) => ({...e, target})) : [e];
+      // a sent platform moved on its own (dragged) keeps its own time
+      return list.length ? list.map((target) => target.when && Number.isFinite(+new Date(target.when))
+        ? {...e, target, ...slotOf(new Date(target.when))} : {...e, target}) : [e];
     })
     .sort((a, b) => +a.when - +b.when || (platformOrder[a.target?.platform] ?? 2) - (platformOrder[b.target?.platform] ?? 2));
   const addEvent = (cell, e) => {
@@ -3690,6 +4264,23 @@ function renderSchedule() {
     text.append(clock, e.row.caption);
     event.append(text);
     event.onclick = (ev) => { ev.stopPropagation(); openScheduleClip(e, entryRows.get(e.row.clip_id)); };
+    if (e.when > new Date()) {
+      event.draggable = true;
+      event.title += " · drag to move";
+      event.addEventListener("dragstart", (ev) => {
+        scheduleDrag = e;
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", e.row.clip_id);
+        requestAnimationFrame(() => event.classList.add("dragging"));
+        $("#scheduleGrid").classList.add("drag-on");
+      });
+      event.addEventListener("dragend", () => {
+        scheduleDrag = null;
+        event.classList.remove("dragging");
+        $("#scheduleGrid").classList.remove("drag-on");
+        document.querySelectorAll("#scheduleGrid .drop-target").forEach((c) => c.classList.remove("drop-target"));
+      });
+    }
     cell.append(event);
   };
   // future cells get a "+" on hover; clicking one schedules a clip there by hand
@@ -3706,6 +4297,27 @@ function renderSchedule() {
     cell.onkeydown = (ev) => {
       if (ev.target === cell && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); openSlotPicker(day, hour); }
     };
+    cell.dataset.drop = hour == null ? day : `${day} ${schedulePad(hour)}:00`;
+    cell.addEventListener("dragover", (ev) => {
+      if (!scheduleDrag) return;
+      ev.preventDefault();
+      ev.dataTransfer.dropEffect = "move";
+      if (!cell.classList.contains("drop-target")) {
+        document.querySelectorAll("#scheduleGrid .drop-target").forEach((c) => c.classList.remove("drop-target"));
+        cell.classList.add("drop-target");
+      }
+    });
+    cell.addEventListener("dragleave", (ev) => {
+      if (!cell.contains(ev.relatedTarget)) cell.classList.remove("drop-target");
+    });
+    cell.addEventListener("drop", (ev) => {
+      if (!scheduleDrag) return;
+      ev.preventDefault();
+      const dragged = scheduleDrag;
+      cell.classList.remove("drop-target");
+      // keep the minutes it had; a month cell keeps the whole time of day
+      moveScheduleEntry(dragged, day, hour == null ? dragged.clock : `${schedulePad(hour)}:${dragged.clock.slice(3)}`);
+    });
   };
   if (scheduleView === "week") {
     grid.append(Object.assign(document.createElement("span"), {className: "schedule-weekday", textContent: "Time"}));
@@ -3981,10 +4593,32 @@ function openScheduleClip(e, editRow) {
     };
     actions.append(edit);
   }
+  // a sent reminder that's still ahead: give it another time, or take it off
+  let moveRow = null;
+  if (e.confirmed && e.when > new Date()) {
+    const move = Object.assign(document.createElement("div"), {className: "move-row"});
+    const date = Object.assign(document.createElement("input"), {type: "text", value: e.day, inputMode: "numeric",
+      maxLength: 10, placeholder: "YYYY-MM-DD"});
+    const time = Object.assign(document.createElement("input"), {type: "text", value: e.clock, inputMode: "numeric",
+      maxLength: 5, placeholder: "HH:MM"});
+    date.setAttribute("aria-label", "New posting date");
+    time.setAttribute("aria-label", "New posting time");
+    const go = Object.assign(document.createElement("button"), {type: "button", textContent: "Move"});
+    go.onclick = async () => {
+      go.disabled = true;
+      if (await moveScheduleEntry(e, date.value.trim(), time.value.trim())) close();
+      go.disabled = false;
+    };
+    move.append(Object.assign(document.createElement("span"), {className: "sub-label", textContent: "Change time"}), date, time, go);
+    moveRow = move;
+    const remove = Object.assign(document.createElement("button"), {type: "button", className: "ghost danger", textContent: "Remove reminder"});
+    remove.onclick = async () => { if (await removeScheduleEntry(e)) close(); };
+    actions.append(remove);
+  }
   const done = Object.assign(document.createElement("button"), {type: "button", className: "primary", textContent: "Close"});
   done.onclick = close;
   actions.append(done);
-  side.append(meta, texts, actions);
+  side.append(meta, texts, ...(moveRow ? [moveRow] : []), actions);
   box.append(media, side);
   back.append(box);
   back.onclick = (ev) => { if (ev.target === back) close(); };
@@ -4044,6 +4678,131 @@ function changeScheduleRate(delta) {
 }
 $("#scheduleLess").onclick = () => changeScheduleRate(-1);
 $("#scheduleMore").onclick = () => changeScheduleRate(1);
+
+// --- your usual posting slots, and "Plan this week" filling them ----------------
+// A slot is a weekday (0 = Monday) and a time. Until you set your own, every day at
+// the suggested hours is used.
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function postingSlots() {
+  const saved = store.get("postingSlots", null);
+  if (Array.isArray(saved) && saved.length) return saved.filter((s) => s && s.d >= 0 && s.d <= 6 && /^\d\d:\d\d$/.test(s.t));
+  return WEEKDAYS.flatMap((_, d) => scheduleHours().map((h) => ({d, t: `${schedulePad(h)}:00`})));
+}
+const ownSlots = () => Array.isArray(store.get("postingSlots", null)) && store.get("postingSlots", null).length > 0;
+function saveSlots(slots) {
+  const unique = [...new Map(slots.map((s) => [`${s.d} ${s.t}`, s])).values()]
+    .sort((a, b) => a.d - b.d || a.t.localeCompare(b.t));
+  store.set("postingSlots", unique);
+  renderSlots();
+}
+let slotDays = new Set([0, 2, 4]);
+function renderSlots() {
+  const list = $("#slotList");
+  list.innerHTML = "";
+  const slots = postingSlots();
+  if (!ownSlots()) list.append(Object.assign(document.createElement("span"), {className: "hint",
+    textContent: `Not set yet, so every day at ${scheduleHours().map((h) => `${schedulePad(h)}:00`).join(", ")} is used. Add your own:`}));
+  else slots.forEach((slot) => {
+    const chip = Object.assign(document.createElement("span"), {className: "slot-chip"});
+    chip.append(`${WEEKDAYS[slot.d]} ${slot.t}`);
+    const x = Object.assign(document.createElement("button"), {type: "button", className: "icon ghost",
+      title: "Remove this slot"});
+    x.innerHTML = ico("x");
+    x.setAttribute("aria-label", `Remove ${WEEKDAYS[slot.d]} ${slot.t}`);
+    x.onclick = () => saveSlots(postingSlots().filter((s) => !(s.d === slot.d && s.t === slot.t)));
+    chip.append(x);
+    list.append(chip);
+  });
+  const days = $("#slotDays");
+  days.innerHTML = "";
+  WEEKDAYS.forEach((name, d) => {
+    const b = Object.assign(document.createElement("button"), {type: "button", textContent: name});
+    b.setAttribute("aria-pressed", String(slotDays.has(d)));
+    b.onclick = () => { slotDays.has(d) ? slotDays.delete(d) : slotDays.add(d); renderSlots(); };
+    days.append(b);
+  });
+}
+$("#slotsOpen").onclick = () => {
+  const open = $("#slotsEditor").hidden;
+  $("#slotsEditor").hidden = !open;
+  $("#slotsOpen").setAttribute("aria-expanded", String(open));
+  if (open) renderSlots();
+};
+$("#slotAdd").onclick = () => {
+  const t = $("#slotTime").value.trim();
+  $("#slotErr").textContent = "";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) { shakeIfNew($("#slotErr"), "Enter the time as HH:MM, e.g. 19:00."); return; }
+  if (!slotDays.size) { shakeIfNew($("#slotErr"), "Pick at least one day."); return; }
+  saveSlots([...(ownSlots() ? postingSlots() : []), ...[...slotDays].map((d) => ({d, t}))]);
+};
+$("#slotTime").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("#slotAdd").click(); });
+
+let planUndo = null;
+function planWeek() {
+  const now = new Date();
+  let weekStart = scheduleWeekStart(scheduleView === "week" && scheduleFocus ? scheduleFocus : now);
+  if (+weekStart + 7 * 86400000 <= +now) weekStart = scheduleWeekStart(now);  // a past week: this one instead
+  const taken = [...scheduleEntries(), ...confirmedEntries()].filter((e) => e.when).map((e) => +e.when);
+  const free = postingSlots().map((slot) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + slot.d);
+    return parseScheduleSlot(scheduleDay(date), slot.t);
+  }).filter((when) => when && +when > +now + 3600000 && taken.every((t) => Math.abs(t - +when) >= 30 * 60000))
+    .sort((a, b) => a - b);
+  const sent = new Set(confirmedSchedule.map((item) => item.clip_id));
+  const clips = (pub.clips || []).filter((c) => canPick(c) && !picked.has(c.clip_id) && !sent.has(c.clip_id) &&
+    !["posted", "scheduled", "skip"].includes((c.status || "").toLowerCase()));
+  const weekText = weekStart.toLocaleDateString(undefined, {day: "numeric", month: "short"});
+  if (!free.length || !clips.length) {
+    $("#planText").textContent = !free.length ? `No free slots left in the week of ${weekText}` : "No unsent clips to plan";
+    $("#planSub").textContent = !free.length ? "Add posting slots, or go to next week with ›." : "Every clip in your library is planned or sent already.";
+    $("#planUndo").hidden = true;
+    $("#planKeep").textContent = "OK";
+    $("#planBar").hidden = false;
+    return;
+  }
+  planUndo = {picked: [...picked], manual: Object.fromEntries(scheduleManual), rate: scheduleRate};
+  const count = Math.min(free.length, clips.length);
+  for (let i = 0; i < count; i++) {
+    const slot = slotOf(free[i]);
+    picked.add(clips[i].clip_id);
+    scheduleManual.set(clips[i].clip_id, {day: slot.day, clock: slot.clock});
+  }
+  store.set("telegramScheduleManual", Object.fromEntries(scheduleManual));
+  // the slots may put more on a day than "Videos per day" allows: allow that many
+  const perDay = {};
+  [...scheduleEntries(), ...confirmedEntries()].forEach((e) => { perDay[e.day] = (perDay[e.day] || 0) + 1; });
+  const most = Math.max(0, ...Object.values(perDay));
+  if (most > scheduleRate) { scheduleRate = Math.min(6, most); store.set("telegramVideosPerDay", scheduleRate); }
+  scheduleFocus = free[0];
+  renderPubClips();
+  syncSend();
+  $("#planText").textContent = `Planned ${count} clip${count === 1 ? "" : "s"} into your slots`;
+  $("#planSub").textContent = `Week of ${weekText}${clips.length > count ? ` · ${clips.length - count} more clips wait for later slots` : ""}. Nothing goes to Telegram until you send.`;
+  $("#planUndo").hidden = false;
+  $("#planKeep").textContent = "Keep plan";
+  $("#planBar").hidden = false;
+}
+$("#planWeek").onclick = planWeek;
+$("#tgCovers").checked = store.get("telegramCovers", true) !== false;
+$("#tgCovers").onchange = () => store.set("telegramCovers", $("#tgCovers").checked);
+$("#planKeep").onclick = () => { $("#planBar").hidden = true; planUndo = null; };
+$("#planUndo").onclick = () => {
+  if (planUndo) {
+    picked.clear();
+    planUndo.picked.forEach((id) => picked.add(id));
+    scheduleManual.clear();
+    Object.entries(planUndo.manual).forEach(([id, slot]) => scheduleManual.set(id, slot));
+    store.set("telegramScheduleManual", planUndo.manual);
+    scheduleRate = planUndo.rate;
+    store.set("telegramVideosPerDay", scheduleRate);
+    planUndo = null;
+    renderPubClips();
+    syncSend();
+    scheduleSay("Plan undone.");
+  }
+  $("#planBar").hidden = true;
+};
 {
   let t;
   const search = $("#pubSearch"), clear = $("#pubSearchClear");
@@ -4063,13 +4822,7 @@ $("#pubSend").onclick = async () => {
   if (!entries.length) return;
   const error = scheduleError(entries);
   if (error) { $("#pubErr").textContent = error; renderSchedule(); return; }
-  const clips = entries.map(({row, when: date}) => {
-      const offset = -date.getTimezoneOffset(), abs = Math.abs(offset);
-      const local = new Date(+date + offset * 60000).toISOString().slice(0, 19);
-      const pad = (v) => String(v).padStart(2, "0");
-      return {id: row.clip_id, title: row.caption, when: local + (offset < 0 ? "-" : "+") +
-        pad(Math.floor(abs / 60)) + ":" + pad(abs % 60)};
-  });
+  const clips = entries.map(({row, when: date}) => ({id: row.clip_id, title: row.caption, when: localIso(date)}));
   const planned = entries.map((e) => +e.when).sort((a, b) => a - b);
   const destinations = sets.map((name) => {
     const profile = pub.accounts[name];
@@ -4081,7 +4834,9 @@ $("#pubSend").onclick = async () => {
     "Send videos")) return;
   try {
     const response = await fetch("/api/telegram", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({account:"", sets, clips})});
+      body: JSON.stringify({account:"", sets, clips, covers: $("#tgCovers").checked,
+        title_look: {title_font: $("#titleFont").value, title_background: $("#titleBg").value,
+                     title_design: $("#titleDesign").value}})});
     if (response.status === 404) throw new Error("Restart the Clipping app server to enable Telegram delivery.");
     const d = await response.json();
     if (!response.ok || d.error) throw new Error(d.error || "Could not start delivery.");

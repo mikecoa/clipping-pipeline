@@ -215,6 +215,21 @@ def deliver(plan):
                                {"video": (path.name, video, "video/mp4")})
             saved["video"] = msg["message_id"]
             save_receipt(receipt, saved)
+        if plan.get("covers") and "cover" not in saved:
+            # a still for the TikTok cover or Shorts thumbnail, at full quality (as a file)
+            from .covers import best_cover
+            try:
+                cover = best_cover(cid, path, title, plan.get("title_look"))
+            except (OSError, ValueError, subprocess.SubprocessError, SystemExit) as e:
+                print(f"[telegram] no cover for {cid}: {str(e)[:150]}")
+            else:
+                with cover.open("rb") as image:
+                    msg = call(token, "sendDocument", {
+                        "chat_id": chat, "caption": "Cover image (TikTok cover / Shorts thumbnail)",
+                        "reply_parameters": json.dumps({"message_id": saved["video"]})},
+                        {"document": (path.stem + " cover.jpg", image, "image/jpeg")})
+                saved["cover"] = msg["message_id"]
+                save_receipt(receipt, saved)
         for field, value in texts:
             if not value or field in saved:
                 continue
@@ -228,7 +243,9 @@ def deliver(plan):
             saved[field] = msg["message_id"]
             save_receipt(receipt, saved)
         if profile_name:
-            posted_to.setdefault(cid, []).extend({"platform": r["platform"], "account": r.get("name", "")}
+            # the bot's saved name and the video's message, so a moved reminder can reply to it
+            posted_to.setdefault(cid, []).extend({"platform": r["platform"], "account": r.get("name", ""),
+                                                  "bot": route_name, "message": saved["video"]}
                                                  for r in chosen_accounts)
         if when:
             calendars[destination].append((uid, when, f"Post {title}" + (f" · {target}" if target else ""), caption))
@@ -242,6 +259,49 @@ def deliver(plan):
     from .posting_calendar import record_calendar
 
     record_calendar(plan["clips"], rows, posted_to)
+
+
+def _route_for(target):
+    """The saved bot (token, chat) a calendar target was sent through: the bot it
+    recorded, else the bot of a set profile that holds that platform account."""
+    from .app import load_accounts, load_social_accounts
+    from .telegram_bots import routes as saved_bot_routes
+    routes = saved_bot_routes()
+    if target.get("bot") in routes:
+        return routes[target["bot"]]
+    social = {row["id"]: row for row in load_social_accounts()}
+    for profile in load_accounts().values():
+        held = [social[i] for i in profile.get("account_ids", []) if i in social]
+        if any(r["platform"] == target.get("platform") and r.get("name", "") == target.get("account", "")
+               for r in held):
+            route = routes.get(str(profile.get("telegram_bot", "")).casefold())
+            if route and all(route):
+                return route
+    return None
+
+
+def notify_change(target, title, old, new=None):
+    """Tell the bot's chat that a reminder moved (new) or was removed (new=None),
+    as a reply to the clip's video when that message is known. False: no bot to tell."""
+    route = _route_for(target or {})
+    if not route:
+        return False
+    token, chat = route
+    where = ""
+    if target and target.get("platform"):
+        where = f" · {'YouTube' if target['platform'] == 'youtube' else 'TikTok'}"
+        where += f" ({target['account']})" if target.get("account") else ""
+    stamp = lambda v: datetime.fromisoformat(v).strftime("%a %d %b %Y, %H:%M (UTC%z)")
+    text = (f"<b>Posting time changed</b>{html.escape(where)}\n{html.escape(title)}\n"
+            f"<s>{html.escape(stamp(old))}</s>\nNow: <b>{html.escape(stamp(new))}</b>" if new else
+            f"<b>Reminder removed</b>{html.escape(where)}\n{html.escape(title)}\n"
+            f"Was: {html.escape(stamp(old))}. No need to post this one then.")
+    data = {"chat_id": chat, "parse_mode": "HTML", "text": text}
+    if target and target.get("message"):
+        data["reply_parameters"] = json.dumps({"message_id": target["message"],
+                                               "allow_sending_without_reply": True})
+    call(token, "sendMessage", data)
+    return True
 
 
 def deliver_exports(paths):

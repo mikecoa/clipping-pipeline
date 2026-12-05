@@ -57,14 +57,38 @@ def captions(url: str) -> tuple[dict, list[tuple[float, float, str]]]:
         if not fmt:
             raise RuntimeError("This video has no YouTube captions to read the words from.")
         data = json.loads(ydl.urlopen(fmt["url"]).read().decode("utf-8"))
-    lines = []
+    lines, words = [], []
     for ev in data.get("events", []):
         text = "".join(s.get("utf8", "") for s in ev.get("segs") or []).strip()
         if text:
             start = ev.get("tStartMs", 0) / 1000
             lines.append((start, start + ev.get("dDurationMs", 0) / 1000, text))
+        words.extend(json3_words(ev))
     _captions_cache[vid] = _captions_cache[url] = (info, lines)
+    _words_cache[vid] = sorted(words)
     return info, lines
+
+
+# video id -> [(start seconds, word)], each word timed by YouTube's auto captions
+_words_cache: dict[str, list[tuple[float, str]]] = {}
+
+
+def json3_words(event: dict) -> list[tuple[float, str]]:
+    """One caption event's words with their start times. Auto captions time each
+    word (tOffsetMs); uploaded subtitles only time the line, so its words share it."""
+    start = event.get("tStartMs", 0)
+    out = []
+    for seg in event.get("segs") or []:
+        text = (seg.get("utf8") or "").strip()
+        if text and text != "\n":
+            out.append(((start + seg.get("tOffsetMs", 0)) / 1000, text))
+    return out
+
+
+def caption_words(url: str) -> tuple[dict, list[tuple[float, str]]]:
+    """(video info, [(start, word), ...]) from the same cached captions request."""
+    info, _ = captions(url)
+    return info, _words_cache.get(info["id"], [])
 
 
 def range_text(lines: list[tuple[float, float, str]], start: float, end: float) -> str:

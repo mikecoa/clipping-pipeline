@@ -230,6 +230,29 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- AutoClip-inspired features (2026-12-05), all local, nothing auto-posts:
+  - `pipeline/moments.py`: Pick times has "Moments from captions". Ollama
+    reads YouTube captions in 8-minute blocks (1-minute overlap) and rates
+    hook/complete/packed; score = .4/.3/.3. Background `SCORER`, resumable
+    cache in `work/_moments/<id>.json`. API: POST /api/moments/score|stop|edges,
+    GET /api/moments/status. A real block took ~11 s on gemma4:12b.
+  - Sentence edges: word times from json3 captions (`titles.caption_words`);
+    a break is a >=0.9 s pause (MOMENT_PAUSE) or . ? !. Range rows show
+    "Full sentences" / "Starts mid-sentence" with a Snap button (0.1 s times).
+  - Job steps: `app.steps()` gives Download/Voices/Transcribe/Render/Save/Join
+    states from the log; `Job.last` + POST /api/retry re-runs a failed or
+    cancelled clipping/join job (never Telegram/Postiz), reusing saved work.
+  - Calendar: "Plan this week" fills free posting slots (stored in
+    localStorage `postingSlots`, weekday 0=Mon + HH:MM) with unsent clips, with
+    Undo. Chips drag to future cells; a sent reminder moves per platform
+    (target `when` override) via POST /api/calendar/move|remove, and the bot
+    gets a reply to the clip's video. Targets now store the bot's saved name
+    and the video message id (never a token).
+  - Covers: `pipeline/covers.py` picks the loudest half-seconds after the
+    title, renders the title card on the frame with the clip's title style
+    (work/_covers). Send clips details have a cover picker; "Send a cover image"
+    (default on) sends the pick, else the loudest frame, as a document.
+  - Tests: `tests/test_clip_tools.py`.
 - App pages are up to 2000px wide (was 1360px) with 28px side padding
   (16px on phones). Docked Send layout: 220px folder tree; between 1280 and
   1700px clip rows use the two-line layout.

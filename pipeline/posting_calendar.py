@@ -46,8 +46,77 @@ def record_calendar(clips: list[dict], rows: dict[str, dict], targets: dict[str,
         unique = list({(t.get("platform"), t.get("account")): t for t in merged
                        if isinstance(t, dict) and t.get("platform") in {"youtube", "tiktok"}}.values())
         if unique:
-            entry["targets"] = [{"platform": t["platform"], "account": t.get("account", "")} for t in unique]
+            entry["targets"] = [_target(t) for t in unique]
         saved[item["id"]] = entry
+    _save(saved)
+
+
+def _target(t: dict) -> dict:
+    """What a calendar target keeps: where it goes, the bot's name (never its token),
+    the clip's message in that chat, and its own time when it was moved on its own."""
+    out = {"platform": t["platform"], "account": t.get("account", "")}
+    for k in ("bot", "message", "when"):
+        if t.get(k):
+            out[k] = t[k]
+    return out
+
+
+def _saved() -> dict[str, dict]:
+    return {entry["clip_id"]: entry for entry in load_calendar()
+            if isinstance(entry, dict) and isinstance(entry.get("clip_id"), str)}
+
+
+def _when(value: str) -> str:
+    when = datetime.fromisoformat(value)
+    if when.tzinfo is None:
+        raise ValueError("Posting time needs a time zone.")
+    return when.isoformat()
+
+
+def _find(saved: dict[str, dict], clip_id: str, platform: str, account: str) -> tuple[dict, dict | None]:
+    entry = saved.get(clip_id)
+    if not entry:
+        raise ValueError("That reminder isn't in the calendar any more.")
+    if not platform:  # an old reminder without platforms: the whole entry
+        return entry, None
+    for t in entry.get("targets", []):
+        if t.get("platform") == platform and t.get("account", "") == account:
+            return entry, t
+    raise ValueError("That platform isn't part of this reminder any more.")
+
+
+def move_target(clip_id: str, platform: str, account: str, when: str) -> tuple[dict, str]:
+    """Give one platform of a sent reminder a new time (or the whole reminder when it has
+    no platforms). Returns (the entry, the time it had before)."""
+    saved = _saved()
+    entry, target = _find(saved, clip_id, platform, account)
+    new = _when(when)
+    if target is None:
+        old, entry["when"] = entry["when"], new
+    else:
+        old = target.get("when") or entry["when"]
+        if new == entry["when"]:
+            target.pop("when", None)
+        else:
+            target["when"] = new
+    _save(saved)
+    return entry, old
+
+
+def remove_target(clip_id: str, platform: str, account: str) -> tuple[dict, str]:
+    """Take one platform off a reminder; the reminder goes when nothing is left."""
+    saved = _saved()
+    entry, target = _find(saved, clip_id, platform, account)
+    old = (target or {}).get("when") or entry["when"]
+    if target is not None:
+        entry["targets"] = [t for t in entry["targets"] if t is not target]
+    if target is None or not entry["targets"]:
+        saved.pop(clip_id)
+    _save(saved)
+    return entry, old
+
+
+def _save(saved: dict[str, dict]) -> None:
     from .cloud_store import configured, replace_collection
     if configured():
         replace_collection("calendar", saved)

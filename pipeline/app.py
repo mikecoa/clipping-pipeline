@@ -54,6 +54,15 @@ class Job:
         self.finished = 0.0
         self.exit_code: int | None = None
         self.cancelled = False
+        self.last: tuple | None = None  # how the last clipping/join job was started
+        self.combine = False
+
+    def retry(self) -> None:
+        if self.last is None:
+            raise ValueError("There's no clipping job to run again.")
+        if self.running:
+            raise ValueError("A job is already running.")
+        self.start(*self.last)
 
     @property
     def running(self) -> bool:
@@ -77,6 +86,11 @@ class Job:
         with self.lock:
             if self.running:
                 raise ValueError("A job is already running.")
+            # clipping and joining can run again as they were; the next run reuses the
+            # downloads, transcripts and voices the failed one already saved
+            self.last = ((list(args), sections, mode, dict(settings), module)
+                         if module in ("pipeline.run", "pipeline.combine") else None)
+            self.combine = "--combine" in args
             self.lines = [f"$ {' '.join(cmd[2:])}"]
             self.times = [time.time()]
             self.sections, self.mode = sections, mode
@@ -123,8 +137,74 @@ class Job:
                 "elapsed": round(end - self.started) if self.started else 0,
                 "lines": lines[since:],
                 "next": len(lines),
+                "can_retry": self.last is not None and state in ("failed", "cancelled"),
+                "steps": steps(lines, self.sections, self.mode, state, self.combine),
                 **progress(lines, self.sections, self.mode, state, times),
             }
+
+
+# Each clipping job goes through these steps; the log line that starts each one.
+STEPS = [("download", "Download"), ("voices", "Voices"), ("transcribe", "Transcribe"),
+         ("render", "Render"), ("save", "Save"), ("join", "Join")]
+
+
+def _step_of(line: str) -> str | None:
+    if line.startswith("[fetch] "):
+        return "download"
+    if line.startswith("[speakers] finding voices"):
+        return "voices"
+    if line.startswith(("[clip] transcribing", "[clip] reusing saved", "[clip] Whisper model")):
+        return "transcribe"
+    if line.startswith(("[clip] #", "[render] ")):
+        return "render"
+    if line.startswith("[export] ") and not line.startswith("[export] library"):
+        return "save"
+    if line.startswith("[combine] "):
+        return "join"
+    return None
+
+
+def steps(lines: list[str], sections: int, mode: str, state: str, combine: bool) -> list[dict]:
+    """The steps of a clipping job, each done / running / failed / waiting / skipped,
+    with 'n of N' for the steps that repeat per section. Empty for other jobs."""
+    if mode not in ("peaks", "ranges", "whole", "join"):
+        return []
+    if mode == "join":
+        wanted = ["join"]
+    else:
+        wanted = ["download", "voices", "transcribe", "render", "save"] + (["join"] if combine else [])
+    seen: set[str] = set()
+    current = None
+    counts = {"transcribe": 0, "save": 0}
+    for line in lines:
+        step = _step_of(line)
+        if step is None:
+            continue
+        seen.add(step)
+        current = step
+        if line.startswith(("[clip] transcribing", "[clip] reusing saved")):
+            counts["transcribe"] += 1
+        elif step == "save" and line.endswith((".mp4", "no finished clips")):
+            counts["save"] += 1
+    order = wanted
+    at = order.index(current) if current in order else -1
+    out = []
+    for i, key in enumerate(order):
+        if state == "done":
+            st = "done" if key in seen or key != "voices" else "skipped"
+        elif i < at:
+            st = "done" if key in seen or key != "voices" else "skipped"
+        elif i == at:
+            st = {"running": "running", "failed": "failed", "cancelled": "stopped"}.get(state, "done")
+        else:
+            st = "waiting"
+        if state == "failed" and at == -1 and i == 0:
+            st = "failed"  # failed before the first step even started (bad link, etc.)
+        label = dict(STEPS)[key]
+        if key in counts and mode != "whole" and sections > 1 and st in ("running", "failed", "stopped"):
+            label += f" {max(1, counts[key])}/{sections}"
+        out.append({"key": key, "label": label, "state": st})
+    return out
 
 
 def publish_progress(lines: list[str], total: int, state: str) -> dict:
@@ -971,6 +1051,14 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/discover/results":
             ids = [x for x in (q.get("ids", [""])[0]).split(",") if x]
             self._json(FINDER.results(ids[:300]))
+        elif u.path == "/api/moments/status":
+            from .moments import SCORER
+            vid = q.get("id", [""])[0]
+            if not re.fullmatch(r"[\w-]{6,20}", vid):
+                return self._json({"error": "Bad video id"}, 400)
+            self._json(SCORER.status(vid))
+        elif u.path == "/api/cover/img":
+            self._cover_img(q.get("clip_id", [""])[0], q.get("k", [""])[0])
         else:
             self.send_error(404)
 
@@ -1093,8 +1181,122 @@ class Handler(BaseHTTPRequestHandler):
             root.mkdir(parents=True, exist_ok=True)
             open_folder(root)
             self._json({"ok": True})
+        elif u.path == "/api/retry":
+            try:
+                JOB.retry()
+                self._json({"ok": True})
+            except ValueError as e:
+                self._json({"error": str(e)}, 409)
+        elif u.path.startswith("/api/moments/"):
+            self._moments(u.path.removeprefix("/api/moments/"), self._body())
+        elif u.path.startswith("/api/calendar/"):
+            self._calendar(u.path.removeprefix("/api/calendar/"), self._body())
+        elif u.path.startswith("/api/cover/"):
+            self._cover(u.path.removeprefix("/api/cover/"), self._body())
         else:
             self.send_error(404)
+
+    def _moments(self, action: str, req: dict) -> None:
+        """Score moments from captions (background), stop that, or check clip edges."""
+        from .moments import SCORER, edges
+        url = str(req.get("url") or "").strip()
+        try:
+            if action == "stop":
+                SCORER.cancel()
+                return self._json({"ok": True})
+            if not re.match(r"https?://", url):
+                return self._json({"error": "Load a YouTube link first."}, 400)
+            if action == "score":
+                self._json({"id": SCORER.start(url, bool(req.get("refresh")))})
+            elif action == "edges":
+                ranges = [r for r in req.get("ranges") or [] if isinstance(r, dict)][:60]
+                self._json({"results": edges(url, ranges)})
+            else:
+                self.send_error(404)
+        except (RuntimeError, ValueError) as e:
+            self._json({"error": f"{e!s:.300}"}, 400)
+
+    def _calendar(self, action: str, req: dict) -> None:
+        """Move or remove a sent reminder (one platform of it), then tell its bot."""
+        from .posting_calendar import move_target, remove_target
+        from .telegram_delivery import notify_change
+        clip_id, platform = str(req.get("clip_id") or ""), str(req.get("platform") or "")
+        account = str(req.get("account") or "")
+        if platform not in ("", "youtube", "tiktok"):
+            return self._json({"error": "Unknown platform."}, 400)
+        try:
+            if action == "move":
+                when = str(req.get("when") or "")
+                from datetime import datetime
+                if datetime.fromisoformat(when).timestamp() <= time.time():
+                    raise ValueError("Pick a time that's still ahead.")
+                entry, old = move_target(clip_id, platform, account, when)
+                new = when
+            elif action == "remove":
+                entry, old = remove_target(clip_id, platform, account)
+                new = None
+            else:
+                return self.send_error(404)
+        except (ValueError, OSError) as e:
+            return self._json({"error": str(e)[:200]}, 400)
+        target = next((t for t in entry.get("targets", []) if t.get("platform") == platform
+                       and t.get("account", "") == account), {"platform": platform, "account": account})
+        notified, why = False, ""
+        if req.get("notify", True):
+            try:
+                notified = notify_change(target, entry.get("title") or "Clip", old, new)
+                why = "" if notified else "No saved Telegram bot sends this account's clips."
+            except (ValueError, OSError) as e:  # saved; only the message failed
+                why = str(e)[:200]
+        from .posting_calendar import load_calendar
+        self._json({"ok": True, "notified": notified, "notify_error": why, "posting_calendar": load_calendar()})
+
+    def _clip_row(self, clip_id: str) -> tuple[dict, Path]:
+        from .export import read_sheet
+        root = library_root().resolve()
+        row = next((r for r in read_sheet(root / "clips.csv") if r.get("clip_id") == clip_id), None)
+        if not row or not row.get("file"):
+            raise ValueError("That clip isn't in your library.")
+        path = (root / row["file"]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError("That clip's video is no longer in your Clipping folder.")
+        return row, path
+
+    def _cover(self, action: str, req: dict) -> None:
+        from . import covers
+        clip_id = str(req.get("clip_id") or "")
+        try:
+            if action == "candidates":
+                row, path = self._clip_row(clip_id)
+                look = {k: str(req[k]) for k in ("title_font", "title_background", "title_design")
+                        if isinstance(req.get(k), str)}
+                title = " ".join(str(req.get("title") or row.get("caption") or "").split())[:120]
+                found = covers.make_candidates(clip_id, path, title, look)
+                self._json({"candidates": found, "chosen": covers.chosen(clip_id) is not None})
+            elif action == "choose":
+                self._clip_row(clip_id)
+                covers.choose(clip_id, int(req.get("k", -1)))
+                self._json({"ok": True})
+            elif action == "clear":
+                covers.clear(clip_id)
+                self._json({"ok": True})
+            else:
+                self.send_error(404)
+        except (ValueError, OSError, subprocess.SubprocessError, SystemExit) as e:
+            self._json({"error": f"{e!s:.300}"}, 400)
+
+    def _cover_img(self, clip_id: str, k: str) -> None:
+        from . import covers
+        path = covers.chosen(clip_id) if k == "chosen" else covers.candidate(clip_id, int(k)) if k.isdigit() else None
+        if not path or not path.is_file():
+            return self.send_error(404)
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _telegram(self, req: dict) -> None:
         from datetime import datetime
@@ -1130,6 +1332,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(f"Assign a saved Telegram bot to {name} before sending.")
             if not any(identifier in social_ids for identifier in profile.get("account_ids", [])):
                 raise ValueError(f"Add a YouTube or TikTok account to {name} before sending.")
+        if not isinstance(req.get("covers", False), bool) or not isinstance(req.get("title_look") or {}, dict):
+            raise ValueError("Invalid cover settings.")
+        from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
+        look, allowed = req.get("title_look") or {}, {"title_font": TITLE_FONTS, "title_background": TITLE_BACKGROUNDS,
+                                                       "title_design": TITLE_DESIGNS}
+        req["title_look"] = {k: look[k] for k, ok in allowed.items() if look.get(k) in ok}
         req["manual"] = True
         WORK.mkdir(exist_ok=True)
         with NamedTemporaryFile(mode="w", prefix="telegram-plan-", suffix=".json", dir=WORK, encoding="utf-8", delete=False) as f:
