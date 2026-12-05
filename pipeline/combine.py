@@ -102,22 +102,84 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return path
 
 
+# a horizontal compilation: each vertical clip centred over a blurred, darkened
+# copy of itself filling the 16:9 frame
+WIDE_W, WIDE_H = 1920, 1080
+
+
+def _wide(i: int, src: str) -> str:
+    return (f"{src}split[bg{i}][fg{i}];"
+            f"[bg{i}]scale={WIDE_W}:{WIDE_H}:force_original_aspect_ratio=increase,crop={WIDE_W}:{WIDE_H},"
+            f"boxblur=28:2,eq=brightness=-0.07:saturation=1.2[bb{i}];"
+            f"[fg{i}]scale=-2:{WIDE_H}[ff{i}];[bb{i}][ff{i}]overlay=(W-w)/2:0,")
+
+
+def starts(lengths: list[float], fade: float) -> list[float]:
+    """When each piece begins in the joined video (transitions overlap by `fade`)."""
+    out, t = [], 0.0
+    for length in lengths:
+        out.append(t)
+        t += length - fade
+    return out
+
+
+def chapter_lines(names: list[str], lengths: list[float], fade: float) -> list[str]:
+    """YouTube chapters ("0:00 Name"): the first at 0:00, each at least 10 s long
+    (a shorter piece joins the chapter before it). Empty when YouTube would ignore them
+    (fewer than 3)."""
+    at = starts(lengths, fade)
+    end = at[-1] + lengths[-1] if at else 0.0
+    lines, last = [], 0.0
+    for i, (name, start) in enumerate(zip(names, at)):
+        until = at[i + 1] if i + 1 < len(at) else end
+        # too short to be a chapter: it plays as the end of the one before
+        if lines and (until - start < 10 or start - last < 10):
+            continue
+        start = 0.0 if not lines else start
+        t = int(start)
+        stamp = f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"
+        lines.append(f"{stamp} {' '.join(name.split())[:90]}")
+        last = start
+    return lines if len(lines) >= 3 else []
+
+
+def _chapters_file(clip_id: str) -> Path:
+    from .common import WORK
+    import hashlib
+    return WORK / "_chapters" / (hashlib.sha1(clip_id.encode()).hexdigest()[:16] + ".txt")
+
+
+def with_chapters(clip_id: str, description: str) -> str:
+    """The YouTube description plus the compilation's chapters, if it has any."""
+    try:
+        chapters = _chapters_file(clip_id).read_text(encoding="utf-8").strip()
+    except OSError:
+        return description
+    return (description.rstrip() + "\n\nChapters\n" + chapters)[:4900] if chapters else description
+
+
 def join(pieces: list[tuple[str, float, float]], out: Path,
          transition: str = "fade", fade: float = 0.5, title: str = "",
-         title_seconds: float = 3.0, title_start: float = 0.0) -> None:
+         title_seconds: float = 3.0, title_start: float = 0.0, layout: str = "vertical") -> list[float]:
     """Concatenate the pieces. `transition` is one of TRANSITIONS: the picture
     changes with that effect over `fade` seconds while the sound cross-fades;
     "cut" butts the clips straight together.
-    A non-empty `title` is shown from `title_start` for `title_seconds`."""
+    A non-empty `title` is shown from `title_start` for `title_seconds`.
+    layout "horizontal": a 16:9 video, each clip over a blurred copy of itself
+    (no joined title: the clips' own titles open each part).
+    Returns how long each piece plays, and the fade used, for chapters."""
     effect = TRANSITIONS.get(transition, TRANSITIONS["fade"])[1]
+    wide = layout == "horizontal"
+    if wide:
+        title = ""
     inputs, graph = [], []
     fps = _probe(pieces[0][0])[1]
     lengths = []
     for i, (file, skip, _) in enumerate(pieces):
         inputs += ["-i", str(Path(file).resolve())]
         lengths.append(_probe(file)[0] - skip)
-        graph.append(f"[{i}:v]trim=start={skip:.3f},setpts=PTS-STARTPTS,"
-                     f"fps={fps},settb=AVTB,setsar=1,format=yuv420p[v{i}]")
+        head = f"[{i}:v]trim=start={skip:.3f},setpts=PTS-STARTPTS,fps={fps},"
+        graph.append((_wide(i, head) if wide else head) + f"settb=AVTB,setsar=1,format=yuv420p[v{i}]")
         graph.append(f"[{i}:a]atrim=start={skip:.3f},asetpts=PTS-STARTPTS,"
                      f"aresample=44100,aformat=channel_layouts=stereo[a{i}]")
     # a fade can't be longer than half the shortest clip
@@ -149,6 +211,7 @@ def join(pieces: list[tuple[str, float, float]], out: Path,
                str(tmp)]
         subprocess.run(cmd, check=True, cwd=work)
     tmp.replace(out)
+    return [*lengths, fade]
 
 
 def combine(video_dirs: list[Path], transition: str | None = None,
@@ -285,10 +348,11 @@ def register_joined_files() -> int:
 
 
 def join_library(clip_ids: list[str], transition: str | None = None, title: str = "",
-                 caption: str = "") -> Path:
+                 caption: str = "", layout: str = "vertical") -> Path:
     """Join clips already in your Clipping library (clips.csv ids, in this order)
     into one video next to the first clip, and add it to clips.csv so it can be
-    published like any clip. `title` (optional) is shown over its start."""
+    published like any clip. `title` (optional) is shown over its start.
+    layout "horizontal": a 16:9 YouTube compilation with chapters for its description."""
     import hashlib
 
     from .export import read_sheet, write_sheet
@@ -305,16 +369,19 @@ def join_library(clip_ids: list[str], transition: str | None = None, title: str 
     first = picked[0]
     caption = " ".join((caption or title or first.get("caption") or "").split())[:150]
     folder = (root / first["file"]).parent
-    out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + " - joined.mp4")
+    kind = "compilation" if layout == "horizontal" else "joined"
+    out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + f" - {kind}.mp4")
     k = 2
     while out.exists():
-        out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + f" - joined {k}.mp4")
+        out = folder / (safe_name(f"{first.get('video_date', '')} {caption}", 80) + f" - {kind} {k}.mp4")
         k += 1
     pieces = [(str(root / r["file"]), 0.0, _probe(str(root / r["file"]))[0]) for r in picked]
     total = sum(p[2] for p in pieces)
     how = "straight cuts" if transition == "cut" else f"{TRANSITIONS[transition][0].lower()}, {fade:g}s"
+    how += ", 16:9 with chapters" if layout == "horizontal" else ""
     print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
-    join(pieces, out, transition, fade, title.strip(), float(env("COMBINE_TITLE_SECONDS", "3")))
+    played = join(pieces, out, transition, fade, title.strip(), float(env("COMBINE_TITLE_SECONDS", "3")),
+                  layout=layout)
     # a row of its own: "<video>@<first start>j<hash>" keeps the source video for post texts
     vid, _, at = first["clip_id"].partition("@")
     start = re.match(r"\d*", at).group() or "0"  # digits before any "j..." of an earlier join
@@ -327,6 +394,15 @@ def join_library(clip_ids: list[str], transition: str | None = None, title: str 
            "source_url": first.get("source_url", "")}
     rows[row["clip_id"]] = row
     write_sheet(sheet, list(rows.values()))
+    if layout == "horizontal":
+        chapters = chapter_lines([r.get("caption") or "Clip" for r in picked], played[:-1], played[-1])
+        if chapters:
+            path = _chapters_file(row["clip_id"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(chapters) + "\n", encoding="utf-8")
+            print("[combine] chapters for the YouTube description:", flush=True)
+            for line in chapters:
+                print(f"[combine]   {line}", flush=True)
     print(f"[combine] {out.relative_to(root)}", flush=True)
     return out
 
@@ -344,10 +420,12 @@ def main() -> None:
     ap.add_argument("--clip-ids", help="join these clips.csv clips (comma-separated, in order) "
                                        "instead of work folders")
     ap.add_argument("--caption", default="", help="with --clip-ids: the joined video's post caption")
+    ap.add_argument("--layout", choices=["vertical", "horizontal"], default="vertical",
+                    help="with --clip-ids: horizontal = a 16:9 compilation with YouTube chapters")
     a = ap.parse_args()
     if a.clip_ids:
         out = join_library([i for i in a.clip_ids.split(",") if i], a.transition,
-                           "" if a.no_title else (a.title or ""), a.caption)
+                           "" if a.no_title else (a.title or ""), a.caption, a.layout)
         if env("TG_JOB_DELIVERY") == "1":
             from .telegram_delivery import deliver_exports
             deliver_exports([out])

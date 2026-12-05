@@ -55,7 +55,7 @@ def _target(t: dict) -> dict:
     """What a calendar target keeps: where it goes, the bot's name (never its token),
     the clip's message in that chat, and its own time when it was moved on its own."""
     out = {"platform": t["platform"], "account": t.get("account", "")}
-    for k in ("bot", "message", "when"):
+    for k in ("bot", "message", "when", "posted", "skipped"):
         if t.get(k):
             out[k] = t[k]
     return out

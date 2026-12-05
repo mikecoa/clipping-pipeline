@@ -191,7 +191,8 @@ def deliver(plan):
         if when:
             label += f"\nPost on {when:%a %d %b %Y, %H:%M (UTC%z)}"
         caption = post_text("short", cid, title, row["source_url"], tags)
-        description = post_text("youtube", cid, title, row["source_url"], tags)
+        from .combine import with_chapters
+        description = with_chapters(cid, post_text("youtube", cid, title, row["source_url"], tags))
         try:
             details = video_details(cid.split("@")[0])
         except Exception:
@@ -210,9 +211,14 @@ def deliver(plan):
         saved = json.loads(receipt.read_text()) if receipt.exists() else {}
         if "video" not in saved:
             with tempfile.TemporaryDirectory() as tmp:
+                data = {"chat_id": chat, "caption": label, "supports_streaming": "true"}
+                if profile_name and chosen_accounts:
+                    # ✅ Posted / ⏰ +1 day / ❌ Skip per platform, handled by the app while it runs
+                    from .telegram_buttons import keyboard
+                    data["reply_markup"] = json.dumps(keyboard(cid, [{"platform": r["platform"]}
+                                                                     for r in chosen_accounts]))
                 with video_copy(path, tmp).open("rb") as video:
-                    msg = call(token, "sendVideo", {"chat_id": chat, "caption": label, "supports_streaming": "true"},
-                               {"video": (path.name, video, "video/mp4")})
+                    msg = call(token, "sendVideo", data, {"video": (path.name, video, "video/mp4")})
             saved["video"] = msg["message_id"]
             save_receipt(receipt, saved)
         if plan.get("covers") and "cover" not in saved:

@@ -740,7 +740,8 @@ def post_preview(clip_id: str, sets: list[str], caption: str | None = None) -> d
     from .telegram_delivery import youtube_tags
     title = caption if caption is not None else row.get("caption", "")
     details = video_details(clip_id.split("@")[0])
-    return {"youtube": post_text("youtube", clip_id, title, row.get("source_url", ""), brand),
+    from .combine import with_chapters
+    return {"youtube": with_chapters(clip_id, post_text("youtube", clip_id, title, row.get("source_url", ""), brand)),
             "short": post_text("short", clip_id, title, row.get("source_url", ""), brand),
             "youtube_title": title[:100], "youtube_tags": youtube_tags(details, row.get("channel"), brand),
             "details": details}
@@ -1057,6 +1058,12 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"[\w-]{6,20}", vid):
                 return self._json({"error": "Bad video id"}, 400)
             self._json(SCORER.status(vid))
+        elif u.path == "/api/chat/status":
+            from .chat import CHAT
+            vid = q.get("id", [""])[0]
+            if not re.fullmatch(r"[\w-]{6,20}", vid):
+                return self._json({"error": "Bad video id"}, 400)
+            self._json(CHAT.status(vid))
         elif u.path == "/api/cover/img":
             self._cover_img(q.get("clip_id", [""])[0], q.get("k", [""])[0])
         else:
@@ -1187,6 +1194,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
             except ValueError as e:
                 self._json({"error": str(e)}, 409)
+        elif u.path == "/api/chat/start":
+            from .chat import CHAT
+            url = str(self._body().get("url") or "").strip()
+            if not re.match(r"https?://", url):
+                return self._json({"error": "Load a YouTube link first."}, 400)
+            try:
+                self._json({"id": CHAT.start(url)})
+            except (RuntimeError, ValueError) as e:
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path.startswith("/api/moments/"):
             self._moments(u.path.removeprefix("/api/moments/"), self._body())
         elif u.path.startswith("/api/calendar/"):
@@ -1391,6 +1407,8 @@ class Handler(BaseHTTPRequestHandler):
         caption = " ".join(str(req.get("caption") or "").split())[:150]
         if caption:
             args += ["--caption", caption]
+        if req.get("layout") == "horizontal":  # a 16:9 YouTube compilation with chapters
+            args += ["--layout", "horizontal"]
         settings = {}
         try:
             secs = float(req.get("transition_seconds") or 0)
@@ -1671,6 +1689,9 @@ def main() -> None:
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    if env("TELEGRAM_BUTTONS", "1") == "1":
+        from .telegram_buttons import POLLER
+        POLLER.start()  # ✅ / ⏰ / ❌ taps under the clips the bots sent
     url = f"http://127.0.0.1:{a.port}"
     print(f"Clipping app running at {url}  (close this window or press Ctrl+C to stop)")
     if not a.no_browser:

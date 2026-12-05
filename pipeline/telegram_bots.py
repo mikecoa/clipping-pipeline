@@ -80,10 +80,13 @@ def find_chats(token: str) -> dict:
     token = token.strip()
     if not re.fullmatch(r"\d+:[A-Za-z0-9_-]{20,}", token):
         raise ValueError("Paste the complete API token from BotFather.")
+    from .telegram_buttons import POLLER, SEEN
     bot = call(token, "getMe")
-    updates = call(token, "getUpdates", {"allowed_updates": '["message"]'})
+    with POLLER.paused():  # the button poller reads saved bots' updates too: not at the same time
+        updates = call(token, "getUpdates", {"allowed_updates": '["message","callback_query"]'})
     chats = {str(item["message"]["chat"]["id"]): item["message"]["chat"]
              for item in updates if item.get("message", {}).get("chat", {}).get("type") == "private"}
+    chats.update(SEEN.get(token, {}))  # /start messages the poller already read
     return {"username": bot.get("username", ""),
             "chats": [{"id": chat_id, "name": chat.get("first_name", "")}
                       for chat_id, chat in chats.items()]}

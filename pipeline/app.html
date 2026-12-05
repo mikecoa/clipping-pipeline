@@ -844,6 +844,13 @@
     .send-setup > summary { flex-wrap: wrap; }
     .send-setup .acct-summary { order: 4; flex-basis: 100%; }
   }
+  .join-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .join-layout button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+                        min-height: 56px; height: auto; padding: 8px 14px; text-align: left; white-space: normal; min-width: 0; }
+  .join-layout button small { color: var(--muted); font-weight: 500; font-size: .8125rem; }
+  .join-layout button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+  #joinChapters { margin: 8px 0 0; line-height: 1.5; }
+  #joinTitleWrap[hidden] { display: none; }
   .pub-actions { display: grid; gap: 14px; margin-top: 18px; }
   .pub-actions #tgOptions { display: grid;
                             grid-template-columns: minmax(180px, 320px) 1fr;
@@ -1148,14 +1155,15 @@
   .scored-progress .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: inherit;
                                 transition: width 600ms var(--ease-move); }
   .scored-progress .hint { flex: 1; min-width: 0; }
-  #scoredList { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
-  #scoredList li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  .scored-progress .bar.indeterminate > div { width: 35%; animation: step-run 1.4s var(--ease-move) infinite; }
+  :is(#scoredList, #chatList) { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  :is(#scoredList, #chatList) li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px;
                    padding: 10px 8px 10px 14px; border-top: 1px solid var(--line);
                    animation: rise-in var(--t-card) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
-  #scoredList li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
-  #scoredList li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
-  #scoredList li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
-  #scoredList button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
+  :is(#scoredList, #chatList) li.scored-empty { display: block; color: var(--muted); font-size: .875rem; }
+  :is(#scoredList, #chatList) li.added { background: color-mix(in srgb, var(--ok) 6%, transparent); }
+  :is(#scoredList, #chatList) li.added button.add { color: var(--ok); border-color: transparent; background: transparent; }
+  :is(#scoredList, #chatList) button.add { min-height: 36px; padding: 0 14px; font-size: .875rem; }
   .score-ring { --p: 0%; position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
                 background: conic-gradient(var(--ring) var(--p), var(--surface-2) 0);
                 animation: ring-in 700ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms + 80ms); }
@@ -1178,8 +1186,8 @@
                          transform-origin: left; animation: grow-x 600ms var(--ease-out) backwards; animation-delay: 150ms; }
   .sub-scores em { font-style: normal; color: var(--text); opacity: .8; }
   @media (max-width: 520px) {
-    #scoredList li { grid-template-columns: 52px minmax(0, 1fr); }
-    #scoredList button.add { grid-column: 2; justify-self: start; }
+    :is(#scoredList, #chatList) li { grid-template-columns: 52px minmax(0, 1fr); }
+    :is(#scoredList, #chatList) button.add { grid-column: 2; justify-self: start; }
   }
   /* sentence-edge check on each range */
   .range .edge { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
@@ -1238,6 +1246,8 @@
   .schedule-msg:empty { display: none; }
   .schedule-msg.pop { animation: rise-in var(--t-card) var(--ease-out); }
   .schedule-event[draggable=true] { cursor: grab; }
+  .schedule-event.posted { opacity: .62; border-color: color-mix(in srgb, var(--ok) 55%, transparent) !important; }
+  .schedule-event.posted .ev-text b::after { content: " ✓"; color: var(--ok); }
   .schedule-event.dragging { opacity: .35; transform: none; box-shadow: none; outline: 1px dashed var(--accent); }
   .schedule-grid.drag-on .slot-add::after { opacity: 0 !important; }
   .schedule-grid .drop-target { background: var(--accent-soft) !important; box-shadow: inset 0 0 0 2px var(--accent);
@@ -1449,6 +1459,20 @@
               <button type="button" id="scoreStop" class="ghost small-btn">Stop</button>
             </div>
             <ol id="scoredList"></ol>
+          </div>
+          <div class="moments scored" id="chatPanel">
+            <div class="moments-head">
+              <h3>Chat spikes <span class="hint" id="chatCount"></span></h3>
+              <div class="scored-tools">
+                <button type="button" id="chatGo" class="small-btn"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Read chat</span></button>
+              </div>
+            </div>
+            <p id="chatNote" class="hint scored-note">Where the live chat exploded: laughs (wkwk, 🤣) and hype (GG, anjay, 😱). Only the chat replay is downloaded, not the video. Works on streams with chat replay.</p>
+            <div id="chatProgress" class="scored-progress" hidden>
+              <div class="bar indeterminate" aria-hidden="true"><div></div></div>
+              <span class="hint" aria-live="polite"></span>
+            </div>
+            <ol id="chatList"></ol>
           </div>
           <div id="ranges"></div>
           <div class="range-tools">
@@ -1777,6 +1801,8 @@
           <button type="button" id="treeToggle" class="tree-toggle small-btn" aria-expanded="false" aria-controls="pubTree">
             <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Folders<svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg></button>
           <nav id="pubCrumbs" class="crumbs" aria-label="Current folder"></nav>
+          <button type="button" id="joinBest" class="small-btn ghost" title="Tick up to 10 of the newest week's clips, most viewed first, for a YouTube compilation">
+            <svg class="i" aria-hidden="true"><use href="#i-ai"/></svg>Best of the week</button>
           <span class="search">
             <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
             <input type="text" id="pubSearch" placeholder="Search clips" autocomplete="off" aria-label="Search clips by title">
@@ -1794,7 +1820,12 @@
         <button type="button" id="joinOpen">Join into one video</button>
       </div>
       <div id="joinForm" class="join-form" hidden>
+        <div class="join-layout" role="group" aria-label="Shape of the joined video">
+          <button type="button" data-layout="vertical" aria-pressed="true"><strong>Vertical</strong><small>9:16 · Shorts, TikTok</small></button>
+          <button type="button" data-layout="horizontal" aria-pressed="false"><strong>YouTube compilation</strong><small>16:9 · blurred sides · chapters in the description</small></button>
+        </div>
         <ol id="joinOrder" class="join-order"></ol>
+        <p id="joinChapters" class="hint" hidden></p>
         <div class="row trans-row">
           <label class="field">Between clips
             <select id="joinTransition"></select>
@@ -1803,7 +1834,7 @@
             <input type="text" id="joinCaption" maxlength="150" placeholder="Caption for the joined video">
           </label>
         </div>
-        <label class="field">Title over the start (optional)
+        <label class="field" id="joinTitleWrap">Title over the start (optional)
           <input type="text" id="joinTitle" maxlength="120" placeholder="Leave empty if the first clip already shows its own title">
         </label>
         <div class="row">
@@ -2192,7 +2223,7 @@ function showMoments(list) {
 function syncMoments() {
   const have = rangeKeys();
   let left = 0;
-  document.querySelectorAll("#momentList li, #scoredList li").forEach((li) => {
+  document.querySelectorAll("#momentList li, #scoredList li, #chatList li").forEach((li) => {
     const added = have.has(li.dataset.key);
     li.classList.toggle("added", added);
     const b = li.querySelector("button.add");
@@ -2347,6 +2378,85 @@ document.querySelectorAll(".score-floor button").forEach((b) => b.onclick = () =
   renderScored();
 });
 showScoredState({ state: "idle", moments: [] });
+
+// --- chat spikes: where the live chat laughed or went wild (chat replay only) ---
+const chatSpikes = { vid: "", moments: [], state: "idle", timer: null };
+function renderChat() {
+  const list = $("#chatList");
+  list.innerHTML = "";
+  const all = chatSpikes.moments;
+  $("#chatCount").textContent = all.length ? `(${all.length}, biggest first)` : "";
+  all.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.dataset.key = `${fmt(m.start)}-${fmt(m.end)}`;
+    li.style.setProperty("--i", Math.min(i, 12));
+    const body = Object.assign(document.createElement("div"), { className: "scored-body" });
+    body.append(Object.assign(document.createElement("strong"), {
+      textContent: m.kind === "laugh" ? "😂 Chat is laughing" : "🔥 Chat goes wild" }));
+    const meta = Object.assign(document.createElement("div"), { className: "scored-meta" });
+    const when = Object.assign(document.createElement("button"), { type: "button", className: "linkish when",
+      textContent: `${fmt(m.start)} → ${fmt(m.end)}`, title: `Chat peaks at ${fmt(m.peak)}. Play it in the player above` });
+    when.onclick = () => { if (playerReady) playRange(m.start, m.end); };
+    meta.append(when, Object.assign(document.createElement("small"), { textContent: `${Math.round(m.end - m.start)} s · ${m.per_min} msgs/min` }));
+    if (m.start_ok !== false && m.end_ok !== false) meta.append(edgePill(true, "Full sentences", "Starts and ends on a sentence break"));
+    else if (m.start_ok === false || m.end_ok === false) meta.append(edgePill(false, m.start_ok === false ? "Starts mid-sentence" : "Ends mid-sentence"));
+    if (clippedBefore({ ai: false, clip_start: m.start, clip_end: m.end }))
+      meta.append(Object.assign(document.createElement("span"), { className: "done-tag", textContent: "Clipped before" }));
+    body.append(meta);
+    if ((m.said || []).length) body.append(Object.assign(document.createElement("q"), { className: "quote",
+      // YouTube's own emotes come as :face-blue-smiling:; show them as words
+      textContent: `Chat: ${m.said.map((w) => w.replace(/:([\w-]+):/g, (_, n) => n.replace(/-/g, " "))).join(" · ")}` }));
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "add" });
+    add.onclick = () => addScored(m);
+    li.append(scoreRing(m.score), body, add);
+    list.append(li);
+  });
+  syncMoments();
+}
+function showChatState(d) {
+  chatSpikes.state = d.state;
+  chatSpikes.moments = d.moments || [];
+  const running = d.state === "running";
+  $("#chatProgress").hidden = !running;
+  if (running) $("#chatProgress span").textContent = d.mb ? `Downloading the chat replay · ${d.mb} MB so far` : "Asking YouTube for the chat replay…";
+  $("#chatGo").disabled = running || !chatSpikes.vid;
+  $("#chatGo span").textContent = ["saved", "done"].includes(d.state) ? "Read again" : "Read chat";
+  $("#chatNote").hidden = running || (["saved", "done"].includes(d.state) && chatSpikes.moments.length > 0);
+  $("#chatNote").classList.toggle("err", d.state === "failed");
+  if (d.state === "failed") $("#chatNote").textContent = d.error;
+  else if (["saved", "done"].includes(d.state) && !chatSpikes.moments.length) $("#chatNote").textContent = "The chat never really spiked in this stream.";
+  else $("#chatNote").textContent = chatSpikes.vid ? "Where the live chat exploded: laughs (wkwk, 🤣) and hype (GG, anjay, 😱). Only the chat replay is downloaded, not the video. Long streams take a few minutes."
+    : "Load a stream above, then read its chat replay to find where chat exploded.";
+  renderChat();
+}
+async function pollChat() {
+  clearTimeout(chatSpikes.timer);
+  if (!chatSpikes.vid) return;
+  let d;
+  try { d = await (await fetch("/api/chat/status?id=" + encodeURIComponent(chatSpikes.vid))).json(); }
+  catch { chatSpikes.timer = setTimeout(pollChat, 4000); return; }
+  if (d.error && !d.state) return;
+  showChatState(d);
+  if (d.state === "running") chatSpikes.timer = setTimeout(pollChat, 2000);
+}
+function chatFor(videoId) {
+  chatSpikes.vid = videoId || "";
+  showChatState({ state: "idle", moments: [] });
+  if (videoId) pollChat();
+}
+$("#chatGo").onclick = async () => {
+  $("#chatGo").disabled = true;
+  try {
+    const d = await (await fetch("/api/chat/start", { method: "POST", body: JSON.stringify({ url: $("#url").value.trim() }) })).json();
+    if (d.error) throw new Error(d.error);
+    chatSpikes.vid = d.id;
+    showChatState({ state: "running", moments: [] });
+    pollChat();
+  } catch (e) {
+    showChatState({ state: "failed", error: e instanceof TypeError ? "The app isn't running." : e.message, moments: [] });
+  }
+};
+showChatState({ state: "idle", moments: [] });
 
 // --- does each range start and end on a sentence break? (YouTube's word timings) ---
 var edgeTimer = null, edgeAsked = "";  // var: syncMoments may run before this line
@@ -2879,6 +2989,7 @@ $("#load").onclick = async () => {
   $("#earlier").hidden = true;
   showMoments([]);
   scoredFor("");
+  chatFor("");
   $("#load").disabled = true;
   try {
     const r = await fetch("/api/info?url=" + encodeURIComponent(url));
@@ -2912,6 +3023,7 @@ $("#load").onclick = async () => {
     }
     showMoments(d.has_peaks ? d.peaks : []);
     scoredFor(d.id);
+    chatFor(d.id);
   } catch (e) {
     $("#info").innerHTML = "";
     if (e instanceof TypeError) { offline(); return; }  // network error: no server
@@ -4015,6 +4127,7 @@ function syncJoin() {
   $("#joinBox").hidden = list.length < 2;
   if (list.length < 2) { $("#joinForm").hidden = true; return; }
   $("#pubJoinCount").textContent = `${list.length} clips`;
+  if (!$("#joinForm").hidden) syncJoinLayout();
   $("#joinOrder").innerHTML = "";
   list.forEach((c) => $("#joinOrder").append(Object.assign(document.createElement("li"),
     { textContent: `${c.caption} (${c.start_in_video}, ${c.duration_s} s)` })));
@@ -4024,8 +4137,50 @@ $("#joinTransition").innerHTML = $("#transition").innerHTML;
 $("#joinOpen").onclick = () => {
   $("#joinForm").hidden = !$("#joinForm").hidden;
   if (!$("#joinForm").hidden && !$("#joinCaption").value) $("#joinCaption").value = joinList()[0]?.caption || "";
+  syncJoinLayout();
 };
 $("#joinCancel").onclick = () => { $("#joinForm").hidden = true; };
+let joinLayout = store.get("joinLayout", "vertical") === "horizontal" ? "horizontal" : "vertical";
+function syncJoinLayout() {
+  document.querySelectorAll(".join-layout button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.layout === joinLayout)));
+  const wide = joinLayout === "horizontal";
+  $("#joinTitleWrap").hidden = wide;  // each clip's own title opens its part
+  $("#joinGo").textContent = wide ? "Make compilation" : "Join";
+  // the chapters YouTube will show, from the clips' lengths (transitions overlap a little)
+  const list = joinList(), fade = $("#joinTransition").value === "cut" ? 0 : +$("#transLen").value || 0;
+  let t = 0;
+  const marks = list.map((c, i) => { const at = i ? t : 0; t += (+c.duration_s || 0) - fade; return [at, c.caption]; })
+    .filter(([at], i, all) => i === 0 || at - all[i - 1][0] >= 10);
+  const stamp = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  $("#joinChapters").hidden = !wide;
+  $("#joinChapters").textContent = !wide ? "" : marks.length >= 3
+    ? `Chapters added to the YouTube description: ${marks.map(([at, c]) => `${stamp(at)} ${c}`).join(" · ")}`
+    : "YouTube shows chapters from 3 clips (each at least 10 s). Tick more clips for chapters.";
+}
+document.querySelectorAll(".join-layout button").forEach((b) => b.onclick = () => {
+  joinLayout = b.dataset.layout;
+  store.set("joinLayout", joinLayout);
+  syncJoinLayout();
+});
+$("#joinTransition").addEventListener("change", syncJoinLayout);
+// up to 10 clips from the newest week of videos, most viewed first (else in video order)
+$("#joinBest").onclick = () => {
+  const dated = (pub.clips || []).filter((c) => canPick(c) && !isUploaded(c) && c.video_date);
+  if (!dated.length) return;
+  const newest = dated.map((c) => c.video_date).sort().at(-1);
+  const since = new Date(newest); since.setDate(since.getDate() - 6);
+  const week = dated.filter((c) => new Date(c.video_date) >= since && !/ - (joined|compilation|all clips)/.test(c.file || ""));
+  const views = (c) => stats.clips?.[c.clip_id]?.views || 0;
+  const best = week.slice().sort((a, b) => views(b) - views(a)).slice(0, 10);
+  best.forEach((c) => picked.add(c.clip_id));
+  joinLayout = "horizontal";
+  store.set("joinLayout", joinLayout);
+  renderPubClips();
+  $("#joinForm").hidden = false;
+  if (!$("#joinCaption").value) $("#joinCaption").value = `Best of the week · ${best[0]?.channel || ""}`.trim();
+  syncJoinLayout();
+  $("#joinBox").scrollIntoView({behavior: reducedMotion() ? "auto" : "smooth", block: "center"});
+};
 $("#joinGo").onclick = async () => {
   $("#pubErr").textContent = "";
   const list = joinList();
@@ -4033,7 +4188,8 @@ $("#joinGo").onclick = async () => {
     const d = await (await fetch("/api/join", { method: "POST", body: JSON.stringify({
       clip_ids: list.map((c) => c.clip_id), transition: $("#joinTransition").value,
       transition_seconds: +$("#transLen").value, caption: $("#joinCaption").value.trim(),
-      title: $("#joinTitle").value.trim(), title_font: $("#titleFont").value,
+      title: joinLayout === "horizontal" ? "" : $("#joinTitle").value.trim(), layout: joinLayout,
+      title_font: $("#titleFont").value,
       title_background: $("#titleBg").value, title_design: $("#titleDesign").value }) })).json();
     if (d.error) throw new Error(d.error);
   } catch (e) { $("#pubErr").textContent = e instanceof TypeError ? "The app isn't running." : e.message; return; }
@@ -4355,7 +4511,9 @@ function renderSchedule() {
   const platformOrder = {youtube: 0, tiktok: 1};
   const allEvents = [...entries, ...saved].filter((e) => e.when)
     .flatMap((e) => {
-      const list = e.confirmed ? e.targets : proposed;
+      // skipped from Telegram (❌): off the calendar
+      const list = e.confirmed ? e.targets.filter((t) => !t.skipped) : proposed;
+      if (e.confirmed && e.targets.length && !list.length) return [];
       // a sent platform moved on its own (dragged) keeps its own time
       return list.length ? list.map((target) => target.when && Number.isFinite(+new Date(target.when))
         ? {...e, target, ...slotOf(new Date(target.when))} : {...e, target}) : [e];
@@ -4364,7 +4522,7 @@ function renderSchedule() {
   const addEvent = (cell, e) => {
     const where = e.target ? ` · ${platformName(e.target.platform)}${e.target.account ? ` (${e.target.account})` : ""}` : "";
     const event = Object.assign(document.createElement("button"), {type: "button",
-      className: "schedule-event" + (e.confirmed ? " confirmed" : "") +
+      className: "schedule-event" + (e.confirmed ? " confirmed" : "") + (e.target?.posted ? " posted" : "") +
         (!e.confirmed && (scheduleFlash.get(e.row.clip_id) || 0) > Date.now() ? " flash" : ""),
       title: `${e.day} ${e.clock} · ${e.row.caption}${where} · ${e.confirmed ? "Sent to Telegram" : "Proposed"}`});
     const clip = scheduleClip(e);
@@ -4376,7 +4534,8 @@ function renderSchedule() {
     text.append(clock, e.row.caption);
     event.append(text);
     event.onclick = (ev) => { ev.stopPropagation(); openScheduleClip(e, entryRows.get(e.row.clip_id)); };
-    if (e.when > new Date()) {
+    if (e.target?.posted) event.title += " · posted ✓ (from Telegram)";
+    else if (e.when > new Date()) {
       event.draggable = true;
       event.title += " · drag to move";
       event.addEventListener("dragstart", (ev) => {
@@ -4679,7 +4838,7 @@ function openScheduleClip(e, editRow) {
     meta.append(where);
   }
   meta.append(Object.assign(document.createElement("span"), {className: "badge" + (e.confirmed ? " sent" : ""),
-    textContent: e.confirmed ? "Sent to Telegram" : "Proposed"}),
+    textContent: e.target?.posted ? "Posted ✓" : e.confirmed ? "Sent to Telegram" : "Proposed"}),
     Object.assign(document.createElement("span"), {textContent: when}));
   const channel = clip?.channel || e.row.channel;
   if (channel) meta.append(Object.assign(document.createElement("span"), {textContent: channel}));

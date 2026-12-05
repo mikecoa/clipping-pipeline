@@ -230,6 +230,27 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Chat spikes, Telegram buttons, compilations (2026-12-05):
+  - `pipeline/chat.py`: Pick times "Chat spikes" downloads only the YouTube
+    chat replay (yt-dlp live_chat), weights laughs x2 / hype x1.5 per 10 s,
+    finds lifts over the 5-minute median, moment = peak-40 s..peak+10 s,
+    snapped to sentence breaks. Cache work/_chat/<id>.json. Windah's own
+    streams have no chat replay (checked both); tested on a public stream
+    (EK1tud7vqSc, 5.8 MB, ~15 s).
+  - `pipeline/telegram_buttons.py`: delivered videos carry ✅ Posted / ⏰ +1
+    day / ❌ Skip per platform (callback data `cs1|p|y|<clip>`). `POLLER`
+    (started in app.main, TELEGRAM_BUTTONS=1) short-polls getUpdates for saved
+    bots every 3 s, accepts taps only from the bot's own private chat, updates
+    calendar targets (`posted` / `skipped` / moved `when`) and sets clips.csv
+    status posted when every platform is done. find_chats pauses the poller and
+    merges /start chats it already read (`SEEN`).
+  - Compilations: Join has a "YouTube compilation" layout (`--layout
+    horizontal`): 1920x1080, each clip over a blurred copy, no joined title;
+    chapters saved in work/_chapters/<hash>.txt and appended to the YouTube
+    description by `combine.with_chapters` (app preview + Telegram). "Best of
+    the week" in the Send bar ticks up to 10 clips of the newest week.
+  - Tests: `tests/test_chat_buttons_compilation.py`.
+
 - Send clips layout (2026-12-05): numbered flow (1 Tick clips, 2 Schedule
   and send). Accounts, Set profiles and Telegram bots sit inside one folded
   `#sendSetup` row (opens itself when a bot or profile is missing). At
