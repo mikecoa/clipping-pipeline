@@ -123,7 +123,11 @@ def _drop_loops(words: list[dict], max_repeat: int = 2) -> list[dict]:
     return out
 
 
-def transcribe(transcriber, audio_path: str, main: str, game: str | None, batch_size: int):
+def transcribe(transcriber, audio_path: str, main: str | None, game: str | None, batch_size: int,
+               use_prompt: bool = True):
+    """Also used for videos in another language than your usual one (use_prompt
+    False, main None = detect): Whisper's own word times stay in sync where the
+    WhisperX aligner drifts (Japanese: seconds off, see clip.py)."""
     import torch
     import whisperx
     from clipsai.transcribe.exceptions import NoSpeechError
@@ -140,7 +144,7 @@ def transcribe(transcriber, audio_path: str, main: str, game: str | None, batch_
         raise NoSpeechError(f"Media file '{audio_path}' contains no active speech.")
     whisper = BatchedInferencePipeline(pipe.model)
 
-    prompt = env("TRANSCRIBE_PROMPT") or None
+    prompt = (env("TRANSCRIBE_PROMPT") or None) if use_prompt else None
     words = _words(whisper, audio, clips, main, prompt, batch_size)
     if prompt:
         plain = _words(whisper, audio, clips, main, None, batch_size)
@@ -160,7 +164,7 @@ def transcribe(transcriber, audio_path: str, main: str, game: str | None, batch_
     return Transcription({
         "source_software": "faster-whisper",
         "time_created": datetime.now(),
-        "language": main,
+        "language": main or "auto",
         "num_speakers": None,
         "char_info": char_info,
     })

@@ -232,6 +232,15 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Caption sync for other languages (2026-12-11): the WhisperX aligner drifted for
+  Japanese (measured 3.3 s mean, up to 18 s: its alignment model lacks most kanji), so
+  videos outside TRANSCRIBE_LANG are now transcribed with Whisper's own word times
+  (`bilingual.transcribe(..., game=None, use_prompt=False)`, tag "lang=xx whisper-times");
+  a re-transcription check of 2.5 s windows found 9 of 15 sampled words at their time,
+  the rest mostly within ~1 s. `caption_words` only rebuilds from characters for
+  run-on CJK "words" (>12 chars). Clip names: `_words_text` / own-words use
+  `join_words`; `_caption_from_text` cuts Japanese at the first sentence mark (<=40
+  chars); `export.safe_name` only backs up to a space near the limit.
 - Spoken language per video (2026-12-10): a Japanese stream got no captions because
   TRANSCRIBE_LANG=id (+ Indonesian prompt, GAME_LANG=en) forced Whisper to Indonesian. Now
   `clip.spoken_language()` uses SPOKEN_LANG (app "Spoken language": "From the video" =

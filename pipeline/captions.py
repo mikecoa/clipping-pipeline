@@ -173,7 +173,7 @@ def caption_words(transcription) -> list:
     timings instead, one character per word (runs of digits or Latin letters stay
     together, punctuation goes with the character before it)."""
     words = transcription.words
-    if not any(is_cjk(w.text or "") and len((w.text or "").strip()) > 2 for w in words):
+    if not any(is_cjk(w.text or "") and len((w.text or "").strip()) > 12 for w in words):
         return words
     from types import SimpleNamespace
     out, gap = [], True

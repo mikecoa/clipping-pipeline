@@ -72,7 +72,10 @@ def safe_name(text: str, limit: int = 80) -> str:
     text = re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", text or "")
     text = re.sub(r"\s+", " ", text).strip().rstrip(". ")
     if len(text) > limit:
-        text = text[:limit].rsplit(" ", 1)[0].rstrip(". ")
+        cut = text[:limit]
+        # back to a whole word when one ends near the limit (Japanese/Chinese have no spaces)
+        cut = cut.rsplit(" ", 1)[0] if " " in cut[-20:] else cut
+        text = cut.rstrip(". ")
     return text or "untitled"
 
 

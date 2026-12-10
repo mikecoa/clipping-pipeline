@@ -36,7 +36,7 @@ from clipsai.transcribe.transcription import Transcription
 
 from . import bilingual, compat, facecam, speakers
 from .captions import (DEFAULT_FACECAM_BOX, add_captions, build_ass, caption_words, clean_text, find_ffmpeg,
-                       render)
+                       is_cjk, join_words, render)
 from .common import env, load_env, read_manifest, write_manifest
 
 compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
@@ -45,15 +45,20 @@ compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
 def _caption_from_text(text: str, limit: int = 90) -> str:
     """First sentence of the clip, trimmed to `limit` chars (TikTok title max is 90)."""
     text = re.sub(r"\s+", " ", text).strip()
-    first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+    first = re.split(r"(?<=[.!?])\s|(?<=[。！？])", text, maxsplit=1)[0]
+    if is_cjk(first):  # Japanese/Chinese: up to the first sentence mark, and shorter (dense script)
+        end = re.search(r"[!?。！？…]", first[6:])
+        first = first[:6 + end.end()] if end else first
+        limit = min(limit, 40)
     if len(first) > limit:
         first = first[: limit - 1].rsplit(" ", 1)[0] + "…"
     return first
 
 
 def _words_text(transcription, start: float, end: float) -> str:
-    return " ".join(w.text.strip() for w in transcription.words
-                    if w.start_time is not None and start <= w.start_time < end)
+    # join_words: no spaces inside Japanese/Chinese
+    return join_words([w.text.strip() for w in transcription.words
+                       if w.start_time is not None and start <= w.start_time < end and w.text.strip()])
 
 
 def _sentence_window(transcription, center: float, min_len: float, max_len: float):
@@ -145,7 +150,7 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     tag = model_size + (f" prompt={hashlib.sha1(prompt.encode()).hexdigest()[:8]}" if prompt else "")
     tag += f" game={game} whisper-times+fill" if game else ""
     if not tuned:  # another language than your usual one: the language is part of the transcript
-        tag += f" lang={lang or 'auto'}"
+        tag += f" lang={lang or 'auto'} whisper-times"
     saved = _saved_transcript(cache, tag)
     if saved:
         return saved
@@ -160,6 +165,11 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     batch_size = int(env("WHISPER_BATCH_SIZE", "16"))
     if game:  # streamer and game in different languages: see bilingual.py
         transcription = bilingual.transcribe(transcriber, str(src), lang, game, batch_size)
+    elif not tuned:
+        # Another language than your usual one: word times from Whisper itself. The WhisperX
+        # aligner's models drift for some languages (Japanese measured 3.3 s off on average,
+        # up to 18 s: kanji outside its alphabet get guessed positions).
+        transcription = bilingual.transcribe(transcriber, str(src), lang, None, batch_size, use_prompt=False)
     else:
         if prompt:
             pipe = transcriber._model  # WhisperX pipeline
@@ -342,8 +352,9 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
         # fallback name: the streamer's own words, not a game character's line
         title_text = clean_text(p["text"])
         if is_streamer:
-            own = " ".join(w.text.strip() for w in transcription.words if w.start_time is not None
-                           and start <= w.start_time < end and is_streamer(w.start_time, w.end_time))
+            own = join_words([w.text.strip() for w in transcription.words if w.start_time is not None
+                              and start <= w.start_time < end and is_streamer(w.start_time, w.end_time)
+                              and w.text.strip()])
             title_text = clean_text(own) or title_text
 
         this_title = clip_title
