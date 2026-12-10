@@ -1,12 +1,12 @@
-"""Named voices: library, matching, corrections (no models, no rendering)."""
+"""Named voices: library, matching, corrections, sampling, caption rows (no models, no rendering)."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pipeline import voices
-from pipeline.captions import Word
+from pipeline import enroll, voices
+from pipeline.captions import Word, build_voice_rows
 
 
 def emb(*xs):
@@ -24,30 +24,33 @@ class VoiceLibraryTests(unittest.TestCase):
         self.patch.stop()
         self.dir.cleanup()
 
-    def test_the_streamers_voice_print_becomes_the_first_person(self):
+    def test_old_per_channel_voices_become_one_library(self):
         (self.root / "voices").mkdir()
         (self.root / "voices" / "Miko.json").write_text(json.dumps({"embedding": [1, 0, 0]}), encoding="utf-8")
-        people = voices.load_people("Miko")
-        self.assertEqual([(p["name"], p["streamer"]) for p in people], [("Streamer", True)])
-        voices.save_people("Miko", people + [voices.new_person([], "Suisei")])
-        self.assertEqual([p["name"] for p in voices.load_people("Miko")], ["Streamer", "Suisei"])
+        (self.root / "voices" / "Miko.people.json").write_text(json.dumps({"people": [
+            {"id": "p1", "name": "Suisei", "color": "#4FC3F7", "samples": [[0, 1, 0]]}]}), encoding="utf-8")
+        people = voices.load_people()
+        self.assertEqual([p["name"] for p in people], ["Suisei", "Miko"])
+        self.assertEqual(voices.find_person(people, channel="Miko")["name"], "Miko")
+        voices.save_people(people + [voices.new_person([], "Marine")])
+        self.assertEqual(len(voices.load_people()), 3)
 
     def test_a_person_matches_one_voice_per_clip(self):
         people = [{"id": "p1", "name": "Miko", "color": "#FFD700", "samples": [emb(1, 0, 0)]}]
         found = {"v:A": {"embedding": emb(.9, .1, 0)}, "v:B": {"embedding": emb(.7, .7, 0)}}
         self.assertEqual(voices.auto_matches(found, people), {"v:A": "p1"})  # B is close too, but A is closer
 
-    def test_overrides_hide_and_colors(self):
+    def test_unknown_voices_are_white_and_the_videos_people_come_first(self):
         people = [{"id": "p1", "name": "Miko", "color": "#FFD700", "samples": [emb(1, 0, 0)]},
-                  {"id": "p2", "name": "Suisei", "color": "#4FC3F7", "samples": [emb(0, 1, 0)]}]
+                  {"id": "p2", "name": "Suisei", "color": "#4FC3F7", "samples": [emb(0, 1, 0)]},
+                  {"id": "p3", "name": "Sound-alike", "color": "#FF6B9A", "samples": [emb(.99, .14, 0)]}]
         data = {"words": [{"voice": "v:A"}, {"voice": "v:B"}, {"voice": "v:C"}],
-                "voices": {"v:A": {"embedding": emb(1, 0, 0)}, "v:B": {"embedding": emb(0, 0, 1)},
+                "voices": {"v:A": {"embedding": emb(.99, .14, 0)}, "v:B": {"embedding": emb(0, 0, 1)},
                            "v:C": {"embedding": emb(0, 1, 0)}},
-                "overrides": {"v:C": "hide"}}
+                "overrides": {"v:C": "hide"}, "people": ["p1", "p2"]}
         out = {v["key"]: v for v in voices.resolve(data, people)}
-        self.assertEqual((out["v:A"]["name"], out["v:A"]["color"]), ("Miko", "#FFD700"))
-        self.assertEqual(out["v:B"]["name"], "Unknown voice 1")
-        self.assertNotIn(out["v:B"]["color"], ("#FFD700", "#4FC3F7"))  # unknown voices skip people's colors
+        self.assertEqual((out["v:A"]["name"], out["v:A"]["color"]), ("Miko", "#FFD700"))  # in the video
+        self.assertEqual((out["v:B"]["name"], out["v:B"]["color"]), ("Unknown voice 1", "#FFFFFF"))
         self.assertTrue(out["v:C"]["hidden"])
 
     def test_naming_a_voice_teaches_the_person_and_reburns(self):
@@ -60,9 +63,16 @@ class VoiceLibraryTests(unittest.TestCase):
             info = voices.assign(final, "v:A", {"name": "Suisei"})
         burn.assert_called_once()
         self.assertEqual(info["voices"][0]["name"], "Suisei")
-        self.assertEqual(voices.load_people("Miko")[0]["samples"], [[0.0, 0.0, 1.0]])
+        self.assertEqual(voices.load_people()[0]["samples"], [[0.0, 0.0, 1.0]])
         with self.assertRaises(ValueError):
             voices.assign(final, "v:Z", "hide")
+
+    def test_samples_from_their_own_videos_are_kept(self):
+        person = {"samples": [emb(1, 0)], "core_samples": 1}
+        for i in range(12):
+            voices.learn(person, emb(0, 1))
+        self.assertEqual(len(person["samples"]), voices.MAX_SAMPLES)
+        self.assertEqual(person["samples"][0], [1.0, 0.0])
 
     def test_summary_keeps_each_voices_longest_stretch(self):
         words = [Word("a", 0, .5, voice="v:A"), Word("b", .5, 1.0, voice="v:A"),
@@ -71,6 +81,40 @@ class VoiceLibraryTests(unittest.TestCase):
         self.assertEqual(out["v:A"]["sample"], [0, 1.0])
         self.assertEqual(out["v:A"]["seconds"], 1.2)
         self.assertEqual(out["v:B"]["embedding"], [0, 1])
+
+
+class SamplingTests(unittest.TestCase):
+    def test_tagged_streamers_but_not_social_or_agency_accounts(self):
+        desc = ("@HoshimachiSuisei ＠ホロメン\nwith https://www.youtube.com/@MarineHoushou !\n"
+                "▽ X @sakuramiko35\nhttps://www.tiktok.com/@sakuramiko_hololive\n"
+                "▶ホロライブ公式YouTube @hololive\nmail me@example.com\n@SakuraMiko")
+        self.assertEqual(enroll.tagged_handles(desc, own="@SakuraMiko"), ["@HoshimachiSuisei", "@MarineHoushou"])
+
+    def test_the_voice_in_most_of_their_videos_is_theirs(self):
+        miko, guest, game = emb(1, 0, 0), emb(0, 1, 0), emb(0, 0, 1)
+        sections = [{"embeddings": {"A": miko, "B": guest}, "talk": {"A": 90, "B": 60}},
+                    {"embeddings": {"A": game, "B": miko}, "talk": {"A": 100, "B": 50}},
+                    {"embeddings": {"A": miko}, "talk": {"A": 120}}]
+        prints, how = enroll.recurring_voice(sections, .55)
+        self.assertEqual(len(prints), 3)
+        self.assertIn("3 of 3", how)
+        # nobody recurs (an agency channel with different people each time): no voice
+        self.assertIsNone(enroll.recurring_voice(sections[:1] + [{"embeddings": {"A": game}, "talk": {"A": 99}}], .55))
+
+
+class CaptionRowTests(unittest.TestCase):
+    def test_each_voice_keeps_its_own_row(self):
+        words = [Word("hello", 0, .5, voice="v:A"), Word("there", .5, 1, voice="v:A"),
+                 Word("hi", .8, 1.1, voice="v:B"), Word("again", 1.2, 1.5, voice="v:A")]
+        with tempfile.TemporaryDirectory() as d:
+            ass = Path(d) / "c.ass"
+            rows = build_voice_rows(words, ass, {"v:A": "#FFD700", "v:B": "#4FC3F7"})
+            text = ass.read_text(encoding="utf-8")
+        by = {r["voice"]: r for r in rows}
+        self.assertLess(by["v:B"]["y"], by["v:A"]["y"])  # A talks most: the bottom row
+        self.assertEqual(by["v:A"]["x"], by["v:B"]["x"])
+        self.assertEqual(by["v:B"]["shown"], [[0.8, 1.9]])  # B stays up while A goes on
+        self.assertIn("&H00F7C34F", text)
 
 
 if __name__ == "__main__":

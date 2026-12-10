@@ -74,15 +74,21 @@ def diarize(video_dir: Path) -> dict:
         data = json.loads(cache.read_text(encoding="utf-8"))
         if data.get("num") == num:
             return data
+    manifest = read_manifest(video_dir)
+    src = Path(manifest.get("source_file") or video_dir / "source.mp4")
+    print(f"[speakers] finding voices in {video_dir.name}…", flush=True)
+    data = diarize_file(src, video_dir / "speakers.wav", num)
+    cache.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+def diarize_file(src: Path, wav: Path, num: int | None = None) -> dict:
+    """Speaker detection on any audio/video file (see diarize); wav is a scratch file."""
     from .captions import find_ffmpeg
     from .compat import _load_wav
 
-    manifest = read_manifest(video_dir)
-    src = Path(manifest.get("source_file") or video_dir / "source.mp4")
-    wav = video_dir / "speakers.wav"
     subprocess.run([find_ffmpeg(), "-v", "error", "-y", "-i", str(src), "-ac", "1", "-ar", "16000",
                     str(wav)], check=True)
-    print(f"[speakers] finding voices in {video_dir.name}…", flush=True)
     waveform, sr = _load_wav(str(wav))
     out = _pipe()({"waveform": waveform, "sample_rate": sr}, **({"num_speakers": num} if num else {}))
     wav.unlink(missing_ok=True)
@@ -111,21 +117,19 @@ def diarize(video_dir: Path) -> dict:
             emb = x.round(5).tolist() if np.all(np.isfinite(x)) else None
         turn[:] = [round(s, 3), round(e, 3), turn[2], emb]
 
-    data = {
+    return {
         "turns": turns,
         "embeddings": {spk: np.asarray(out.speaker_embeddings[i], dtype=float).round(5).tolist()
                        for i, spk in enumerate(labels)},
         "talk": {spk: round(s, 1) for spk, s in talk.items()},
         "num": num,
     }
-    cache.write_text(json.dumps(data), encoding="utf-8")
-    return data
 
 
 def _unit(v) -> np.ndarray:
     v = np.asarray(v, dtype=float)
     n = np.linalg.norm(v)
-    return v / n if n and np.isfinite(n) else v * 0
+    return v / n if n and np.isfinite(n) else np.zeros_like(v)
 
 
 def _voice_file(video_dir: Path) -> Path:

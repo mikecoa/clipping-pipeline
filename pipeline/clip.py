@@ -269,11 +269,14 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
         is_streamer = speakers.streamer_test(video_dir, transcription)
         if speakers_mode == "voices":
             voice_of = speakers.voice_test(video_dir)
-    from .captions import voice_colors
     from .translate import target as caption_lang
     # what the captions look like: a clip made with other settings is made again
     look = {"caption_lang": caption_lang() if captions_on else "",
-            "voice_colors": ",".join(voice_colors()) if speakers_mode == "voices" and captions_on else ""}
+            "voice_colors": "people-rows" if speakers_mode == "voices" and captions_on else ""}
+    video_people: list[str] = []
+    if voice_of:  # learn the voices of this video's streamer and the streamers tagged in it
+        from .enroll import prepare_video
+        video_people = prepare_video(video_dir, manifest)
 
     if manifest.get("exact_clip"):  # hand-picked range (fetch --ranges): keep all of it
         dur = float(manifest["duration"])
@@ -365,7 +368,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
         if captions_on and voice_of:
             _voice_clip(layout_in, final, transcription, start, end, layout, box, this_title,
-                        voice_of, video_dir, manifest)
+                        voice_of, video_dir, manifest, video_people)
         elif captions_on:
             add_captions(layout_in, caption_words(transcription), start, end, final, layout,
                          is_streamer, speakers_mode, box, this_title)
@@ -403,7 +406,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
 
 def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: float, layout: str,
-                box, title: str, voice_of, video_dir: Path, manifest: dict) -> None:
+                box, title: str, voice_of, video_dir: Path, manifest: dict, people: list[str]) -> None:
     """CAPTION_SPEAKERS=voices: render the clip without captions (the base), keep its
     words and voices, then burn the captions colored by who's speaking (voices.py),
     so a correction later only re-burns the captions."""
@@ -420,10 +423,11 @@ def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: 
     data = {"channel": _video_meta(manifest, video_dir)[0], "layout": layout, "title": title,
             "words": [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3), "voice": w.voice}
                       for w in words],
-            "voices": voices.summarize(words, speakers.voice_prints(video_dir, start, end)), "overrides": {}}
+            "voices": voices.summarize(words, speakers.voice_prints(video_dir, start, end)), "overrides": {},
+            "people": people}
     voices.data_file(final).write_text(_json.dumps(data, ensure_ascii=False), encoding="utf-8")
     voices.burn(final)
-    for v in voices.resolve(data, voices.load_people(data["channel"])):
+    for v in voices.resolve(data, voices.load_people()):
         print(f"[voices] {v['name']}: {v['seconds']:.0f} s", flush=True)
 
 

@@ -232,7 +232,20 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
-- Named voices (2026-12-11): `pipeline/voices.py` — per-channel library
+- Voice library v2 (2026-12-11): ONE global library `<library>/voices/people.json`
+  `{people:[{id,name,color,samples,handle,channel_id,channel,avatar,sampled_from,core_samples}],
+  skipped:{handle:{date,why}}}` (migrates the old per-channel files on first load).
+  `pipeline/enroll.py`: `prepare_video` (called in clip.process for voices mode; probes the
+  video once, caches `voice_handles` in the manifest) samples the uploader + description
+  @handles (`tagged_handles` skips social/official lines) via `sample()`: yt-dlp flat
+  listing of /@h/streams (then /videos), 180 s bestaudio from 40% of up to 3 videos ≥15 min,
+  `speakers.diarize_file`, `recurring_voice` (needs ≥2 videos, or ≥55% talk with one),
+  avatar 'avatar_uncropped' -> voices/avatars/<id>.png. Clip data stores `people` (ids in
+  the video; matched first). `captions.build_voice_rows`: a row per voice, left-aligned
+  `n1\pos`, room for the picture; `voices.burn` overlays ring avatars with ffmpeg
+  enable=between(). Unknown voices white; CAPTION_VOICE_COLORS UI removed. App: POST
+  /api/voices/sample {handle}, GET /api/voices/avatar?id=, people endpoints global.
+- Named voices (2026-12-11, superseded by v2 above): `pipeline/voices.py` — per-channel library
   `<library>/voices/<Channel>.people.json` (people: id, name, color, samples ≤8; migrates
   the streamer voice-print as "Streamer"). In voices mode `clip._voice_clip` renders a
   captionless base (`clip_XX….base.mp4`), saves words + per-voice summaries

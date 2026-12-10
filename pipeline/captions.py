@@ -554,6 +554,84 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return path
 
 
+def build_voice_rows(words: list[Word], path: Path, colors: dict[str, str], title: str = "",
+                     layout: str = "split", max_rows: int = 4) -> list[dict]:
+    """Named voices (voices.py): each voice on its own caption row, left-aligned
+    after room for the person's picture, so people talking over each other don't
+    cut each other's lines off. The person who talks most gets the bottom row.
+    Writes the .ass and returns where the pictures go:
+    [{"voice", "x", "y", "size", "shown": [[start, end], ...]}]."""
+    f = frame(layout)
+    talk: dict[str, float] = {}
+    for w in words:
+        talk[w.voice or ""] = talk.get(w.voice or "", 0.0) + max(0.0, w.end - w.start)
+    order = sorted(talk, key=lambda k: -talk[k])
+    n_rows = max(1, min(max_rows, len(order)))
+    size = f["size"] if n_rows == 1 else round(f["size"] * .78)
+    pic = round(size * 1.3)
+    row_h = pic + round(size * .3)
+    side = 40 if f["w"] < 1500 else 70
+    x_pic = side
+    x_text = x_pic + pic + round(size * .28)
+    max_chars = max(8, int((f["w"] - x_text - side) / (size * .62)))
+    bottom = f["h"] - f["margin_v"]
+    per_chunk = int(env("CAPTION_WORDS", "3"))
+    upper = env("CAPTION_UPPERCASE", "1") == "1"
+    font = env("CAPTION_FONT", "Arial Black")
+    if any(is_cjk(w.text) for w in words):
+        font = env("CAPTION_CJK_FONT", "Yu Gothic UI Bold")
+    hold = float(env("CAPTION_ROW_HOLD", "0.8"))  # a row stays up this long after its last word
+
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {f["w"]}
+PlayResY: {f["h"]}
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,1,0,0,0,1
+{title_style()}
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines, rows = [], []
+    for r, voice in enumerate(order):
+        row = r % n_rows
+        y = bottom - row * row_h
+        color = _ass_color(colors.get(voice) or "#FFFFFF")
+        mine = [w for w in words if (w.voice or "") == voice]
+        chunks = _chunks(mine, per_chunk, max_chars)
+        shown = []
+        for ci, chunk in enumerate(chunks):
+            texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
+            next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
+            for wi, w in enumerate(chunk):
+                if wi + 1 < len(chunk):
+                    end = chunk[wi + 1].start if chunk[wi + 1].start - w.end < 0.6 else w.end + 0.15
+                else:  # the line stays up a moment, until this voice's next line at most
+                    end = w.end + hold if next_start is None else min(next_start, w.end + hold)
+                end = max(end, w.start + 0.05)
+                parts = [f"{{\\fscx114\\fscy114}}{t}{{\\fscx100\\fscy100}}" if j == wi else t
+                         for j, t in enumerate(texts)]
+                lines.append(f"Dialogue: 0,{_ts(w.start)},{_ts(end)},Cap,,0,0,0,,"
+                             f"{{\\an1\\pos({x_text},{y})\\c{color}}}{join_words(parts, texts)}")
+            a, b = round(chunk[0].start, 2), round(end, 2)
+            if shown and a - shown[-1][1] < 0.05:
+                shown[-1][1] = b
+            else:
+                shown.append([a, b])
+        # the picture is centred on the text's line
+        rows.append({"voice": voice, "x": x_pic, "y": round(y - size * .62 - pic / 2), "size": pic,
+                     "shown": shown})
+    if title.strip():
+        lines.append(title_dialogue(title, layout=layout))
+    path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
+    return rows
+
+
 _FFMPEG_CANDIDATES = [
     "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",  # Apple Silicon Homebrew
     "/usr/local/opt/ffmpeg-full/bin/ffmpeg",     # Intel Homebrew

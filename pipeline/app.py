@@ -838,11 +838,6 @@ def caption_languages() -> list[dict]:
     return [{"id": "source", "label": "Same as spoken"}] + [{"id": k, "label": v} for k, v in LANGUAGES.items()]
 
 
-def caption_voice_colors() -> list[str]:
-    from .captions import voice_colors
-    return voice_colors()
-
-
 def clip_layouts() -> list[dict]:
     from .captions import LAYOUTS
     return [{"id": k, "label": v[0], "w": v[1], "h": v[2]} for k, v in LAYOUTS.items()]
@@ -997,7 +992,6 @@ class Handler(BaseHTTPRequestHandler):
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "engine": asr_engine(), "engines": asr_engines(),
                         "caption_lang": caption_language(), "caption_langs": caption_languages(),
-                        "voice_colors": caption_voice_colors(),
                         "layout": env("LAYOUT", "split"), "layouts": clip_layouts(),
                         "transcribe_lang": env("TRANSCRIBE_LANG") or "", "game_lang": env("GAME_LANG") or "",
                         "title_font": env("TITLE_FONT", "impact"),
@@ -1052,7 +1046,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/voices/people":
             from .voices import load_people, public
-            self._json({"people": public(load_people(q.get("channel", [""])[0]))})
+            self._json({"people": public(load_people())})
+        elif u.path == "/api/voices/avatar":
+            self._voices_avatar(q.get("id", [""])[0])
         elif u.path == "/api/voices/clip":
             self._voices_clip(q.get("file", [""])[0])
         elif u.path.startswith("/media/"):
@@ -1245,7 +1241,7 @@ class Handler(BaseHTTPRequestHandler):
             root.mkdir(parents=True, exist_ok=True)
             open_folder(root)
             self._json({"ok": True})
-        elif u.path in ("/api/voices/people", "/api/voices/assign"):
+        elif u.path in ("/api/voices/people", "/api/voices/assign", "/api/voices/sample"):
             try:
                 self._voices_post(u.path.rsplit("/", 1)[1], self._body())
             except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
@@ -1301,15 +1297,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "This clip wasn't made with a color per voice."}, 404)
         self._json(clip_info(final))
 
+    def _voices_avatar(self, pid: str) -> None:
+        from .voices import avatar_file, load_people
+        person = next((p for p in load_people() if p["id"] == pid), None)
+        path = avatar_file(person) if person else None
+        if not path:
+            return self.send_error(404)
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _voices_post(self, action: str, req: dict) -> None:
         from . import voices
-        if action == "people":  # rename, recolor or delete saved people of a channel
-            channel = str(req.get("channel") or "")
-            if not channel:
-                raise ValueError("Load a video first.")
+        if action == "sample":  # learn a streamer's voice from their videos (takes a minute or two)
+            handle = str(req.get("handle") or "").strip()
+            m = re.fullmatch(r"(?:https?://(?:www\.)?youtube\.com/)?@?([A-Za-z0-9][A-Za-z0-9._-]{2,29})/?", handle)
+            if not m:
+                raise ValueError("Type a YouTube handle, like @SakuraMiko.")
+            from .enroll import sample
+            person = sample(f"@{m.group(1)}", force=bool(req.get("again")))
+            people = voices.load_people()
+            if not person or not person.get("sampled_from"):
+                why = voices.load_library()["skipped"].get(f"@{m.group(1)}".lower(), {}).get("why")
+                raise ValueError(f"Couldn't learn @{m.group(1)}'s voice: {why or 'no clear voice found'}.")
+            return self._json({"people": voices.public(people), "person": person["id"]})
+        if action == "people":  # rename, recolor or delete saved people
             edits = {str(p.get("id")): p for p in req.get("people") or [] if isinstance(p, dict)}
             people = []
-            for person in voices.load_people(channel):
+            for person in voices.load_people():
                 if person["id"] not in edits:
                     continue  # deleted
                 e = edits[person["id"]]
@@ -1318,7 +1337,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
                     raise ValueError("Colors are like #FF8800.")
                 people.append({**person, "name": name or person["name"], "color": color.upper()})
-            voices.save_people(channel, people)
+            gone = {p["id"] for p in voices.load_people()} - {p["id"] for p in people}
+            for pid in gone:
+                (voices.voices_dir() / "avatars" / f"{pid}.png").unlink(missing_ok=True)
+            voices.save_people(people)
             return self._json({"people": voices.public(people)})
         # assign: this voice in this clip is <person> / a new person / hidden / automatic
         path = self._voices_library_file(str(req.get("file") or ""))
@@ -1636,10 +1658,6 @@ class Handler(BaseHTTPRequestHandler):
             settings["SPOKEN_LANG"] = req["spoken_lang"]
         if req.get("caption_lang") == "source" or req.get("caption_lang") in LANGUAGES:
             settings["CAPTION_LANG"] = req["caption_lang"]
-        colors = req.get("voice_colors")
-        if isinstance(colors, list) and colors and all(isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c)
-                                                      for c in colors[:8]):
-            settings["CAPTION_VOICE_COLORS"] = ",".join(c.upper() for c in colors[:8])
         from .asr import ENGINES
         if req.get("engine") in ENGINES:
             settings["TRANSCRIBE_ENGINE"] = req["engine"]

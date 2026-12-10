@@ -1,37 +1,46 @@
-"""Named voices: who's speaking in a clip, in their own caption color.
+"""Named voices: who's speaking in a clip, in their own caption color and with
+their profile picture beside their line.
 
-A library per channel, <Clipping folder>/voices/<Channel>.people.json, holds the
-people you've named, each with a color and a few voice-prints (pyannote
-embeddings). The streamer's automatic voice-print (<Channel>.json, speakers.py)
-becomes the first person the first time the library is opened.
+One library for every channel, <Clipping folder>/voices/people.json, holds the
+people the app knows: a name, a color, their YouTube handle and picture (when
+sampled from YouTube, see enroll.py) and a few voice-prints (pyannote
+embeddings). A person is the same person in anyone's video, so Miko is
+recognized in Suisei's stream too.
 
 In CAPTION_SPEAKERS=voices mode every caption word carries the speaker
 detection's voice label for its section ("v:SPEAKER_01"). Each voice is matched
-to a person by its voice-print; one that matches nobody is an unknown voice and
-gets the next of the unknown-voice colors (CAPTION_VOICE_COLORS). The clip is
-rendered once without captions (clip_XX.base.mp4) and its words and voices are
-kept in clip_XX.voices.json, so a correction ("this voice is Suisei", "hide this
-one") only rebuilds the captions and burns them onto the base again, and teaches
-that person the voice.
+to a person by its voice-print, the people of this video (its streamer and the
+streamers tagged in its description) first; a voice that matches nobody is
+captioned in plain white. Each voice gets its own caption row, so people talking
+over each other don't cut each other's lines off.
+
+The clip is rendered once without captions (clip_XX.base.mp4) and its words and
+voices are kept in clip_XX.voices.json, so a correction ("this voice is Suisei",
+"hide this one") only rebuilds the captions and burns them onto the base again,
+and teaches that person the voice.
 """
 from __future__ import annotations
 
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import numpy as np
 
 from .common import env
 
-PEOPLE_COLORS = ["#FFD700", "#4FC3F7", "#FF6B9A", "#7CFC5A", "#FFA040", "#C792EA", "#18FFFF", "#F06292"]
+PEOPLE_COLORS = ["#FFD700", "#4FC3F7", "#FF6B9A", "#7CFC5A", "#FFA040", "#C792EA", "#18FFFF", "#F06292",
+                 "#FFEB3B", "#2979FF", "#FF3D3D", "#00C853"]
+UNKNOWN_COLOR = "#FFFFFF"
 MAX_SAMPLES = 8
+MAX_ROWS = 4  # caption rows on screen at once; more voices share them
 
 
 def _unit(v) -> np.ndarray:
     v = np.asarray(v, dtype=float)
     n = np.linalg.norm(v)
-    return v / n if n and np.isfinite(n) else v * 0
+    return v / n if n and np.isfinite(n) else np.zeros_like(v)
 
 
 def _threshold() -> float:
@@ -39,55 +48,119 @@ def _threshold() -> float:
 
 
 # --- the library --------------------------------------------------------------
-def people_file(channel: str) -> Path:
-    from .export import library_root, safe_name
-    return library_root() / "voices" / f"{safe_name(channel, 60)}.people.json"
+def voices_dir() -> Path:
+    from .export import library_root
+    return library_root() / "voices"
 
 
-def load_people(channel: str) -> list[dict]:
-    """[{id, name, color, samples: [embedding, ...], streamer?}]"""
-    path = people_file(channel)
+def library_file() -> Path:
+    return voices_dir() / "people.json"
+
+
+def avatar_file(person: dict) -> Path | None:
+    name = person.get("avatar")
+    path = voices_dir() / "avatars" / name if name else None
+    return path if path and path.is_file() else None
+
+
+def _migrate() -> dict:
+    """The first time: the per-channel libraries and streamer voice-prints of
+    earlier versions become one library."""
+    people: list[dict] = []
+    folder = voices_dir()
+    for f in sorted(folder.glob("*.people.json")):
+        try:
+            old = json.loads(f.read_text(encoding="utf-8")).get("people", [])
+        except (OSError, ValueError):
+            continue
+        channel = f.name.removesuffix(".people.json")
+        for p in old:
+            person = new_person(people, channel if p.get("streamer") else p.get("name", ""), p.get("color"))
+            person["samples"] = p.get("samples", [])
+            if p.get("streamer"):
+                person["channel"] = channel
+    for f in sorted(folder.glob("*.json")):
+        if f.name.endswith(".people.json") or f.name == "people.json":
+            continue
+        channel = f.stem
+        if any(p.get("channel") == channel for p in people):
+            continue
+        try:
+            emb = json.loads(f.read_text(encoding="utf-8"))["embedding"]
+        except (OSError, ValueError, KeyError):
+            continue
+        person = new_person(people, channel)
+        person["channel"] = channel
+        learn(person, emb)
+    return {"people": people, "skipped": {}}
+
+
+def load_library() -> dict:
+    """{"people": [person, ...], "skipped": {handle: {"date", "why"}}}
+
+    person: {id, name, color, samples: [embedding, ...], handle?, channel_id?,
+    channel?, avatar? (file in voices/avatars), sampled_from?: [video ids]}"""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))["people"]
-    except (OSError, ValueError, KeyError):
-        pass
-    streamer = path.with_name(path.name.replace(".people.json", ".json"))
-    try:
-        emb = json.loads(streamer.read_text(encoding="utf-8"))["embedding"]
-    except (OSError, ValueError, KeyError):
-        return []
-    return [{"id": "p1", "name": "Streamer", "color": PEOPLE_COLORS[0], "streamer": True, "samples": [emb]}]
+        lib = json.loads(library_file().read_text(encoding="utf-8"))
+        lib.setdefault("skipped", {})
+        return lib
+    except (OSError, ValueError):
+        return _migrate()
 
 
-def save_people(channel: str, people: list[dict]) -> None:
-    path = people_file(channel)
+def save_library(lib: dict) -> None:
+    path = library_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"people": people}), encoding="utf-8")
+    tmp.write_text(json.dumps(lib, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
 
 
+def load_people() -> list[dict]:
+    return load_library()["people"]
+
+
+def save_people(people: list[dict]) -> None:
+    lib = load_library()
+    lib["people"] = people
+    save_library(lib)
+
+
 def public(people: list[dict]) -> list[dict]:
-    return [{"id": p["id"], "name": p["name"], "color": p["color"], "samples": len(p.get("samples", []))}
-            for p in people]
+    return [{"id": p["id"], "name": p["name"], "color": p["color"], "samples": len(p.get("samples", [])),
+             "handle": p.get("handle", ""), "avatar": bool(avatar_file(p)),
+             "sampled": len(p.get("sampled_from", []))} for p in people]
 
 
 def new_person(people: list[dict], name: str, color: str | None = None) -> dict:
     used = {p["color"] for p in people}
     number = max([int(p["id"][1:]) for p in people if p["id"][1:].isdigit()] + [0]) + 1
-    person = {"id": f"p{number}", "name": " ".join(name.split())[:40] or f"Person {number}",
-              "color": color or next((c for c in PEOPLE_COLORS if c not in used), PEOPLE_COLORS[0]),
+    person = {"id": f"p{number}", "name": " ".join(str(name).split())[:40] or f"Person {number}",
+              "color": color or next((c for c in PEOPLE_COLORS if c not in used), PEOPLE_COLORS[number % 12]),
               "samples": []}
     people.append(person)
     return person
 
 
+def find_person(people: list[dict], handle: str = "", channel_id: str = "", channel: str = "") -> dict | None:
+    for p in people:
+        if (handle and p.get("handle", "").lower() == handle.lower()) or \
+                (channel_id and p.get("channel_id") == channel_id):
+            return p
+    if channel:  # a streamer saved by channel name before handles were kept
+        return next((p for p in people if p.get("channel") == channel and not p.get("handle")), None)
+    return None
+
+
 def learn(person: dict, embedding) -> None:
-    """Add a voice-print sample (oldest dropped past MAX_SAMPLES)."""
+    """Add a voice-print sample (oldest dropped past MAX_SAMPLES; the samples taken
+    from their own videos are kept)."""
     if embedding is None:
         return
     person.setdefault("samples", []).append(_unit(embedding).round(5).tolist())
-    person["samples"] = person["samples"][-MAX_SAMPLES:]
+    keep = int(person.get("core_samples", 0))
+    if len(person["samples"]) > MAX_SAMPLES:
+        person["samples"] = person["samples"][:keep] + person["samples"][keep:][-(MAX_SAMPLES - keep):]
 
 
 def score(embedding, person: dict) -> float:
@@ -113,14 +186,8 @@ def match(embedding, people: list[dict]) -> str | None:
     """The person whose voice-prints this voice is closest to, if close enough."""
     if embedding is None:
         return None
-    v = _unit(embedding)
-    best, best_score = None, _threshold()
-    for p in people:
-        for s in p.get("samples", []):
-            score = float(_unit(s) @ v)
-            if score >= best_score:
-                best, best_score = p["id"], score
-    return best
+    best = max(people, key=lambda p: score(embedding, p), default=None)
+    return best["id"] if best and score(embedding, best) >= _threshold() else None
 
 
 # --- one clip -----------------------------------------------------------------
@@ -158,16 +225,19 @@ def summarize(words: list, embeddings: dict) -> dict:
 
 
 def resolve(data: dict, people: list[dict]) -> list[dict]:
-    """Each voice in the clip with who it is (override, else voice-print match) and
-    its color, in the order they first speak."""
-    from .captions import voice_colors
+    """Each voice in the clip with who it is (override, else voice-print match: the
+    video's own people first, then everyone else) and its color, in the order
+    they first speak."""
     by_id = {p["id"]: p for p in people}
     order = list(dict.fromkeys(w["voice"] for w in data["words"] if w.get("voice")))
-    unknown = [c for c in voice_colors() if c not in {p["color"] for p in people}] or voice_colors()
     overrides = data.get("overrides", {})
     # people you've assigned by hand aren't matched to another voice automatically
-    auto = auto_matches({k: v for k, v in data["voices"].items() if k not in overrides}, people,
-                        {p for p in overrides.values() if p != "hide"})
+    open_voices = {k: v for k, v in data["voices"].items() if k not in overrides}
+    taken = {p for p in overrides.values() if p != "hide"}
+    here = set(data.get("people", []))
+    auto = auto_matches(open_voices, [p for p in people if p["id"] in here], taken)
+    auto.update(auto_matches({k: v for k, v in open_voices.items() if k not in auto},
+                             [p for p in people if p["id"] not in here], taken | set(auto.values())))
     out, n = [], 0
     for key in order:
         info = data["voices"].get(key, {})
@@ -177,32 +247,67 @@ def resolve(data: dict, people: list[dict]) -> list[dict]:
         if is_auto:
             person = by_id.get(auto.get(key, ""))
         hidden = chosen == "hide"
-        color = person["color"] if person else unknown[n % len(unknown)]
         if not person and not hidden:
             n += 1
         out.append({"key": key, "person": person["id"] if person else None,
                     "name": person["name"] if person else f"Unknown voice {n}" if not hidden else "Hidden",
-                    "color": color, "hidden": hidden, "auto": is_auto,
+                    "color": person["color"] if person else UNKNOWN_COLOR, "hidden": hidden, "auto": is_auto,
+                    "avatar": bool(person and avatar_file(person)),
                     "seconds": info.get("seconds", 0), "sample": info.get("sample", [0, 0])})
     return out
 
 
+def _ring_avatar(src: Path, color: str, size: int, out: Path) -> Path:
+    """The person's round picture with a ring in their color, size x size."""
+    from PIL import Image, ImageDraw
+    big = size * 4
+    pic = Image.open(src).convert("RGBA").resize((big, big), Image.LANCZOS)
+    ring = max(8, big // 18)
+    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    draw.ellipse((0, 0, big - 1, big - 1), fill=color)
+    inner = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(inner).ellipse((ring, ring, big - 1 - ring, big - 1 - ring), fill=255)
+    canvas.paste(pic, (0, 0), inner)
+    canvas.resize((size, size), Image.LANCZOS).save(out)
+    return out
+
+
 def burn(final: Path, people: list[dict] | None = None) -> Path:
-    """(Re)make the clip: its saved words, colored by voice, burned onto the base."""
-    from .captions import Word, build_ass, encoder_args, find_ffmpeg
+    """(Re)make the clip: its saved words, a row and a color per voice, the person's
+    picture beside their row, burned onto the base."""
+    from .captions import Word, build_voice_rows, encoder_args, find_ffmpeg
     data = json.loads(data_file(final).read_text(encoding="utf-8"))
-    people = load_people(data["channel"]) if people is None else people
+    people = load_people() if people is None else people
+    by_id = {p["id"]: p for p in people}
     voices = {v["key"]: v for v in resolve(data, people)}
     words = [Word(w["text"], w["start"], w["end"], w.get("streamer", True), w.get("voice"))
              for w in data["words"] if not voices.get(w.get("voice") or "", {}).get("hidden")]
-    colors = {k: v["color"] for k, v in voices.items()}
     ass = final.with_suffix(".ass")
-    build_ass(words, ass, "voices", data.get("title", ""), data.get("layout", "split"), colors=colors)
+    rows = build_voice_rows(words, ass, {k: v["color"] for k, v in voices.items()},
+                            data.get("title", ""), data.get("layout", "split"))
+    inputs, graph, last = [], [], "0:v"
+    for i, row in enumerate(rows):
+        person = by_id.get(voices.get(row["voice"], {}).get("person") or "")
+        pic = avatar_file(person) if person else None
+        if not pic or not row["shown"]:
+            continue
+        png = final.with_name(f"{final.stem}.avatar{i}.png")
+        _ring_avatar(pic, person["color"], row["size"], png)
+        inputs += ["-i", str(png.resolve())]
+        when = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in row["shown"])
+        graph.append(f"[{last}][{len(inputs) // 2}:v]overlay=x={row['x']}:y={row['y']}:enable='{when}'[a{i}]")
+        last = f"a{i}"
+    graph.append(f"[{last}]subtitles={ass.name}[out]")
     pending = final.with_name(final.stem + ".tmp.mp4")
-    subprocess.run([find_ffmpeg(), "-y", "-loglevel", "error", "-i", str(base_file(final).resolve()),
-                    "-vf", f"subtitles={ass.name}", "-map", "0:v", "-map", "0:a?", *encoder_args(),
-                    "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(pending.resolve())],
-                   check=True, cwd=ass.parent)
+    try:
+        subprocess.run([find_ffmpeg(), "-y", "-loglevel", "error", "-i", str(base_file(final).resolve()),
+                        *inputs, "-filter_complex", ";".join(graph), "-map", "[out]", "-map", "0:a?",
+                        *encoder_args(), "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
+                        str(pending.resolve())], check=True, cwd=ass.parent)
+    finally:
+        for png in final.parent.glob(f"{final.stem}.avatar*.png"):
+            png.unlink(missing_ok=True)
     pending.replace(final)
     return final
 
@@ -226,8 +331,8 @@ def find_clip(library_file: Path) -> Path | None:
 
 def clip_info(final: Path) -> dict:
     data = json.loads(data_file(final).read_text(encoding="utf-8"))
-    people = load_people(data["channel"])
-    return {"channel": data["channel"], "voices": resolve(data, people), "people": public(people)}
+    people = load_people()
+    return {"channel": data.get("channel", ""), "voices": resolve(data, people), "people": public(people)}
 
 
 def assign(final: Path, key: str, to) -> dict:
@@ -238,7 +343,7 @@ def assign(final: Path, key: str, to) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     if key not in data["voices"]:
         raise ValueError("That voice isn't in this clip.")
-    people = load_people(data["channel"])
+    people = load_people()
     overrides = data.setdefault("overrides", {})
     if to == "auto":
         overrides.pop(key, None)
@@ -253,7 +358,11 @@ def assign(final: Path, key: str, to) -> dict:
                 raise ValueError("Unknown person.")
         learn(person, data["voices"][key].get("embedding"))
         overrides[key] = person["id"]
-        save_people(data["channel"], people)
+        save_people(people)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     burn(final, people)
     return clip_info(final)
+
+
+def today() -> str:
+    return time.strftime("%Y-%m-%d")
