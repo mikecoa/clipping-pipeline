@@ -35,7 +35,8 @@ from clipsai.filesys.json_file import JSONFile
 from clipsai.transcribe.transcription import Transcription
 
 from . import bilingual, compat, facecam, speakers
-from .captions import DEFAULT_FACECAM_BOX, add_captions, build_ass, clean_text, find_ffmpeg, render
+from .captions import (DEFAULT_FACECAM_BOX, add_captions, build_ass, caption_words, clean_text, find_ffmpeg,
+                       render)
 from .common import env, load_env, read_manifest, write_manifest
 
 compat.apply()  # make ClipsAI work with pyannote 4 etc. (see compat.py)
@@ -99,6 +100,15 @@ def pick_clips(transcription, top: int, min_len: float, max_len: float,
     return picked
 
 
+def spoken_language() -> str | None:
+    """The language spoken in this video: SPOKEN_LANG (set per job by the app: a code,
+    or "auto" to let the model detect it), else your usual TRANSCRIBE_LANG."""
+    spoken = (env("SPOKEN_LANG") or "").strip().lower()
+    if spoken == "auto":
+        return None
+    return spoken or (env("TRANSCRIBE_LANG") or None)
+
+
 def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     """Transcribe with WhisperX, or reuse the saved transcript.json (so clips can
     be re-cut or re-styled without transcribing again). The model and prompt
@@ -124,13 +134,18 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     # Whisper writes everything in TRANSCRIBE_LANG, translating other speech (English
     # game cutscenes in an Indonesian stream). A prompt in the stream's mixed style
     # makes it keep each language as spoken.
-    prompt = env("TRANSCRIBE_PROMPT") or None
+    # The prompt and the game language are tuned for your usual streams (TRANSCRIBE_LANG):
+    # a video in another language (SPOKEN_LANG) is transcribed plainly
+    tuned = lang is not None and lang == (env("TRANSCRIBE_LANG") or None)
+    prompt = (env("TRANSCRIBE_PROMPT") or None) if tuned else None
     # the game's language, when it differs from the streamer's (see bilingual.py)
-    game = env("GAME_LANG") or None
+    game = (env("GAME_LANG") or None) if tuned else None
     if game == lang or not lang:
         game = None
     tag = model_size + (f" prompt={hashlib.sha1(prompt.encode()).hexdigest()[:8]}" if prompt else "")
     tag += f" game={game} whisper-times+fill" if game else ""
+    if not tuned:  # another language than your usual one: the language is part of the transcript
+        tag += f" lang={lang or 'auto'}"
     saved = _saved_transcript(cache, tag)
     if saved:
         return saved
@@ -225,7 +240,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     layout = env("LAYOUT", "split")
     if layout not in LAYOUTS:
         raise SystemExit(f"Unknown LAYOUT={layout}; use one of: {', '.join(LAYOUTS)}")
-    lang = env("TRANSCRIBE_LANG") or None   # e.g. "en", "id"; None = autodetect
+    lang = spoken_language()  # e.g. "en", "id"; None = autodetect
     device = env("CLIPSAI_DEVICE") or None  # "cuda" | "cpu" | None (auto)
     captions_on = env("CAPTIONS", "1") == "1"
     hf_token = env("PYANNOTE_AUTH_TOKEN", required=True) if layout == "track" else None
@@ -338,7 +353,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
                 print(f"[clip] #{i}: title (Ollama): {this_title}")
 
         if captions_on:
-            add_captions(layout_in, transcription.words, start, end, final, layout,
+            add_captions(layout_in, caption_words(transcription), start, end, final, layout,
                          is_streamer, speakers_mode, box, this_title, voice_of)
         elif this_title:
             render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title, layout),

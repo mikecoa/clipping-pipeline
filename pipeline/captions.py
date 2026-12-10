@@ -144,14 +144,73 @@ def clean_text(text: str) -> str:
     return " ".join(drop_repeats(text.split()))
 
 
+# Japanese and Chinese are written without spaces, and their "words" from the
+# speech models are often single characters: they're joined without spaces and
+# measured as full-width (two Latin characters each).
+# hiragana + katakana, CJK ideographs, compatibility ideographs, half-width katakana
+_CJK = re.compile(r"[぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ]")
+
+
+def is_cjk(text: str) -> bool:
+    return bool(_CJK.search(text))
+
+
+def join_words(texts: list[str], plain: list[str] | None = None) -> str:
+    """Words joined for display: no space next to a Japanese/Chinese word.
+    `plain` is the words without formatting tags, when `texts` has them."""
+    plain = plain or texts
+    out = ""
+    for i, t in enumerate(texts):
+        if i and not (is_cjk(plain[i - 1]) or is_cjk(plain[i])):
+            out += " "
+        out += t
+    return out
+
+
+def caption_words(transcription) -> list:
+    """The transcript's words for captions. Japanese/Chinese text has no spaces, so
+    the transcript has it as one long "word": it's rebuilt from the per-character
+    timings instead, one character per word (runs of digits or Latin letters stay
+    together, punctuation goes with the character before it)."""
+    words = transcription.words
+    if not any(is_cjk(w.text or "") and len((w.text or "").strip()) > 2 for w in words):
+        return words
+    from types import SimpleNamespace
+    out, gap = [], True
+    for c in transcription.get_char_info():
+        ch = c.get("char") or ""
+        if not ch.strip():
+            gap = True
+            continue
+        start, end = c.get("start_time"), c.get("end_time")
+        punct = not ch.isalnum() and not is_cjk(ch)
+        last = out[-1].text[-1] if out else ""
+        latin_run = out and not gap and not is_cjk(ch) and last.isalnum() and not is_cjk(last)
+        if out and (punct or latin_run):
+            out[-1].text += ch
+            if end is not None:
+                out[-1].end_time = end
+        else:
+            out.append(SimpleNamespace(text=ch, start_time=start, end_time=end))
+        gap = False
+    return out
+
+
+def _width(text: str) -> int:
+    return sum(2 if _CJK.match(ch) else 1 for ch in text)
+
+
 def _chunks(words: list[Word], per_chunk: int, max_chars: int) -> list[list[Word]]:
     """Group words for on-screen captions: at most `per_chunk` words and
     `max_chars` characters, so long words don't wrap onto 2-3 lines. A pause
-    (e.g. where game dialogue was left out) starts a new group."""
+    (e.g. where game dialogue was left out) starts a new group. Japanese/Chinese
+    groups go by width only (their words are often single characters)."""
     chunks, cur = [], []
     for w in words:
-        width = sum(len(x.text) + 1 for x in cur) + len(w.text)
-        if cur and (len(cur) >= per_chunk or width > max_chars or w.start - cur[-1].end > 1.0):
+        width = _width(join_words([x.text for x in cur] + [w.text]))
+        latin = sum(1 for x in cur if not is_cjk(x.text))
+        sentence_end = cur and is_cjk(cur[-1].text) and re.search(r"[!?。！？…]$", cur[-1].text)
+        if cur and (latin >= per_chunk or width > max_chars or w.start - cur[-1].end > 1.0 or sentence_end):
             chunks.append(cur)
             cur = []
         cur.append(w)
@@ -409,6 +468,8 @@ def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str =
     per_chunk = int(env("CAPTION_WORDS", "3"))
     upper = env("CAPTION_UPPERCASE", "1") == "1"
     font = env("CAPTION_FONT", "Arial Black")
+    if any(is_cjk(w.text) for w in words):  # Arial Black has no Japanese/Chinese: a bold font that does
+        font = env("CAPTION_CJK_FONT", "Yu Gothic UI Bold")
     f = frame(layout)
     size = f["size"]
     base = _ass_color(env("CAPTION_COLOR", "#FFFFFF"))
@@ -472,16 +533,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if colored:
                 parts = [f"{{\\fscx114\\fscy114}}{t}{{\\fscx100\\fscy100}}" if j == wi else t
                          for j, t in enumerate(texts)]
-                lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{{\\c{color}}}{' '.join(parts)}")
+                lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{{\\c{color}}}{join_words(parts, texts)}")
                 continue
             parts = [
                 f"{{\\c{hi}}}{t}{{\\c{base}}}" if j == wi else t
                 for j, t in enumerate(texts)
             ]
-            lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{' '.join(parts)}")
+            lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{join_words(parts, texts)}")
 
     for line in _game_lines(others, int(env("CAPTION_GAME_MAX_CHARS", "40"))):
-        text = _esc(" ".join(w.text for w in line))
+        text = _esc(join_words([w.text for w in line]))
         lines.append(f"Dialogue: 1,{_ts(line[0].start)},{_ts(line[-1].end + 0.3)},Game,,0,0,0,,{text}")
 
     if title.strip():

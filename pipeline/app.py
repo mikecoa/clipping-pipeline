@@ -1564,6 +1564,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "Following the speaker's face needs PYANNOTE_AUTH_TOKEN in .env."}, 400)
             settings["LAYOUT"] = req["layout"]
         from .translate import LANGUAGES
+        # the language spoken in this video ("auto" = detect); the prompt and game
+        # language from .env only apply to your usual language (see clip.spoken_language)
+        if req.get("spoken_lang") == "auto" or req.get("spoken_lang") in LANGUAGES:
+            settings["SPOKEN_LANG"] = req["spoken_lang"]
         if req.get("caption_lang") == "source" or req.get("caption_lang") in LANGUAGES:
             settings["CAPTION_LANG"] = req["caption_lang"]
         colors = req.get("voice_colors")

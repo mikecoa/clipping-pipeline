@@ -232,6 +232,16 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Spoken language per video (2026-12-10): a Japanese stream got no captions because
+  TRANSCRIBE_LANG=id (+ Indonesian prompt, GAME_LANG=en) forced Whisper to Indonesian. Now
+  `clip.spoken_language()` uses SPOKEN_LANG (app "Spoken language": "From the video" =
+  YouTube's language from video_info, else "auto") and the prompt/game language only
+  apply when it equals TRANSCRIBE_LANG; non-home languages add `lang=` to the Whisper
+  cache tag. CJK: ClipsAI makes Japanese one giant "word" (no spaces), so
+  `captions.caption_words()` rebuilds per-character words from char_info; `join_words`
+  puts no space next to CJK; `_chunks` measures CJK as full width and breaks after
+  sentence punctuation; CAPTION_CJK_FONT (Yu Gothic UI Bold). Tested on Miko's stream
+  (w9NibF88lIc, 1:29:45-1:30:35) in Japanese and English captions.
 - Caption language and voice colors (2026-12-10): `pipeline/translate.py` translates a
   clip's caption words into CAPTION_LANG (default "en"; "source" = as spoken) with the
   local Ollama model, sentence by sentence (end punctuation, a 0.8 s pause, a new voice),

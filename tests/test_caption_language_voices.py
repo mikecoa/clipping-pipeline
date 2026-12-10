@@ -53,5 +53,23 @@ class VoiceColorTests(unittest.TestCase):
             self.assertEqual(captions.voice_colors(), captions.VOICE_COLORS)
 
 
+class JapaneseTests(unittest.TestCase):
+    def test_japanese_is_split_into_timed_characters(self):
+        from types import SimpleNamespace
+        text = "恥ずかしい!1位"
+        chars = [{"char": ch, "start_time": i * .2, "end_time": i * .2 + .2} for i, ch in enumerate(text)]
+        t = SimpleNamespace(words=[SimpleNamespace(text=text, start_time=0, end_time=1.6)],
+                            get_char_info=lambda: chars)
+        words = captions.caption_words(t)
+        self.assertEqual([w.text for w in words], ["恥", "ず", "か", "し", "い!", "1", "位"])
+        self.assertEqual(captions.join_words([w.text for w in words]), "恥ずかしい!1位")
+        self.assertEqual(captions.join_words(["Halo", "guys"]), "Halo guys")
+
+    def test_japanese_groups_end_at_sentence_ends(self):
+        words = [Word(ch, i * .2, i * .2 + .2) for i, ch in enumerate(["で", "す", "か!", "恥", "ず"])]
+        groups = captions._chunks(words, 3, 18)
+        self.assertEqual([[w.text for w in g] for g in groups], [["で", "す", "か!"], ["恥", "ず"]])
+
+
 if __name__ == "__main__":
     unittest.main()

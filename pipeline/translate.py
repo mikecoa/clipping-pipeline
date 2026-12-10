@@ -47,7 +47,7 @@ def sentences(words: list) -> list[list]:
             groups.append(cur)
             cur = []
         cur.append(w)
-        if re.search(r"[.?!…]$", w.text):
+        if re.search(r"[.?!…。！？]$", w.text):
             groups.append(cur)
             cur = []
     if cur:
@@ -58,7 +58,10 @@ def sentences(words: list) -> list[list]:
 def spread(group: list, text: str) -> list:
     """The translated line's words over the group's time, by length."""
     from dataclasses import replace
+    from .captions import is_cjk
     parts = text.split()
+    if len(parts) == 1 and is_cjk(text):  # Japanese/Chinese has no spaces: short pieces instead
+        parts = [text[i:i + 4] for i in range(0, len(text), 4)]
     if not parts:
         return []
     start, end = group[0].start, group[-1].end
@@ -106,7 +109,8 @@ def translate_words(words: list, lang: str | None = None, log=print) -> list:
         return words
     name = LANGUAGES.get(lang, lang)
     groups = sentences(words)
-    lines = [" ".join(w.text for w in g) for g in groups]
+    from .captions import join_words
+    lines = [join_words([w.text for w in g]) for g in groups]
     key = hashlib.sha1(json.dumps([lang, lines], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
     cache = WORK / "_translate" / f"{key}.json"
     try:

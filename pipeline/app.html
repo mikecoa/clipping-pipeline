@@ -1616,6 +1616,13 @@
           </div>
 
           <div class="caption-lang">
+            <label class="field">Spoken language
+              <select id="spokenLang"></select>
+            </label>
+            <p class="hint" id="spokenNote">Which language people speak in the video.</p>
+          </div>
+
+          <div class="caption-lang">
             <label class="field">Caption language
               <select id="captionLang"></select>
             </label>
@@ -2957,7 +2964,7 @@ function draftNow() {
   return {
     url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
     speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value,
-    captionLang: $("#captionLang").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
+    captionLang: $("#captionLang").value, spokenLang: $("#spokenLang").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
     titleFont: $("#titleFont").value, titleBg: $("#titleBg").value, titleDesign: $("#titleDesign").value,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
@@ -2986,7 +2993,7 @@ async function applyEdit(d) {
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
     set("#speakers", d.speakers); set("#engine", d.engine); set("#layout", d.layout); set("#transition", d.transition);
-    set("#captionLang", d.captionLang);
+    set("#captionLang", d.captionLang); set("#spokenLang", d.spokenLang); syncSpokenNote();
     syncVoiceColors();
     if (d.engine) syncEngineNote();
     if (d.layout) syncFormat(); set("#transLen", d.transLen);
@@ -3441,7 +3448,7 @@ $("#load").onclick = async () => {
     $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
     if (d.own_player && d.id) useOwnPlayer(d.id);
     hasPeaks = d.has_peaks;
-    engineLangs.video = d.language || ""; syncEngineNote();
+    engineLangs.video = d.language || ""; syncEngineNote(); syncSpokenNote();
     showEarlier(d.earlier || { clips: [], joined: [] });
     $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
     if (!d.has_peaks) {
@@ -3498,7 +3505,10 @@ $("#start").onclick = async () => {
   const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
     .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
   const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value,
-    caption_lang: $("#captionLang").value, voice_colors: voiceColors, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
+    caption_lang: $("#captionLang").value, voice_colors: voiceColors,
+    // "From the video": the language YouTube gives for it, else the model detects it
+    spoken_lang: $("#spokenLang").value === "video" ? (engineLangs.video || "auto") : $("#spokenLang").value,
+    ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
                  join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
@@ -6558,7 +6568,21 @@ const langName = (code) => { try { return new Intl.DisplayNames(["en"], { type: 
 let voiceColors = [];
 const VC_PRESETS = ["#FFD700", "#FFFFFF", "#4FC3F7", "#2979FF", "#FF6B9A", "#FF3D3D", "#7CFC5A", "#00C853",
                     "#FFA040", "#C792EA", "#18FFFF", "#F06292", "#FFEB3B", "#B0BEC5", "#A1887F", "#212121"];
+function syncSpokenNote() {
+  const v = $("#spokenLang").value, name = (code) => langName(code);
+  $("#spokenNote").textContent = v === "video"
+    ? (engineLangs.video ? `This video is in ${name(engineLangs.video)} (from YouTube).` : "Taken from the video when YouTube knows it; otherwise detected from the speech.")
+    : v === "auto" ? "Detected from the speech of each part."
+    : `Transcribed as ${name(v)}.`;
+}
 function setupCaptionLook(c) {
+  const spoken = $("#spokenLang");
+  spoken.innerHTML = "";
+  spoken.append(new Option("From the video", "video"), new Option("Detect from speech", "auto"));
+  (c.caption_langs || []).filter((l) => l.id !== "source").forEach((l) => spoken.append(new Option(l.label, l.id)));
+  spoken.value = store.get("spokenLang", "video");
+  if (!spoken.value) spoken.value = "video";
+  syncSpokenNote();
   const sel = $("#captionLang");
   sel.innerHTML = "";
   (c.caption_langs || []).forEach((l) => sel.append(new Option(l.label, l.id)));
@@ -6623,6 +6647,7 @@ function openColorPicker(i, anchor) {
 }
 $("#speakers").addEventListener("change", syncVoiceColors);
 $("#captionLang").addEventListener("change", () => store.set("captionLang", $("#captionLang").value));
+$("#spokenLang").addEventListener("change", () => { store.set("spokenLang", $("#spokenLang").value); syncSpokenNote(); syncEngineNote(); });
 
 function setupEngines(c) {
   engines = c.engines || [];
@@ -6638,7 +6663,8 @@ function syncEngineNote() {
   const e = engines.find((x) => x.id === $("#engine").value), note = $("#engineNote");
   if (!e) return;
   // the loaded video's language (from YouTube), else TRANSCRIBE_LANG; plus GAME_LANG
-  const speech = engineLangs.video || engineLangs.main;
+  const pick = $("#spokenLang")?.value;
+  const speech = pick && !["video", "auto"].includes(pick) ? pick : (engineLangs.video || engineLangs.main);
   const missing = e.codes ? [speech, engineLangs.game].filter((l, i, all) => l && all.indexOf(l) === i && !e.codes.includes(l)) : [];
   note.classList.toggle("warn-note", missing.length > 0);
   note.textContent = missing.length

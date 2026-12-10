@@ -106,6 +106,12 @@ Changing the model re-transcribes the next time a video is processed.
   an Indonesian stream of GTA). Recommended for such streams: word times then come
   from Whisper itself, which stays in sync across both languages, and a second
   pass without the prompt fills in streamer lines the prompted pass skipped.
+- **Spoken language** (app, per job; `SPOKEN_LANG`): the language people speak in the video.
+  "From the video" (default) uses the language YouTube gives for it, else the model detects
+  it. `TRANSCRIBE_PROMPT` and `GAME_LANG` are tuned for your usual streams, so they only
+  apply when the spoken language is `TRANSCRIBE_LANG`; other languages are transcribed
+  plainly. Japanese and Chinese captions are built from per-character timings, joined
+  without spaces, in `CAPTION_CJK_FONT` (default Yu Gothic UI Bold).
 - `CAPTION_LANG`: the captions' language, also **Caption language** in the app. Default `en`
   (English); `source` keeps the language as spoken. Other speech is translated sentence by
   sentence by your local Ollama model (`OLLAMA_MODEL`), and the translated words are spread
