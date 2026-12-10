@@ -17,6 +17,7 @@ import mimetypes
 import os
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -1049,6 +1050,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(video_info(q["url"][0]))
             except Exception as e:  # noqa: BLE001
                 self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path == "/api/voices/people":
+            from .voices import load_people, public
+            self._json({"people": public(load_people(q.get("channel", [""])[0]))})
+        elif u.path == "/api/voices/clip":
+            self._voices_clip(q.get("file", [""])[0])
         elif u.path.startswith("/media/"):
             self._media(unquote(u.path.removeprefix("/media/")))
         elif u.path == "/api/stream":
@@ -1239,6 +1245,11 @@ class Handler(BaseHTTPRequestHandler):
             root.mkdir(parents=True, exist_ok=True)
             open_folder(root)
             self._json({"ok": True})
+        elif u.path in ("/api/voices/people", "/api/voices/assign"):
+            try:
+                self._voices_post(u.path.rsplit("/", 1)[1], self._body())
+            except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
+                self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/retry":
             try:
                 JOB.retry()
@@ -1271,6 +1282,59 @@ class Handler(BaseHTTPRequestHandler):
             self._cover(u.path.removeprefix("/api/cover/"), self._body())
         else:
             self.send_error(404)
+
+    def _voices_library_file(self, rel: str) -> Path:
+        root = library_root().resolve()
+        path = (root / unquote(rel)).resolve()
+        if root not in path.parents or path.suffix.lower() != ".mp4":
+            raise ValueError("Not a clip in your Clipping folder.")
+        return path
+
+    def _voices_clip(self, rel: str) -> None:
+        """Who's speaking in a clip made with a color per voice (404 for other clips)."""
+        from .voices import clip_info, find_clip
+        try:
+            final = find_clip(self._voices_library_file(rel))
+        except ValueError as e:
+            return self._json({"error": str(e)}, 400)
+        if final is None:
+            return self._json({"error": "This clip wasn't made with a color per voice."}, 404)
+        self._json(clip_info(final))
+
+    def _voices_post(self, action: str, req: dict) -> None:
+        from . import voices
+        if action == "people":  # rename, recolor or delete saved people of a channel
+            channel = str(req.get("channel") or "")
+            if not channel:
+                raise ValueError("Load a video first.")
+            edits = {str(p.get("id")): p for p in req.get("people") or [] if isinstance(p, dict)}
+            people = []
+            for person in voices.load_people(channel):
+                if person["id"] not in edits:
+                    continue  # deleted
+                e = edits[person["id"]]
+                name = " ".join(str(e.get("name") or person["name"]).split())[:40]
+                color = str(e.get("color") or person["color"])
+                if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+                    raise ValueError("Colors are like #FF8800.")
+                people.append({**person, "name": name or person["name"], "color": color.upper()})
+            voices.save_people(channel, people)
+            return self._json({"people": voices.public(people)})
+        # assign: this voice in this clip is <person> / a new person / hidden / automatic
+        path = self._voices_library_file(str(req.get("file") or ""))
+        final = voices.find_clip(path)
+        if final is None:
+            raise ValueError("This clip wasn't made with a color per voice.")
+        to = req.get("to")
+        if isinstance(to, dict):
+            color = str(to.get("color") or "")
+            to = {"name": str(to.get("name") or "")[:40],
+                  "color": color.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None}
+        elif not isinstance(to, str):
+            raise ValueError("Choose who this voice is.")
+        info = voices.assign(final, str(req.get("key") or ""), to)
+        shutil.copy2(final, path)  # the library copy gets the new captions
+        self._json(info)
 
     def _moments(self, action: str, req: dict) -> None:
         """Score moments from captions (background), stop that, or check clip edges."""
@@ -1563,6 +1627,8 @@ class Handler(BaseHTTPRequestHandler):
             if req["layout"] == "track" and not env("PYANNOTE_AUTH_TOKEN"):
                 return self._json({"error": "Following the speaker's face needs PYANNOTE_AUTH_TOKEN in .env."}, 400)
             settings["LAYOUT"] = req["layout"]
+        if str(req.get("people_count") or "") in {"2", "3", "4", "5", "6"}:
+            settings["SPEAKERS_NUM"] = str(req["people_count"])  # how many people talk (speaker detection)
         from .translate import LANGUAGES
         # the language spoken in this video ("auto" = detect); the prompt and game
         # language from .env only apply to your usual language (see clip.spoken_language)

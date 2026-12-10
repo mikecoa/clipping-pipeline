@@ -363,9 +363,12 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             if this_title:
                 print(f"[clip] #{i}: title (Ollama): {this_title}")
 
-        if captions_on:
+        if captions_on and voice_of:
+            _voice_clip(layout_in, final, transcription, start, end, layout, box, this_title,
+                        voice_of, video_dir, manifest)
+        elif captions_on:
             add_captions(layout_in, caption_words(transcription), start, end, final, layout,
-                         is_streamer, speakers_mode, box, this_title, voice_of)
+                         is_streamer, speakers_mode, box, this_title)
         elif this_title:
             render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title, layout),
                    facecam_box=box)
@@ -397,6 +400,31 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
         write_manifest(video_dir, manifest)  # save after each clip so a crash loses little
 
     return results
+
+
+def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: float, layout: str,
+                box, title: str, voice_of, video_dir: Path, manifest: dict) -> None:
+    """CAPTION_SPEAKERS=voices: render the clip without captions (the base), keep its
+    words and voices, then burn the captions colored by who's speaking (voices.py),
+    so a correction later only re-burns the captions."""
+    import json as _json
+
+    from . import voices
+    from .captions import words_in_range
+    from .export import _video_meta
+    from .translate import translate_words
+    shift = float(env("CAPTION_OFFSET", "0"))
+    words = translate_words(words_in_range(caption_words(transcription), start - shift, end - shift,
+                                           None, voice_of))
+    render(layout_in, voices.base_file(final), layout, facecam_box=box)
+    data = {"channel": _video_meta(manifest, video_dir)[0], "layout": layout, "title": title,
+            "words": [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3), "voice": w.voice}
+                      for w in words],
+            "voices": voices.summarize(words, speakers.voice_prints(video_dir, start, end)), "overrides": {}}
+    voices.data_file(final).write_text(_json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    voices.burn(final)
+    for v in voices.resolve(data, voices.load_people(data["channel"])):
+        print(f"[voices] {v['name']}: {v['seconds']:.0f} s", flush=True)
 
 
 def _ai_title(text: str, manifest: dict) -> str:

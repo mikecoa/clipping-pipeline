@@ -117,6 +117,17 @@ Changing the model re-transcribes the next time a video is processed.
   sentence by your local Ollama model (`OLLAMA_MODEL`), and the translated words are spread
   over each sentence's original timing so they still follow the speech. Translations are
   cached in `work/_translate`; if Ollama isn't running, the captions stay as spoken.
+- **Named voices** (with `CAPTION_SPEAKERS=voices`): each channel has a voice library,
+  `<Clipping folder>/voices/<Channel>.people.json` (name, color, up to 8 voice samples per
+  person; the streamer's automatic voice-print becomes the first person). Each voice in a
+  clip is matched to a saved person (one person per voice, the closest first) and takes
+  their color; unknown voices take the unknown-voice colors. Every clip made this way has a
+  **Who's speaking** panel on its card: ▶ plays that voice, and "This voice is" names it
+  (a saved person, a new person, hidden, or automatic). That re-burns just the captions
+  (~10 s, from the saved `clip_XX.base.mp4`) and teaches the person the voice, so the next
+  clips recognize them. **People talking** (`SPEAKERS_NUM`, 2–6) tells the speaker
+  detection how many voices to look for. Saved voices can be renamed, recolored or
+  forgotten under the captions settings.
 - `CAPTION_SPEAKERS=voices` (**Everyone, a color for each voice** in the app): every voice gets
   its own caption color, in the order the voices first speak in a clip; the streamer (when the
   channel's voice-print exists) always takes the first color. Set the colors in the app

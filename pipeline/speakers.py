@@ -68,8 +68,12 @@ def diarize(video_dir: Path) -> dict:
     """{"turns": [[start, end, label, embedding | None], ...],
         "embeddings": {label: [...]}, "talk": {label: seconds}}"""
     cache = video_dir / "speakers.json"
+    # SPEAKERS_NUM: how many people talk (the app's "People talking"), else pyannote guesses
+    num = int(env("SPEAKERS_NUM") or 0) or None
     if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        if data.get("num") == num:
+            return data
     from .captions import find_ffmpeg
     from .compat import _load_wav
 
@@ -80,7 +84,7 @@ def diarize(video_dir: Path) -> dict:
                     str(wav)], check=True)
     print(f"[speakers] finding voices in {video_dir.name}…", flush=True)
     waveform, sr = _load_wav(str(wav))
-    out = _pipe()({"waveform": waveform, "sample_rate": sr})
+    out = _pipe()({"waveform": waveform, "sample_rate": sr}, **({"num_speakers": num} if num else {}))
     wav.unlink(missing_ok=True)
     ann = out.speaker_diarization
     # exclusive = one speaker at a time, which is what word captions need
@@ -112,6 +116,7 @@ def diarize(video_dir: Path) -> dict:
         "embeddings": {spk: np.asarray(out.speaker_embeddings[i], dtype=float).round(5).tolist()
                        for i, spk in enumerate(labels)},
         "talk": {spk: round(s, 1) for spk, s in talk.items()},
+        "num": num,
     }
     cache.write_text(json.dumps(data), encoding="utf-8")
     return data
@@ -264,23 +269,11 @@ def _voice_score(data: dict, voice, start: float, end: float) -> float | None:
 
 
 def voice_test(video_dir: Path):
-    """A function (start, end) -> whose voice speaks most then (section time):
-    "streamer" for the channel's voice-print, else the diarization label
-    ("SPEAKER_01"…). Between turns the nearest turn (within 2 s) counts, so a
-    word never loses its voice to a tiny gap. For CAPTION_SPEAKERS=voices."""
-    data = diarize(video_dir)
-    vf = _voice_file(video_dir)
-    voice = _unit(json.loads(vf.read_text(encoding="utf-8"))["embedding"]) if vf.exists() else None
-    th = _threshold()
-    ours = ({spk for spk, emb in data["embeddings"].items() if float(_unit(emb) @ voice) >= th}
-            if voice is not None else set())
-
-    def who(spk: str, emb) -> str:
-        if voice is not None and (float(_unit(emb) @ voice) >= th if emb else spk in ours):
-            return "streamer"
-        return spk
-
-    turns = [(s, e, who(spk, emb)) for s, e, spk, emb in data["turns"]]
+    """A function (start, end) -> the voice speaking most then (section time), as
+    "v:<detection label>", for CAPTION_SPEAKERS=voices; voices.py works out who
+    each voice is. Between turns the nearest turn (within 2 s) counts, so a word
+    never loses its voice to a tiny gap."""
+    turns = [(s, e, f"v:{spk}") for s, e, spk, _ in diarize(video_dir)["turns"]]
 
     def voice_of(start: float, end: float) -> str | None:
         talk: dict[str, float] = {}
@@ -297,3 +290,18 @@ def voice_test(video_dir: Path):
         return None
 
     return voice_of
+
+
+def voice_prints(video_dir: Path, start: float, end: float) -> dict[str, list]:
+    """Each voice's voice-print within start..end (section time): the average of
+    its turns' embeddings there, else its whole-section embedding."""
+    data = diarize(video_dir)
+    sums: dict[str, list] = {}
+    for s, e, spk, emb in data["turns"]:
+        o = min(end, e) - max(start, s)
+        if o > 0 and emb:
+            sums.setdefault(f"v:{spk}", []).append(_unit(emb) * o)
+    out = {k: _unit(np.sum(v, axis=0)).round(5).tolist() for k, v in sums.items()}
+    for spk, emb in data["embeddings"].items():
+        out.setdefault(f"v:{spk}", _unit(emb).round(5).tolist())
+    return out

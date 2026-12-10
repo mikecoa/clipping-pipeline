@@ -456,7 +456,7 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None, 
 
 
 def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "",
-              layout: str = "split") -> Path:
+              layout: str = "split", colors: dict[str, str] | None = None) -> Path:
     """speakers: all = everyone in the main style | streamer = only the streamer |
     split = streamer in the main style, other voices as subtitles at the top |
     voices = everyone, each voice in its own color (voice_colors()); the word being
@@ -515,7 +515,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
         if colored:
             who = chunk[0].voice
-            color = _ass_color(palette[order.index(who) % len(palette)] if who in order else "#FFFFFF")
+            if colors is not None:  # named voices (voices.py): each voice's color is given
+                color = _ass_color(colors.get(who) or "#FFFFFF")
+            else:
+                color = _ass_color(palette[order.index(who) % len(palette)] if who in order else "#FFFFFF")
         next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
         for wi, w in enumerate(chunk):
             start = w.start

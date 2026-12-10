@@ -232,6 +232,19 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Named voices (2026-12-11): `pipeline/voices.py` — per-channel library
+  `<library>/voices/<Channel>.people.json` (people: id, name, color, samples ≤8; migrates
+  the streamer voice-print as "Streamer"). In voices mode `clip._voice_clip` renders a
+  captionless base (`clip_XX….base.mp4`), saves words + per-voice summaries
+  (`.voices.json`: keys "v:<diarization label>", seconds, longest sample, embedding from
+  `speakers.voice_prints`) and burns colored captions (`voices.burn`, build_ass
+  colors=…). `voices.resolve`: overrides (person id / "hide") else one-to-one
+  voice-print matching (`auto_matches`, VOICE_MATCH 0.55). App: GET/POST
+  /api/voices/people, GET /api/voices/clip?file=, POST /api/voices/assign (re-burn ~10 s
+  + copy to library); "Who's speaking" panel on clip cards, "People talking"
+  (SPEAKERS_NUM -> pyannote num_speakers, part of the speakers.json cache) and "Saved
+  voices" in caption settings. Tested on Miko's stream: Miko recognized at 0.93, a
+  named guest recognized in the next clip at 0.62.
 - Caption sync for other languages (2026-12-11): the WhisperX aligner drifted for
   Japanese (measured 3.3 s mean, up to 18 s: its alignment model lacks most kanji), so
   videos outside TRANSCRIBE_LANG are now transcribed with Whisper's own word times
