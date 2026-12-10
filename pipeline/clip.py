@@ -102,7 +102,18 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     # ClipsAI defaults to the "tiny" Whisper model without a CUDA GPU, which is too
     # inaccurate for captions. auto = large-v3 on an NVIDIA GPU, small on CPU.
     import torch
+
+    from . import asr
     on_gpu = torch.cuda.is_available() and device != "cpu"
+    if asr.engine() == "cohere":
+        tag = f"cohere-transcribe-2.0 lang={lang or 'auto'}"
+        saved = _saved_transcript(cache, tag)
+        if saved:
+            return saved
+        print(f"[clip] transcribing {src.name} with Cohere Transcribe 2.0…")
+        transcription = asr.cohere_transcribe(str(src), lang)
+        _save_transcript(cache, tag, transcription)
+        return transcription
     model_size = env("WHISPER_MODEL", "auto")
     if model_size == "auto":
         model_size = "large-v3" if on_gpu else "small"
@@ -116,13 +127,9 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
         game = None
     tag = model_size + (f" prompt={hashlib.sha1(prompt.encode()).hexdigest()[:8]}" if prompt else "")
     tag += f" game={game} whisper-times+fill" if game else ""
-    model_file = cache.with_suffix(".model")
-    cached = model_file.read_text().strip() if model_file.exists() else "unknown"
-    if cache.exists() and cached == tag:
-        print(f"[clip] reusing saved transcript ({cache.name}, Whisper {tag})")
-        return Transcription(JSONFile(str(cache)))
-    if cache.exists():
-        print(f"[clip] saved transcript was made with Whisper {cached}; redoing with {tag}")
+    saved = _saved_transcript(cache, tag)
+    if saved:
+        return saved
 
     print(f"[clip] transcribing {src.name}…")
     print(f"[clip] Whisper model: {model_size} on {'GPU' if on_gpu else 'CPU'}")
@@ -140,9 +147,46 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
             pipe.options = dataclasses.replace(pipe.options, initial_prompt=prompt)
         transcription = transcriber.transcribe(audio_file_path=str(src), iso6391_lang_code=lang,
                                                batch_size=batch_size)
-    transcription.store_as_json_file(str(cache))
-    model_file.write_text(tag)
+    _save_transcript(cache, tag, transcription)
     return transcription
+
+
+def _engine_of(tag: str) -> str:
+    return "cohere" if tag.startswith("cohere") else "whisper"
+
+
+def _saved_transcript(cache: Path, tag: str):
+    """The saved transcript made with exactly these settings, or None. Each model's
+    last transcript is also kept as transcript.<model>.json, so switching between
+    Whisper and Cohere doesn't transcribe again."""
+    import shutil
+    model_file = cache.with_suffix(".model")
+    cached = model_file.read_text().strip() if model_file.exists() else "unknown"
+    if cache.exists() and cached != tag and cached != "unknown":  # keep the other model's copy
+        other = cache.with_name(f"{cache.stem}.{_engine_of(cached)}.json")
+        if not other.exists():
+            shutil.copyfile(cache, other)
+            other.with_suffix(".model").write_text(cached)
+    keep = cache.with_name(f"{cache.stem}.{_engine_of(tag)}.json")
+    if not (cache.exists() and cached == tag) and keep.exists() and keep.with_suffix(".model").exists()             and keep.with_suffix(".model").read_text().strip() == tag:
+        shutil.copyfile(keep, cache)
+        model_file.write_text(tag)
+        cached = tag
+    if cache.exists() and cached == tag:
+        print(f"[clip] reusing saved transcript ({cache.name}, {tag})")
+        return Transcription(JSONFile(str(cache)))
+    if cache.exists():
+        print(f"[clip] saved transcript was made with {cached}; redoing with {tag}")
+    return None
+
+
+def _save_transcript(cache: Path, tag: str, transcription) -> None:
+    import shutil
+    transcription.store_as_json_file(str(cache))
+    cache.with_suffix(".model").write_text(tag)
+    keep = cache.with_name(f"{cache.stem}.{_engine_of(tag)}.json")
+    shutil.copyfile(cache, keep)
+    keep.with_suffix(".model").write_text(tag)
 
 
 def _facecam_box(video_dir: Path, manifest: dict, src: Path) -> str | None:
@@ -181,6 +225,8 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     find_ffmpeg()  # fail now, not after a long transcription
 
     transcription = _transcribe(src, video_dir / "transcript.json", lang, device)
+    from .asr import engine
+    transcriber = engine()  # a clip made from the other model's transcript is made again
 
     # all | streamer (only the streamer's voice) | split (game voices as separate subtitles)
     speakers_mode = env("CAPTION_SPEAKERS", "streamer")
@@ -221,6 +267,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     results = [c for c in manifest.get("clips", [])
                if c.get("captions", True) == captions_on
                and (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
+               and c.get("transcriber", "whisper") == transcriber
                and same_title(c)]
     done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
@@ -291,6 +338,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "start_in_original": offset + start,
             "end_in_original": offset + end,
             "caption_speakers": speakers_mode,
+            "transcriber": transcriber,
             "text": clean_text(p["text"]),
             # your title names the clip (file name, post caption); else the streamer's words
             "caption": this_title or _caption_from_text(title_text),

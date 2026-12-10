@@ -3,4 +3,6 @@ clipsai
 whisperx @ git+https://github.com/m-bain/whisperx.git
 # WhisperX needs torch 2.8; pip otherwise picks a newer torchaudio that fails to load.
 torchaudio==2.8.0
+# 5.27+ has Cohere Transcribe 2.0 (cohere_asr_v2), the optional second transcription model
+transformers>=5.27
 requests

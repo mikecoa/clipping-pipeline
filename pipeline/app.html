@@ -1142,6 +1142,8 @@
   .pill.ok::before { content: "✓"; }
   .pill.warn { background: color-mix(in srgb, #e2a72e 18%, transparent); color: color-mix(in srgb, #e2a72e 70%, var(--text)); }
   .pill.warn::before { content: "⚠"; }
+  .engine-pick .hint { margin: 6px 0 0; }
+  .hint.warn-note { color: color-mix(in srgb, #e2a72e 75%, var(--text)); font-weight: 600; }
   .pill.src { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes ring-in { from { --p: 0%; opacity: 0; transform: scale(.85); } }
@@ -1561,6 +1563,13 @@
               <option value="none">No captions</option>
             </select>
           </label>
+
+          <div class="engine-pick">
+            <label class="field">Transcription
+              <select id="engine"></select>
+            </label>
+            <p id="engineNote" class="hint" aria-live="polite"></p>
+          </div>
 
           <div>
             <label class="check"><input type="checkbox" id="aiTitles"> Give each clip an AI title (Ollama)</label>
@@ -2889,7 +2898,7 @@ let restoring = true, draftTimer = null;
 function draftNow() {
   return {
     url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
-    speakers: $("#speakers").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
+    speakers: $("#speakers").value, engine: $("#engine").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
     titleFont: $("#titleFont").value, titleBg: $("#titleBg").value, titleDesign: $("#titleDesign").value,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
@@ -2917,7 +2926,8 @@ async function applyEdit(d) {
   restoring = true;
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
-    set("#speakers", d.speakers); set("#transition", d.transition); set("#transLen", d.transLen);
+    set("#speakers", d.speakers); set("#engine", d.engine); set("#transition", d.transition);
+    if (d.engine) syncEngineNote(); set("#transLen", d.transLen);
     set("#titleFont", d.titleFont); set("#titleBg", d.titleBg); set("#titleDesign", d.titleDesign);
     set("#title", d.title); set("#peaks", d.peaks); set("#top", d.top);
     if (d.aiTitles != null) $("#aiTitles").checked = d.aiTitles;
@@ -3354,6 +3364,7 @@ $("#load").onclick = async () => {
   earlier = { clips: [], joined: [] };
   $("#earlier").hidden = true;
   showMoments([]);
+  engineLangs.video = ""; syncEngineNote();
   scoredFor("");
   chatFor(""); commentsFor(""); othersFor("");
   $("#load").disabled = true;
@@ -3368,6 +3379,7 @@ $("#load").onclick = async () => {
     $("#info").append(strong, ` — ${d.channel} · ${d.duration_text}`);
     if (d.own_player && d.id) useOwnPlayer(d.id);
     hasPeaks = d.has_peaks;
+    engineLangs.video = d.language || ""; syncEngineNote();
     showEarlier(d.earlier || { clips: [], joined: [] });
     $(".tabs button[data-mode=peaks]").disabled = !d.has_peaks;
     if (!d.has_peaks) {
@@ -3423,7 +3435,7 @@ $("#start").onclick = async () => {
   }
   const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
     .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
                  join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
@@ -6418,6 +6430,33 @@ function setupTitleLook(c) {
   fill($("#titleDesign"), titleLook.designs, store.get("titleDesign", c.title_design || "headline"));
   renderTitlePreview();
 }
+// --- which model transcribes the clips, and a warning when it can't do this video's language ---
+let engines = [];
+const engineLangs = { video: "", main: "", game: "" };
+const langName = (code) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code); } catch { return code; } };
+function setupEngines(c) {
+  engines = c.engines || [];
+  Object.assign(engineLangs, { main: c.transcribe_lang || "", game: c.game_lang || "" });
+  const sel = $("#engine");
+  sel.innerHTML = "";
+  engines.forEach((e) => sel.append(new Option(e.label, e.id)));
+  const want = store.get("engine", c.engine || "whisper");
+  sel.value = engines.some((e) => e.id === want) ? want : engines[0]?.id;
+  syncEngineNote();
+}
+function syncEngineNote() {
+  const e = engines.find((x) => x.id === $("#engine").value), note = $("#engineNote");
+  if (!e) return;
+  // the loaded video's language (from YouTube), else TRANSCRIBE_LANG; plus GAME_LANG
+  const speech = engineLangs.video || engineLangs.main;
+  const missing = e.codes ? [speech, engineLangs.game].filter((l, i, all) => l && all.indexOf(l) === i && !e.codes.includes(l)) : [];
+  note.classList.toggle("warn-note", missing.length > 0);
+  note.textContent = missing.length
+    ? `⚠ ${e.label} doesn't support ${missing.map(langName).join(" or ")}${engineLangs.video && missing.includes(engineLangs.video) ? " (this video's language)" : ""}: captions, titles and clip picks will be wrong. Use Whisper for this video. ${e.languages}`
+    : e.languages;
+}
+$("#engine").addEventListener("change", () => { store.set("engine", $("#engine").value); syncEngineNote(); });
+
 function renderTitlePreview() {
   const font = titleLook.fonts.find((f) => f.id === $("#titleFont").value);
   const bg = titleLook.backgrounds.find((b) => b.id === $("#titleBg").value);
@@ -6470,6 +6509,7 @@ if (location.protocol !== "file:") {
     $("#aiTitles").checked = c.ai_titles;
     $("#autoTelegramHint").hidden = !c.auto_telegram;
     setupTitleLook(c);
+    setupEngines(c);
     restoreDraft();  // after the .env defaults, so your own choices win
   })
     .catch(offline);

@@ -230,6 +230,19 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Transcription model choice (2026-12-10): `pipeline/asr.py` adds Cohere Transcribe
+  2.0 (CohereLabs/cohere-transcribe-2.0, transformers `cohere_asr_v2`, needs
+  transformers >= 5.27; the venv was upgraded 5.24.1 -> 5.27.0 and `doctor --gpu`
+  still passes) beside WhisperX. `TRANSCRIBE_ENGINE=whisper|cohere`, also the app's
+  "Transcription" dropdown (job setting, draft, localStorage "engine"). Audio is cut
+  into <=30 s pieces at quiet points, generated with `return_alignment_logits=True`
+  and timed with `processor.align_word_timestamps`, then turned into the same
+  ClipsAI Transcription. Cohere supports only 14 languages (no Indonesian); the
+  app warns under the dropdown using the video's YouTube language (video_info
+  "language"), TRANSCRIBE_LANG and GAME_LANG. Tested: on Windah audio it is
+  unusable (translations, katakana, skipped speech); end-to-end clip render works.
+  Each model's transcript is kept as transcript.<engine>.json(+.model), and clips
+  record "transcriber" so switching re-renders them.
 - Pick times "Recommended" and "Clipped by others" (2026-12-05):
   "Clipped by others" (#otherPanel) reuses the Find clips page's clips-of-this-
   video scan (/api/discover/from-source[-status], cached in

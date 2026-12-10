@@ -119,6 +119,8 @@ Changing the model re-transcribes the next time a video is processed.
 - `FACECAM_BOX`: `auto` (finds the camera in each clip: the face that stays in
   one spot) or a fixed `x,y,w,h` on a 1920x1080 frame. Streamers move their camera
   between streams and even within one (e.g. a bigger cam during the intro).
+- `TRANSCRIBE_ENGINE`: which model transcribes, also a choice in the app (see
+  **Transcription models**). `whisper` (default) or `cohere`.
 - `WHISPER_MODEL=auto`: `large-v3` on an NVIDIA GPU, `small` on CPU (on a Mac,
   set `large-v3-turbo` for usable non-English captions).
 - `VIDEO_ENCODER=auto`: NVENC on NVIDIA, else libx264.
@@ -178,6 +180,10 @@ Every row has **▶** to play just that part in the player and **Add** to add it
   with their views (the same search as on the Find clips page, using the clippers you
   ticked there for this streamer).
 
+**Transcription** chooses the model that writes the captions and picks the clip edges; see
+**Transcription models**. A warning shows under it when the loaded video's language (or
+`TRANSCRIBE_LANG` / `GAME_LANG`) isn't one the chosen model supports.
+
 Tick **Give each clip an AI title (Ollama)** to have a title written for every clip from
 its transcript while it's made, in any mode; ranges with a title you typed keep yours.
 `CLIP_TITLES=ollama` in `.env` ticks it by default. If Ollama isn't running, clips are made
@@ -214,6 +220,25 @@ picked (else the frame where the streamer is loudest) with each clip.
   YouTube chapters (one per clip, 10 s or longer, at least 3) are added to its
   description automatically, and the form previews them.
 
+## Transcription models
+
+| | Whisper large-v3 (default) | Cohere Transcribe 2.0 |
+|---|---|---|
+| Languages | About 99, **Indonesian included** | Only 14: Arabic, Chinese (Mandarin), Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese. **No Indonesian** |
+| Mixed-language streams | `TRANSCRIBE_PROMPT` and `GAME_LANG` keep each language as spoken | No prompt; it guesses the language per 30 s piece |
+| Word times | WhisperX / Whisper | Its own alignment heads (10 ms) |
+| Size | ~3 GB | 2B parameters, ~4 GB download the first time |
+
+Cohere Transcribe is said to be more accurate on its 14 languages, but on an Indonesian
+stream it is unusable: in a test on a Windah stream it turned Indonesian speech into
+English translations, Japanese characters or made-up words, and skipped most of it.
+Use it for videos in one of its languages; keep Whisper for Indonesian streams.
+
+Each model's transcript is saved next to the section (`transcript.whisper.json`,
+`transcript.cohere.json`), so switching back and forth doesn't transcribe again, and
+clips made with the other model are made again with the chosen one. Cohere needs
+`transformers` 5.27 or newer (in `requirements.txt`).
+
 ## Run (command line)
 
 Always pass `--skip-publish`: without it, `pipeline.run` still tries the old Postiz
@@ -236,6 +261,9 @@ Add `@` and a time to let the AI pick the best part of a range near that point
 With `--combine`, `--join 1,3` puts only ranges 1 and 3 in the joined video.
 `--clip-titles '["Hell nah, man!", ""]'` gives each range a title over its first 3 seconds
 ("" = none); the clip is named after it.
+
+Set `TRANSCRIBE_ENGINE=cohere` in front of a command (or in `.env`) to transcribe with
+Cohere Transcribe 2.0 instead of Whisper.
 
 Whole video (best on the GPU machine):
 

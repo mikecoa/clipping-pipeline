@@ -153,7 +153,8 @@ def _step_of(line: str) -> str | None:
         return "download"
     if line.startswith("[speakers] finding voices"):
         return "voices"
-    if line.startswith(("[clip] transcribing", "[clip] reusing saved", "[clip] Whisper model")):
+    if line.startswith(("[clip] transcribing", "[clip] reusing saved", "[clip] Whisper model",
+                        "[clip] loading CohereLabs", "[clip] Cohere Transcribe")):
         return "transcribe"
     if line.startswith(("[clip] #", "[render] ")):
         return "render"
@@ -293,6 +294,11 @@ def progress(lines: list[str], sections: int, mode: str, state: str,
         elif m := re.match(r"\[clip\] Whisper model: (.+)", ln):
             model = m.group(1)
             stage = f"Transcribing section {transcribes} of {sections} (Whisper {model})"
+        elif ln.startswith("[clip] loading CohereLabs"):
+            stage = f"Transcribing section {transcribes} of {sections} (loading Cohere Transcribe 2.0)"
+        elif m := re.match(r"\[clip\] Cohere Transcribe: (\d+) of (\d+)", ln):
+            stage = (f"Transcribing section {transcribes} of {sections} "
+                     f"(Cohere Transcribe 2.0, {m.group(1)} of {m.group(2)} pieces)")
         elif ln.startswith("[clip] #"):
             renders = transcribes
             stage = f"Cutting, laying out and captioning section {transcribes} of {sections}"
@@ -819,6 +825,17 @@ def stream_source(video_id: str) -> tuple[str, dict]:
     return hit[0], hit[1]
 
 
+def asr_engine() -> str:
+    from .asr import engine
+    return engine()
+
+
+def asr_engines() -> list[dict]:
+    from .asr import ENGINES
+    return [{"id": k, "label": v["label"], "languages": v["languages"], "codes": v["codes"]}
+            for k, v in ENGINES.items()]
+
+
 def video_info(url: str) -> dict:
     """Title, length and 'Most replayed' peaks, for the form (no download)."""
     from .fetch import _hms, peak_sections, probe
@@ -836,6 +853,7 @@ def video_info(url: str) -> dict:
         "duration": duration,
         "duration_text": _hms(duration),
         "has_peaks": bool(heat),
+        "language": (info.get("language") or "").split("-")[0].lower(),  # YouTube's audio language
         # YouTube won't play age-restricted (or embed-blocked) videos in its embedded
         # player: the page plays them through /api/stream instead
         "own_player": (int(info.get("age_limit") or 0) >= 18 or info.get("playable_in_embed") is False)
@@ -954,6 +972,8 @@ class Handler(BaseHTTPRequestHandler):
                         "caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
+                        "engine": asr_engine(), "engines": asr_engines(),
+                        "transcribe_lang": env("TRANSCRIBE_LANG") or "", "game_lang": env("GAME_LANG") or "",
                         "title_font": env("TITLE_FONT", "impact"),
                         "title_background": env("TITLE_BACKGROUND", "dark"),
                         "title_design": env("TITLE_DESIGN", "headline"),
@@ -1513,6 +1533,9 @@ class Handler(BaseHTTPRequestHandler):
             settings["TITLE_BACKGROUND"] = req["title_background"]
         if req.get("title_design") in TITLE_DESIGNS:
             settings["TITLE_DESIGN"] = req["title_design"]
+        from .asr import ENGINES
+        if req.get("engine") in ENGINES:
+            settings["TRANSCRIBE_ENGINE"] = req["engine"]
         if isinstance(req.get("ai_titles"), bool):
             settings["CLIP_TITLES"] = "ollama" if req["ai_titles"] else "off"
         JOB.start(args, sections, mode, settings)
