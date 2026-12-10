@@ -1315,6 +1315,87 @@
                              animation-iteration-count: 1 !important; transition-duration: 1ms !important;
                              scroll-behavior: auto !important; }
   }
+  /* VidGen */
+  .products { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line);
+              background: var(--surface); border-radius: 10px; flex: none; }
+  .products button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px;
+                     color: var(--muted); background: transparent; font-size: .875rem; }
+  .products button[aria-pressed=true], .vg-choices button[aria-pressed=true] {
+    color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  body[data-product=vidgen] #jobPill { display: none; }
+  body[data-product=vidgen] .top { justify-content: flex-start; }
+  body[data-product=vidgen] .brand { margin-right: 0; }
+  .vg-layout { display: grid; grid-template-columns: minmax(205px, 256px) minmax(0, 1fr);
+               align-items: start; gap: 18px; }
+  .vg-layout > *, .vg-work > *, .vg-grid > *, .vg-item > *, .vg-line > * { min-width: 0; }
+  .vg-layout .row { gap: 8px; }
+  .vg-sidebar { position: sticky; top: 16px; padding: 16px; }
+  .vg-sidebar h2, .vg-head h2 { margin: 0; }
+  .vg-head { justify-content: space-between; }
+  .vg-list { display: grid; gap: 7px; margin-top: 13px; max-height: 65vh; overflow: auto; }
+  .vg-list button { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 7px;
+                    gap: 9px; text-align: left; justify-content: stretch; }
+  .vg-list button[aria-current=true] { border-color: var(--accent); }
+  .vg-list strong, .vg-list small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .vg-list small { color: var(--muted); font-size: .75rem; }
+  .vg-thumb, .vg-preview { display: grid; place-items: center; min-width: 0; background: var(--bg);
+                          border: 1px solid var(--line); overflow: hidden; border-radius: 9px; }
+  .vg-thumb { width: 44px; height: 44px; color: var(--muted); }
+  .vg-thumb img, .vg-preview img, .vg-preview video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .vg-thumb img { object-fit: cover; }
+  .vg-work, .vg-stack, .vg-fields, .vg-card, .vg-item { display: grid; align-content: start; gap: 14px; }
+  .vg-work h2, .vg-work h3 { margin: 0; }
+  .vg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .vg-layout textarea { display: block; width: 100%; min-width: 0; resize: vertical; background: var(--bg);
+                        border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 9px 12px; }
+  .vg-field { display: grid; gap: 5px; min-width: 0; font-size: .875rem; color: var(--muted); }
+  .vg-field :is(input, textarea, .dd-btn) { color: var(--text); }
+  .vg-field .dd-list { width: 100%; }
+  .vg-style { display: grid; text-align: left; align-content: start; justify-content: stretch; gap: 0;
+              padding: 0; overflow: hidden; white-space: normal; }
+  .vg-style span { display: grid; gap: 4px; padding: 10px; }
+  .vg-style small { line-height: 1.35; color: var(--muted); font-weight: 400; }
+  .vg-swatch { display: block; width: 100%; height: 6px; background: var(--vg-colors); }
+  .vg-style:nth-child(1) { --vg-colors: linear-gradient(90deg, #744f40, #d9a674, #a1b89b); }
+  .vg-style:nth-child(2) { --vg-colors: linear-gradient(90deg, #383962, #637c99, #d290b2); }
+  .vg-style:nth-child(3) { --vg-colors: linear-gradient(90deg, #5b55a9, #f9a764, #ffe3ac); }
+  .vg-style:nth-child(4) { --vg-colors: linear-gradient(90deg, #344882, #7aa9de, #fa9ea4); }
+  .vg-style:nth-child(5) { --vg-colors: linear-gradient(90deg, #626fec, #53c6f0, #f4dd54); }
+  .vg-style:nth-child(6) { --vg-colors: linear-gradient(90deg, #e26449, #ffcf70, #63ba9f); }
+  .vg-style:nth-child(7) { --vg-colors: linear-gradient(90deg, #383a3c, #8c8f91, #ededeb); }
+  .vg-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .vg-item { grid-template-columns: minmax(130px, 23%) minmax(0, 1fr); }
+  .vg-preview { aspect-ratio: 4 / 3; text-align: center; padding: 5px; }
+  .vg-preview:has(img, video) { padding: 0; }
+  .vg-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vg-choices button:not(.vg-style) { min-height: 32px; padding: 0 9px; font-size: .8125rem; }
+  .vg-line { display: grid; grid-template-columns: minmax(100px, 27%) minmax(0, 1fr) auto; gap: 8px; }
+  .vg-line button { align-self: start; }
+  .vg-work .vg-file { overflow-wrap: anywhere; }
+  .vg-work .vg-output video { width: 100%; max-height: 540px; background: #111; border-radius: 9px; }
+  #vgProgress pre { max-height: 170px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #vgProgress .bar { min-height: 8px; }
+  #vgProgress .bar.indeterminate > div { width: 28% !important; animation: vg-progress 1.7s var(--ease-move) infinite; }
+  @keyframes vg-progress { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
+  .vg-work > section { animation: rise-in var(--t-card) var(--ease-out); }
+  @media (max-width: 1140px) { .top { flex-wrap: wrap; } .top .views { order: 3; flex-basis: 100%; margin: 4px 0 0; } }
+  @media (max-width: 760px) {
+    .vg-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .vg-sidebar { position: static; }
+    .vg-list { max-height: 210px; }
+    .vg-item { grid-template-columns: minmax(0, 1fr); }
+    .vg-preview { max-height: 215px; }
+  }
+  @media (max-width: 540px) {
+    .top .brand { gap: 6px; margin-right: 0; }
+    .top .brand h1 { font-size: 1rem; }
+    .vg-work > section { padding: 14px; }
+    .vg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vg-line { grid-template-columns: minmax(0, 1fr) auto; }
+    .vg-line .vg-field:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { #vgProgress .bar.indeterminate > div { animation: none; } }
 </style>
 </head>
 <body>
@@ -1345,7 +1426,11 @@
 <header class="top">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true"><svg class="i"><use href="#i-scissors"/></svg></span>
-    <h1>Clipping</h1>
+    <h1>Studio</h1>
+  </div>
+  <div class="products" role="group" aria-label="Product">
+    <button type="button" data-product-choice="clipping" aria-pressed="true">Clipping</button>
+    <button type="button" data-product-choice="vidgen" aria-pressed="false">VidGen</button>
   </div>
   <nav class="views" role="tablist" aria-label="What to do">
     <button type="button" role="tab" data-go="clip" aria-selected="true">
@@ -2019,6 +2104,22 @@
       <p class="hint">Views and engagement across connected channels.</p></div></div>
     <div id="performanceHome"></div>
   </section>
+  <div id="vidgenView" class="vg-layout" data-view="vidgen" hidden>
+    <section class="vg-sidebar" aria-labelledby="vgProjectsHeading">
+      <div class="row vg-head"><h2 id="vgProjectsHeading">Projects</h2><button type="button" id="vgNew">New video</button></div>
+      <div id="vgProjects" class="vg-list"></div>
+    </section>
+    <div class="vg-work">
+      <p id="vgError" class="err" role="alert" hidden></p>
+      <section id="vgProgress" class="vg-stack" aria-label="VidGen progress" hidden>
+        <div class="row vg-head"><h2>Progress</h2><button type="button" id="vgStop">Stop</button></div>
+        <p id="vgStep" role="status"></p>
+        <div id="vgBar" class="bar" role="progressbar" aria-label="Generation progress"><div></div></div>
+        <details><summary>Job log</summary><pre id="vgLog"></pre></details>
+      </section>
+      <div id="vgEditor" class="vg-stack"></div>
+    </div>
+  </div>
 </main>
 
 <script>
@@ -3513,7 +3614,8 @@ addEventListener("resize", () => {
 });
 function setView(v) {
   if (!["clip", "find", "publish", "performance"].includes(v)) v = "clip";
-  document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
+  const view = document.body.dataset.product === "vidgen" ? "vidgen" : v;
+  document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== view; });
   document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
   placeViewsPill();
   store.set("view", v);
@@ -6585,9 +6687,557 @@ $("#titleFont").addEventListener("change", () => { store.set("titleFont", $("#ti
 $("#titleBg").addEventListener("change", () => { store.set("titleBg", $("#titleBg").value); renderTitlePreview(); });
 $("#title").addEventListener("input", renderTitlePreview);
 
+// VidGen keeps its project and job state independent of the clipping tabs.
+const vg = { presets: null, project: null, draft: null, status: {}, library: "",
+  timer: 0, pollTimer: 0, dirty: false, saving: null, busy: false, opening: false,
+  mediaVersion: 0, prompts: new Set() };
+
+function vgNode(tag, className = "", ...children) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.append(...children);
+  return el;
+}
+
+function vgButton(label, click, {className = "", disabled = false} = {}) {
+  const button = vgNode("button", className, label);
+  button.type = "button";
+  button.onclick = click;
+  button.disabled = disabled;
+  return button;
+}
+
+function vgField(label, value, change, {rows, max, disabled = false} = {}) {
+  const input = vgNode(rows ? "textarea" : "input");
+  if (rows) input.rows = rows;
+  else input.type = "text";
+  input.value = value ?? "";
+  if (max) input.maxLength = max;
+  input.disabled = disabled;
+  input.oninput = () => change(input.value);
+  return vgNode("label", "vg-field", label, input);
+}
+
+function vgSelect(label, choices, value, change, disabled) {
+  const select = vgNode("select");
+  for (const [key, name] of choices) select.add(new Option(name, key));
+  select.value = value;
+  select.disabled = disabled;
+  select.onchange = () => change(select.value);
+  const field = vgNode("label", "vg-field", label, select);
+  enhanceSelect(select);
+  return field;
+}
+
+function vgChoices(choices, value, change, disabled, label) {
+  const group = vgNode("div", "vg-choices");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  for (const [key, name] of choices) {
+    const button = vgButton(name, () => {
+      change(key);
+      for (const choice of group.children) choice.setAttribute("aria-pressed", choice === button);
+    }, {disabled});
+    button.setAttribute("aria-pressed", key === value);
+    group.append(button);
+  }
+  return group;
+}
+
+async function vgRequest(path, data) {
+  const response = await fetch(`/api/vidgen/${path}`, data === undefined ? undefined : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "VidGen could not complete the request.");
+  return result;
+}
+
+function vgError(error) {
+  const text = typeof error === "string" ? error : error?.message;
+  const el = $("#vgError");
+  el.hidden = !text;
+  shakeIfNew(el, text || "");
+}
+
+function vgName(value) {
+  return value.replace(/(^|-)(\w)/g, (_, gap, letter) => (gap ? " " : "") + letter.toUpperCase());
+}
+
+function vgStyle(id) {
+  return vg.presets.styles.find((style) => style.id === id);
+}
+
+function vgFile(pid, path) {
+  return `/api/vidgen/file?${new URLSearchParams({id: pid, path, v: vg.mediaVersion})}`;
+}
+
+function vgPreview(path, title, video = false, poster) {
+  const preview = vgNode("div", "vg-preview");
+  if (!path) {
+    preview.append(vgNode("span", "hint", title));
+    return preview;
+  }
+  const media = vgNode(video ? "video" : "img");
+  media.src = vgFile(vg.project.id, path);
+  if (video) {
+    media.preload = "metadata";
+    media.controls = true;
+    media.playsInline = true;
+    if (poster) media.poster = vgFile(vg.project.id, poster);
+    media.setAttribute("aria-label", title);
+  } else {
+    media.alt = title;
+    media.loading = "lazy";
+  }
+  media.onerror = () => preview.replaceChildren(vgNode("span", "hint", "Preview unavailable"));
+  preview.append(media);
+  return preview;
+}
+
+function vgRunning() { return vg.status.state === "running"; }
+function vgLocked() { return vg.busy || (vgRunning() && vg.status.pid === vg.project?.id); }
+
+async function vgRefreshList() {
+  const {projects} = await vgRequest("projects");
+  const list = $("#vgProjects");
+  list.replaceChildren();
+  for (const project of projects) {
+    const thumb = vgNode("span", "vg-thumb");
+    thumb.innerHTML = ico("play");
+    if (project.thumb) {
+      const image = vgNode("img");
+      image.alt = "";
+      image.src = vgFile(project.id, project.thumb);
+      image.onerror = () => { thumb.innerHTML = ico("play"); };
+      thumb.replaceChildren(image);
+    }
+    const date = new Date(project.updated * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"});
+    const desc = vgNode("span", "", vgNode("strong", "", project.title),
+      vgNode("small", "", `${vgStyle(project.style)?.label || project.style} · ${date}`));
+    const button = vgButton(desc, () => vgOpen(project.id));
+    button.prepend(thumb);
+    button.title = project.title;
+    if (vg.project?.id === project.id) button.setAttribute("aria-current", "true");
+    list.append(button);
+  }
+  if (!projects.length) list.append(vgNode("p", "hint", "Your videos will appear here."));
+  return projects;
+}
+
+function vgChanged() {
+  vg.dirty = true;
+  const status = $("#vgSaveState");
+  if (status) status.textContent = "Saving…";
+  clearTimeout(vg.timer);
+  vg.timer = setTimeout(() => vgFlush().catch(vgError), 800);
+}
+
+async function vgFlush() {
+  clearTimeout(vg.timer);
+  if (vg.saving) await vg.saving;
+  if (!vg.dirty || !vg.project) return;
+  vg.dirty = false;
+  vg.saving = vgRequest("save", {project: vg.project});
+  try {
+    await vg.saving;
+  } catch (error) {
+    vg.dirty = true;
+    const label = $("#vgSaveState");
+    if (label) label.textContent = "Changes could not be saved";
+    throw error;
+  } finally {
+    vg.saving = null;
+  }
+  if (!vg.dirty) {
+    const label = $("#vgSaveState");
+    if (label) label.textContent = "Saved";
+    vgError("");
+  }
+  vgRefreshList().catch(vgError);
+}
+
+function vgGetProject(pid) {
+  return vgRequest(`project?${new URLSearchParams({id: pid})}`);
+}
+
+async function vgLoadProject(pid) {
+  const data = await vgGetProject(pid);
+  vg.project = data.project;
+  vg.library = data.library;
+}
+
+async function vgOpen(pid) {
+  if (vg.opening || vg.busy || (pid && vg.project?.id === pid && !vg.draft)) return;
+  vg.opening = true;
+  $("#vgEditor").inert = true;
+  try {
+    await vgFlush();
+    vgError("");
+    if (pid) await vgLoadProject(pid);
+    else vg.project = null;
+    vg.prompts.clear();
+    vg.draft = pid ? null : {topic: "", style: "flat-cartoon", language: "id", format: "vertical", scenes: 8};
+    store.set("vidgenProject", pid || "");
+    vgRenderEditor();
+    vgRenderProgress();
+    await vgRefreshList();
+  } catch (error) { vgError(error); }
+  finally { vg.opening = false; $("#vgEditor").inert = false; }
+}
+
+function vgSettings(data, change, disabled, count = false) {
+  const formats = vg.presets.formats.map((value) => [value, vgName(value)]);
+  const languages = Object.entries(vg.presets.languages);
+  if (!vg.presets.languages[data.language]) languages.push([data.language, data.language.toUpperCase()]);
+  const field = (key, title, choices) => vgSelect(title, choices, data[key], (value) => change(key, value), disabled);
+  const grid = vgNode("div", "vg-grid", field("format", "Format", formats), field("language", "Language", languages));
+  if (count) grid.append(field("scenes", "Scenes", Array.from({length: 9}, (_, i) => [i + 4, i + 4])));
+  return grid;
+}
+
+function vgNewVideo() {
+  const draft = vg.draft;
+  const locked = vg.busy || vgRunning();
+  const styles = vgNode("div", "vg-grid");
+  styles.setAttribute("role", "group");
+  styles.setAttribute("aria-label", "Visual style");
+  for (const style of vg.presets.styles) {
+    const info = vgNode("span", "", vgNode("strong", "", style.label), vgNode("small", "", style.description));
+    const button = vgButton(info, () => {
+      draft.style = style.id;
+      for (const card of styles.children) card.setAttribute("aria-pressed", card === button);
+    }, {className: "vg-style", disabled: locked});
+    button.prepend(vgNode("i", "vg-swatch"));
+    button.setAttribute("aria-pressed", draft.style === style.id);
+    styles.append(button);
+  }
+  const write = vgButton("Write script", () => vgRun("script", {...draft, scenes: Number(draft.scenes)}),
+    {className: "primary", disabled: locked || !draft.topic.trim()});
+  const topic = vgField("What's the story?", draft.topic, (value) => {
+    draft.topic = value;
+    write.disabled = locked || !value.trim();
+  }, {rows: 4, max: 4000, disabled: locked});
+  topic.querySelector("textarea").placeholder = "A village mechanic builds a delivery robot that keeps bringing him the wrong things…";
+  return vgNode("section", "vg-stack", vgNode("h2", "", "New video"), topic,
+    vgNode("h3", "", "Visual style"), styles,
+    vgSettings(draft, (key, value) => { draft[key] = value; }, locked, true), vgNode("div", "row", write));
+}
+
+function vgEdit(object, key, label, options = {}) {
+  return vgField(label, object[key], (value) => {
+    object[key] = value;
+    if (key === "name") {
+      for (const option of $("#vgEditor").querySelectorAll(`select option[value="${object.id}"]`)) {
+        option.textContent = value || "Unnamed character";
+      }
+    }
+    vgChanged();
+  }, {
+    max: vg.presets.limits[key], disabled: vgLocked(), ...options,
+  });
+}
+
+function vgGenerationButton(label, action, target, options = {}) {
+  return vgButton(label, () => vgRun(action, target), {
+    ...options, disabled: vg.busy || vgRunning() || options.disabled,
+  });
+}
+
+function vgAddItem(collection, prefix, data) {
+  const project = vg.project;
+  const rows = project[collection];
+  const key = `_next_${prefix}_id`;
+  const number = Math.max(project[key] || 1, ...rows.map((row) => Number(row.id.slice(1)) + 1));
+  project[key] = number + 1;
+  rows.push({id: prefix + number, ...data});
+  vgChanged();
+  vgRenderEditor();
+}
+
+function vgCharacters(project) {
+  const add = vgButton("Add character", () => vgAddItem("characters", "c", {name: "New character", look: "", voice: ""}),
+    {disabled: vgLocked()});
+  const section = vgNode("section", "vg-stack", vgNode("div", "row vg-head", vgNode("h2", "", "Characters"), add),
+    vgEdit(project.narrator ??= {voice: ""}, "voice", "Narrator voice"));
+  if (!project.characters.length) section.append(vgNode("p", "hint", "Add a character if your story needs one."));
+  for (const character of project.characters) {
+    const picture = vgGenerationButton(character.image ? "Redo picture" : "Make picture", "characters", character.id);
+    const remove = vgButton("Remove character", () => {
+      project.characters = project.characters.filter((item) => item !== character);
+      for (const scene of project.scenes) {
+        scene.characters = (scene.characters || []).filter((id) => id !== character.id);
+        for (const line of scene.lines || []) if (line.speaker === character.id) line.speaker = "narrator";
+      }
+      vgChanged();
+      vgRenderEditor();
+    }, {className: "ghost", disabled: vgLocked()});
+    section.append(vgNode("article", "vg-card vg-item", vgPreview(character.image, character.image ? character.name : "No reference picture"),
+      vgNode("div", "vg-fields", vgEdit(character, "name", "Name"), vgEdit(character, "look", "Appearance", {rows: 2}),
+        vgEdit(character, "voice", "Voice description"), vgNode("div", "row", picture, remove))));
+  }
+  return section;
+}
+
+function vgScene(project, scene, index) {
+  const locked = vgLocked();
+  const lines = scene.lines ??= [];
+  const speakers = [["narrator", "Narrator"], ...project.characters.map((c) => [c.id, c.name || "Unnamed character"])];
+  const move = (offset) => {
+    project.scenes.splice(index, 1);
+    project.scenes.splice(index + offset, 0, scene);
+    vgChanged();
+    vgRenderEditor();
+  };
+  const up = vgButton("Up", () => move(-1), {disabled: locked || index === 0});
+  const down = vgButton("Down", () => move(1), {disabled: locked || index + 1 === project.scenes.length});
+  up.setAttribute("aria-label", `Move scene ${index + 1} up`);
+  down.setAttribute("aria-label", `Move scene ${index + 1} down`);
+  const remove = vgButton("Delete", () => {
+    project.scenes.splice(index, 1);
+    vgChanged();
+    vgRenderEditor();
+  }, {className: "ghost", disabled: locked});
+  remove.setAttribute("aria-label", `Delete scene ${index + 1}`);
+  const header = vgNode("div", "row vg-head", vgNode("h3", "", `Scene ${index + 1}`), vgNode("div", "row", up, down, remove));
+  const setField = (key) => (value) => { scene[key] = value; vgChanged(); };
+  const kind = vgChoices([["still", "Still"], ["motion", "Motion"]], scene.kind, (value) => {
+    setField("kind")(value);
+    vgRenderEditor();
+  }, locked, "Scene type");
+  const camera = vgChoices(vg.presets.cameras.map((value) => [value, vgName(value)]), scene.camera,
+    setField("camera"), locked, "Camera move");
+  const cast = vgNode("div", "vg-choices");
+  if (project.characters.length) {
+    cast.setAttribute("role", "group");
+    cast.setAttribute("aria-label", "Characters in this shot");
+    for (const character of project.characters) {
+      const button = vgButton(character.name || "Unnamed character", () => {
+        const selected = (scene.characters || []).includes(character.id);
+        scene.characters = selected ? scene.characters.filter((id) => id !== character.id) : [...(scene.characters || []), character.id];
+        button.setAttribute("aria-pressed", !selected);
+        vgChanged();
+      }, {disabled: locked});
+      button.setAttribute("aria-pressed", (scene.characters || []).includes(character.id));
+      cast.append(button);
+    }
+  }
+  const prompt = vgNode("details", "", vgNode("summary", "", "Image prompt"), vgEdit(scene, "image_prompt", "Shot description", {rows: 3}));
+  prompt.open = vg.prompts.has(scene.id);
+  prompt.ontoggle = () => { if (prompt.open) vg.prompts.add(scene.id); else vg.prompts.delete(scene.id); };
+  const dialogue = vgNode("div", "vg-fields");
+  for (const [lineIndex, line] of lines.entries()) {
+    const drop = vgButton("Remove", () => {
+      lines.splice(lineIndex, 1);
+      vgChanged();
+      vgRenderEditor();
+    }, {className: "ghost", disabled: locked});
+    drop.setAttribute("aria-label", `Remove line ${lineIndex + 1}`);
+    dialogue.append(vgNode("div", "vg-line",
+      vgSelect("Speaker", speakers, line.speaker, (value) => { line.speaker = value; vgChanged(); }, locked),
+      vgEdit(line, "text", "Line", {rows: 2}), drop));
+  }
+  const addLine = vgButton("Add line", () => {
+    lines.push({speaker: "narrator", text: ""});
+    vgChanged();
+    vgRenderEditor();
+  }, {disabled: locked});
+  const steps = vgNode("div", "row", vgGenerationButton(scene.image ? "Redo image" : "Make image", "images", scene.id));
+  if (scene.kind === "motion") {
+    const animate = vgGenerationButton("Animate", "videos", scene.id, {disabled: !scene.image});
+    if (!scene.image) animate.title = "Make an image for this scene first";
+    steps.append(animate);
+  }
+  steps.append(vgGenerationButton(scene.audio ? "Redo voice" : "Voice", "voices", scene.id));
+  const video = scene.kind === "motion" && Boolean(scene.video);
+  const preview = vgPreview(video ? scene.video : scene.image, video || scene.image ? `Scene ${index + 1} preview` : "No shot yet", video, scene.image);
+  const fields = vgNode("div", "vg-fields", kind, vgNode("div", "vg-field", "Camera move", camera));
+  if (cast.children.length) fields.append(vgNode("div", "vg-field", "Characters in this shot", cast));
+  fields.append(vgEdit(scene, "banner", "Banner text"), prompt, dialogue, vgNode("div", "row", addLine), steps);
+  return vgNode("article", "vg-card", header, vgNode("div", "vg-item", preview, fields));
+}
+
+function vgProjectEditor(project) {
+  const save = vgNode("span", "hint", vg.dirty ? "Saving…" : "Saved");
+  save.id = "vgSaveState";
+  save.setAttribute("role", "status");
+  const header = vgNode("div", "row vg-head", vgNode("h2", "", "Video project"), save);
+  const actions = vgNode("div", "row", vgGenerationButton("Make everything", "all", undefined, {className: "primary"}),
+    vgGenerationButton("Pictures", "images"), vgGenerationButton("Animate motion scenes", "videos"),
+    vgGenerationButton("Voices", "voices"), vgGenerationButton("Render", "render"));
+  const labels = vg.presets.styles.map((style) => [style.id, style.label]);
+  const change = (key, value) => { project[key] = value; vgChanged(); };
+  const settings = vgSettings(project, change, vgLocked());
+  settings.append(vgSelect("Style", labels, project.style, (value) => change("style", value), vgLocked()));
+  const del = vgButton("Delete project", async () => {
+    if (!await confirmBox("Delete project?", "This removes the editable project and its generated assets. Exported videos stay in the VidGen folder.", "Delete project")) return;
+    try {
+      await vgFlush();
+      await vgRequest("delete", {id: project.id});
+      await vgOpen();
+    } catch (error) { vgError(error); }
+  }, {className: "ghost danger", disabled: vgLocked()});
+  const info = vgNode("section", "vg-stack", header, vgEdit(project, "title", "Title"), settings, actions, vgNode("div", "row", del));
+  const addScene = vgButton("Add scene", () => vgAddItem("scenes", "s", {
+    kind: vgStyle(project.style).default_kind, image_prompt: "", characters: [], camera: "none", banner: "", lines: [],
+  }), {disabled: vgLocked()});
+  const board = vgNode("section", "vg-stack", vgNode("div", "row vg-head", vgNode("h2", "", "Storyboard"), addScene));
+  for (const [i, scene] of project.scenes.entries()) board.append(vgScene(project, scene, i));
+  if (!project.scenes.length) board.append(vgNode("p", "hint", "This project has no scenes yet. Add a scene to start the storyboard."));
+  const panels = [info];
+  if (project.output) {
+    const player = vgNode("video");
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = "metadata";
+    player.src = vgFile(project.id, project.output);
+    player.setAttribute("aria-label", "Finished video");
+    const folder = vgButton("Open folder", async () => {
+      try {
+        const result = await fetch("/api/open-folder?product=vidgen", {method: "POST"});
+        if (!result.ok) throw new Error("Could not open the VidGen folder.");
+      } catch (error) { vgError(error); }
+    });
+    panels.push(vgNode("section", "vg-stack vg-output", vgNode("h2", "", "Finished video"), player,
+      vgNode("div", "row", folder, vgNode("span", "hint vg-file", vg.library))));
+  }
+  return [...panels, vgCharacters(project), board];
+}
+
+function vgRenderEditor() {
+  if (!vg.presets) return;
+  const content = vg.draft ? [vgNewVideo()] : vg.project ? vgProjectEditor(vg.project) : [];
+  $("#vgEditor").replaceChildren(...content);
+}
+
+function vgRenderProgress() {
+  const status = vg.status;
+  const active = vgRunning();
+  const labels = {script: "Writing script", characters: "Making character pictures", images: "Making scene images",
+    videos: "Animating motion scenes", voices: "Making voices", render: "Rendering video", all: "Making video"};
+  $("#vgProgress").hidden = !active && (!status.pid || (status.pid !== vg.project?.id));
+  $("#vgStop").hidden = !active;
+  const result = {done: "Finished", stopped: "Stopped", failed: "The job failed"}[status.state];
+  const activity = labels[status.step] || status.step || labels[status.action] || "Starting…";
+  const step = status.error || result || activity;
+  $("#vgStep").textContent = active && status.total > 0 ? `${step} · ${status.done || 0} / ${status.total}` : step;
+  const bar = $("#vgBar");
+  const indeterminate = active && !(status.total > 0);
+  bar.classList.toggle("indeterminate", indeterminate);
+  const percent = status.state === "done" ? 100 : status.total ? Math.min(100, 100 * status.done / status.total) : 0;
+  bar.firstElementChild.style.width = `${percent}%`;
+  if (indeterminate) bar.removeAttribute("aria-valuenow");
+  else bar.setAttribute("aria-valuenow", Math.round(percent));
+  $("#vgLog").textContent = Array.isArray(status.log) ? status.log.join("\n") : (status.log || "");
+}
+
+function vgSchedulePoll() {
+  clearTimeout(vg.pollTimer);
+  if (vgRunning()) vg.pollTimer = setTimeout(vgPoll, 1500);
+}
+
+async function vgPoll() {
+  const previous = vg.status;
+  try {
+    const status = await vgRequest("status");
+    if (vg.status !== previous) return;
+    vg.status = status;
+    vgRenderProgress();
+    const settled = status.state !== previous.state;
+    const itemFinished = status.done !== previous.done || status.step !== previous.step;
+    if (status.pid === vg.project?.id && !vg.opening && !vg.dirty && !vg.saving && (settled || itemFinished)) {
+      const current = vg.project;
+      const data = await vgGetProject(status.pid);
+      if (vg.project === current && !vg.opening && !vg.dirty && !vg.saving) {
+        vg.project = data.project;
+        vg.library = data.library;
+        vg.mediaVersion++;
+        if (settled && status.state === "done" && status.action === "script") vg.draft = null;
+        vgRenderEditor();
+      }
+    } else if (settled) vgRenderEditor();
+    if (settled || itemFinished) await vgRefreshList();
+  } catch (error) { vgError(error); }
+  finally { vgSchedulePoll(); }
+}
+
+async function vgRun(action, target) {
+  if (vg.busy || vg.opening || vgRunning()) return;
+  vg.busy = true;
+  $("#vgEditor").inert = true;
+  vgError("");
+  // Keep the editor controls in place until pending input has been saved.
+  try {
+    await vgFlush();
+    if (action === "script" && !vg.project) {
+      const {project} = await vgRequest("new", {title: target.topic.trim().slice(0, vg.presets.limits.title),
+        style: target.style, language: target.language, format: target.format});
+      vg.project = project;
+      store.set("vidgenProject", project.id);
+    }
+    vg.status = await vgRequest("run", {id: vg.project.id, action, target});
+    if (vg.status.state === "done") {
+      await vgLoadProject(vg.project.id);
+      vg.mediaVersion++;
+      if (action === "script") vg.draft = null;
+    }
+    vgRenderProgress();
+    vgSchedulePoll();
+    await vgRefreshList();
+  } catch (error) { vgError(error); }
+  finally { vg.busy = false; $("#vgEditor").inert = false; vgRenderEditor(); }
+}
+
+async function vgStart() {
+  if (vg.opening) return;
+  if (vg.presets) { if (!vgRunning()) await vgPoll(); return; }
+  vg.opening = true;
+  vgError("");
+  try {
+    vg.presets = await vgRequest("styles");
+    vg.status = await vgRequest("status");
+    const projects = await vgRefreshList();
+    const remembered = store.get("vidgenProject", "");
+    const pid = projects.find((p) => p.id === remembered)?.id || (vgRunning() && vg.status.pid) || projects[0]?.id;
+    if (pid) await vgLoadProject(pid);
+    else vg.draft = {topic: "", style: "flat-cartoon", language: "id", format: "vertical", scenes: 8};
+    vgRenderEditor();
+    vgRenderProgress();
+    vgSchedulePoll();
+    if (pid) await vgRefreshList();
+  } catch (error) { vg.presets = null; vgError(error); }
+  finally { vg.opening = false; }
+}
+
+function setProduct(product) {
+  const isVidGen = product === "vidgen";
+  document.body.dataset.product = isVidGen ? "vidgen" : "clipping";
+  document.title = isVidGen ? "VidGen" : "Clipping";
+  store.set("product", document.body.dataset.product);
+  document.querySelectorAll("[data-product-choice]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.productChoice === document.body.dataset.product);
+  });
+  $(".views").hidden = isVidGen;
+  $("#openFolder").hidden = isVidGen;
+  setView(store.get("view", "clip"));
+  if (isVidGen) vgStart();
+}
+
+$("#vgNew").onclick = async () => { if (!vg.presets) await vgStart(); if (vg.presets) vgOpen(); };
+$("#vgStop").onclick = async () => {
+  const button = $("#vgStop");
+  button.disabled = true;
+  try { await vgRequest("stop", {}); await vgPoll(); }
+  catch (error) { vgError(error); }
+  finally { button.disabled = false; }
+};
+document.querySelectorAll("[data-product-choice]").forEach((button) => {
+  button.onclick = () => { setProduct(button.dataset.productChoice); window.scrollTo({top: 0}); };
+});
+
 $("#performanceHome").append($("#perf"));
 renderSchedule();
-setView(store.get("view", "clip"));  // the tab you had open last time
+setProduct(store.get("product", "clipping"));
 
 if (location.protocol !== "file:") {
   fetch("/api/config").then((r) => r.json()).then((c) => {
