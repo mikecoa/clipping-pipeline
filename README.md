@@ -224,67 +224,6 @@ picked (else the frame where the streamer is loudest) with each clip.
   YouTube chapters (one per clip, 10 s or longer, at least 3) are added to its
   description automatically, and the form previews them.
 
-## VidGen (AI videos)
-
-Switch from **Clipping** to **VidGen** at the top of the app to make AI videos
-from a topic. VidGen has its own storyboard projects and output folder.
-
-- **Styles** include Realistic, Semi-realistic, Pixar / Disney 3D, Anime,
-  Roblox, Flat Cartoon and Stickman.
-- **Formats** are vertical (1080x1920), landscape (1920x1080) and square (1080x1080).
-- **Languages** include Indonesian (the default), English, Malay, Chinese,
-  Japanese, Korean, Thai, Vietnamese, Spanish, French, German, Italian,
-  Portuguese, Russian, Arabic, Hindi, Dutch, Polish, Turkish and Ukrainian.
-
-Enter a topic and let Ollama write the script, including the characters and
-scenes. Edit the storyboard, then click **Make everything** to create character
-pictures, scene pictures, animated shots for **Motion** scenes, voices and the
-final video with word-by-word captions and scene banners. You can also run each
-step separately. The finished video goes to `work/_vidgen/<id>/final.mp4` and
-`<Clipping folder>/VidGen/<date> <title>.mp4`.
-
-Keep most scenes **Still** and use a camera move for each picture. Save **Motion**
-for key moments. You can regenerate a single picture from the storyboard.
-FLUX uses character reference pictures to help keep appearances consistent.
-
-### VidGen setup (Windows)
-
-The tools run locally and are free and open. Ollama runs `gemma4:12b` for scripts
-(`ollama pull gemma4:12b`). ComfyUI Windows portable runs FLUX.2 klein 4B and
-Z-Image Turbo for pictures and Wan 2.2 TI2V-5B for motion. VoxCPM2 makes voices,
-including Indonesian. All four image, motion and voice models use Apache-2.0.
-
-1. Install ComfyUI Windows portable at
-   `C:\Users\user\ComfyUI\ComfyUI_windows_portable`. Put the following files
-   under `ComfyUI/models` inside that folder.
-
-   | Folder | Files |
-   | --- | --- |
-   | `diffusion_models` | `flux-2-klein-4b-fp8.safetensors`, `z_image_turbo_bf16.safetensors`, `wan2.2_ti2v_5B_fp16.safetensors` |
-   | `text_encoders` | `qwen_3_4b.safetensors`, `umt5_xxl_fp8_e4m3fn_scaled.safetensors` |
-   | `vae` | `flux2-vae.safetensors`, `ae.safetensors`, `wan2.2_vae.safetensors` |
-
-2. Create the separate VoxCPM2 environment with Python 3.11 and PyTorch
-   `2.8.0+cu128`.
-
-   ```powershell
-   py -3.11 -m venv C:\Users\user\ComfyUI\tts-venv
-   C:\Users\user\ComfyUI\tts-venv\Scripts\python.exe -m pip install torch==2.8.0+cu128 --index-url https://download.pytorch.org/whl/cu128
-   C:\Users\user\ComfyUI\tts-venv\Scripts\python.exe -m pip install voxcpm soundfile
-   ```
-
-3. If your locations differ, set `COMFYUI_DIR`, `COMFYUI_URL` and
-   `VIDGEN_TTS_PYTHON` in `.env` using the commented defaults in `.env.example`
-   as a guide. The app starts portable ComfyUI when needed and uses
-   `http://127.0.0.1:8188` by default.
-
-Measured on the RTX 5070 Ti, FLUX.2 klein took about 5 s per picture, Z-Image
-Turbo 12 s per picture, Wan about 5 min per 5-second shot, and voices 2–3 s per
-line. A five-scene video with one animated scene took about 6.5 min end to end.
-GPU memory use was about 14–15 GB. Run Clipping and VidGen one at a time.
-
-See [the VidGen implementation notes](docs/vidgen.md) for project files and API details.
-
 ## Clip formats
 
 | Format | Size | What it is | Good for |

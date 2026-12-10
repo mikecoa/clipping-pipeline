@@ -38,13 +38,7 @@ def frame(layout: str = "split") -> dict:
     """Where things go in a layout's frame: size, captions (distance up from the
     bottom), the title's centre, the other voices' lines (down from the top).
     CAPTION_MARGIN_V / TITLE_POS_Y / CAPTION_SIZE from .env apply to the
-    gameplay-on-top layouts they were made for; the others are placed to fit.
-    "story" (VidGen, not a clipping format): a full-picture vertical frame with the
-    captions low, under the characters, and the banner near the top."""
-    if layout == "story":
-        f = frame("center")
-        f.update(margin_v=300, title_y=300)
-        return f
+    gameplay-on-top layouts they were made for; the others are placed to fit."""
     _, w, h = LAYOUTS.get(layout, LAYOUTS["split"])
     size = int(env("CAPTION_SIZE", "88"))
     f = {"w": w, "h": h, "size": size, "margin_v": int(env("CAPTION_MARGIN_V", "560")),

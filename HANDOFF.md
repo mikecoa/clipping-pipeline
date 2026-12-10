@@ -23,13 +23,6 @@ isolated temporary clips library.
 
 ## Current work
 
-- **VidGen app integration (2026-12-10):** The local app has a remembered
-  Clipping / VidGen switch. VidGen lists projects, writes scripts through local
-  Ollama, autosaves storyboard edits, and exposes generation progress and final
-  playback. A browser smoke test wrote a four-scene Indonesian story and
-  verified autosave and reordering. The generation runner now connects
-  ComfyUI images and motion, VoxCPM2 voices, Whisper word timing and FFmpeg
-  rendering. See `docs/vidgen.md` for the job and file contracts.
 - **Supabase live (2026-12-03):** Project `clipping-pipeline`
   (ref `vvhidtkabpblqzkkkofl`, Singapore, free plan) in the user's org.
   `supabase/schema.sql` applied. Auth Site URL `https://klipmoment.fyi`, redirect
@@ -237,25 +230,6 @@ isolated temporary clips library.
 
 ## Recent repository state
 
-- **VidGen generation (2026-12-10):** `pipeline/vidgen/` contains project storage
-  (`project.py`), style presets and Ollama scripting (`styles.py`, `script.py`),
-  ComfyUI client and graphs (`comfy.py`, `graphs.py`), the VoxCPM2 subprocess
-  (`tts.py`, `tts_worker.py`), the job runner (`generate.py`) and the FFmpeg
-  renderer (`render.py`). The app serves these jobs under `/api/vidgen/`.
-  `work/_vidgen/<id>/` contains `project.json`, `chars/`, `scenes/`, `shots/`,
-  `audio/`, `build/` and `final.mp4`. Renders also export to
-  `<Clipping folder>/VidGen/`. The runner calls `comfy.free_memory()` before
-  TTS and Whisper share the GPU in the voice stage. Vertical VidGen uses
-  `captions.frame("story")` for low captions and a banner near the top.
-  Wan takes about 5 min per 5-second shot on the RTX 5070 Ti. The distilled
-  FLUX graph ignores negative prompts, so the positive style prompt requests
-  a clean image with no text or UI and specifies the exact number of people
-  for scenes with character descriptions to curb repeated characters.
-- VidGen's localhost JSON routes validate project IDs, merge editable fields
-  without overwriting generated metadata, and serve project-contained media
-  with byte ranges. GPU job starts are mutually exclusive with Clipping and
-  joining. `tests/test_vidgen_api.py` covers validation and job exclusion.
-  Browser checks passed at 390, 1280, and 1920 px for project creation and editing.
 - Clip formats (2026-12-10): `captions.LAYOUTS` adds `split-top`, `blur`,
   `landscape` (1920x1080), `square` (1080x1080) beside split/center/track, with
   `captions.frame(layout)` placing captions, titles and game lines per frame

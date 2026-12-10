@@ -29,78 +29,9 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .common import ROOT, env, load_env
 from .export import library_root
 from .fetch import parse_ranges
-from .vidgen import project as vidgen_project
-from .vidgen.styles import STYLES as VIDGEN_STYLES
-
-try:
-    from .vidgen.generate import JOBS as VIDGEN_JOBS
-except ModuleNotFoundError as error:
-    if error.name != f"{__package__}.vidgen.generate":
-        raise
-    VIDGEN_JOBS = None
 
 PAGE = Path(__file__).with_name("app.html")
 SERVER_VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-GPU_START_LOCK = threading.Lock()
-VIDGEN_ACTIONS = {"script", "characters", "images", "videos", "voices", "render", "all"}
-VIDGEN_MEDIA = {".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp4"}
-VIDGEN_LANGUAGES = {
-    "id": "Indonesian", "en": "English", "ms": "Malay", "zh": "Chinese", "ja": "Japanese",
-    "ko": "Korean", "th": "Thai", "vi": "Vietnamese", "es": "Spanish", "fr": "French",
-    "de": "German", "it": "Italian", "pt": "Portuguese", "ru": "Russian", "ar": "Arabic",
-    "hi": "Hindi", "nl": "Dutch", "pl": "Polish", "tr": "Turkish", "uk": "Ukrainian",
-}
-
-
-def vidgen_status(pid: str | None = None) -> dict:
-    if VIDGEN_JOBS is not None:
-        return VIDGEN_JOBS.status(pid)
-    return {"pid": pid, "action": None, "target": None, "state": "idle", "step": "",
-            "done": 0, "total": 0, "error": None, "log": []}
-
-
-def save_vidgen_edits(incoming: dict) -> dict:
-    if not isinstance(incoming, dict):
-        raise ValueError("A VidGen project must be an object.")
-    data = vidgen_project.load(incoming.get("id"))
-    for field in ("title", "style", "format", "language"):
-        if field in incoming:
-            data[field] = incoming[field]
-    if "narrator" in incoming:
-        narrator = incoming["narrator"]
-        if not isinstance(narrator, dict):
-            raise ValueError("Narrator must be an object.")
-        if "voice" in narrator:
-            data["narrator"] = {**data.get("narrator", {}), "voice": narrator["voice"]}
-
-    fields = {"characters": ("name", "look", "voice"),
-              "scenes": ("kind", "image_prompt", "characters", "camera", "banner")}
-    for collection, prefix in (("characters", "c"), ("scenes", "s")):
-        if collection not in incoming:
-            continue
-        rows = incoming[collection]
-        vidgen_project._row_ids(rows, prefix)
-        old = {row["id"]: row for row in data[collection]}
-        key = f"_next_{prefix}_id"
-        next_id = max(data.get(key, 1), max((int(rid[1:]) for rid in old), default=0) + 1)
-        merged = []
-        for row in rows:
-            rid = row["id"]
-            if rid not in old and int(rid[1:]) < next_id:
-                raise ValueError("This project changed. Reopen it before adding new items.")
-            updated = {**old.get(rid, {}), "id": rid}
-            updated.update({field: row[field] for field in fields[collection] if field in row})
-            if collection == "scenes" and "lines" in row:
-                lines = row["lines"]
-                if not isinstance(lines, list) or any(not isinstance(line, dict) for line in lines):
-                    raise ValueError("Scene lines must be a list of objects.")
-                updated["lines"] = [{"speaker": line.get("speaker"), "text": line.get("text")}
-                                    for line in lines]
-            merged.append(updated)
-        data[collection] = merged
-        data[key] = max(next_id, max((int(row["id"][1:]) for row in merged), default=0) + 1)
-    vidgen_project.save(data)
-    return data
 
 
 def telegram_ready() -> bool:
@@ -152,11 +83,9 @@ class Job:
                    "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", **settings}
         if module in ("pipeline.run", "pipeline.combine"):
             environ["TG_JOB_DELIVERY"] = "0"  # manual sends require an explicit set profile
-        with GPU_START_LOCK, self.lock:
+        with self.lock:
             if self.running:
                 raise ValueError("A job is already running.")
-            if module in ("pipeline.run", "pipeline.combine") and vidgen_status()["state"] == "running":
-                raise ValueError("VidGen is running. Wait for it to finish or stop it first.")
             # clipping and joining can run again as they were; the next run reuses the
             # downloads, transcripts and voices the failed one already saved
             self.last = ((list(args), sections, mode, dict(settings), module)
@@ -1044,8 +973,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        elif u.path.startswith("/api/vidgen/"):
-            self._vidgen_get(u.path.removeprefix("/api/vidgen/"), parse_qs(u.query, keep_blank_values=True))
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
             self._json({"server_version": SERVER_VERSION, "auto_telegram": False,
@@ -1178,13 +1105,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         u = urlparse(self.path)
-        if u.path.startswith("/api/vidgen/"):
-            self._vidgen_post(u.path.removeprefix("/api/vidgen/"))
-        elif u.path == "/api/start":
-            try:
-                self._start(self._body())
-            except ValueError as error:
-                self._json({"error": str(error)}, 409)
+        if u.path == "/api/start":
+            self._start(self._body())
         elif u.path == "/api/cancel":
             JOB.cancel()
             self._json({"ok": True})
@@ -1244,10 +1166,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, RuntimeError) as e:
                 self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/join":
-            try:
-                self._join(self._body())
-            except ValueError as error:
-                self._json({"error": str(error)}, 409)
+            self._join(self._body())
         elif u.path == "/api/edits/save":
             try:
                 b = self._body()
@@ -1299,7 +1218,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # bad URL, no captions, yt-dlp error
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/open-folder":
-            root = library_root() / "VidGen" if parse_qs(u.query).get("product") == ["vidgen"] else library_root()
+            root = library_root()
             root.mkdir(parents=True, exist_ok=True)
             open_folder(root)
             self._json({"ok": True})
@@ -1335,123 +1254,6 @@ class Handler(BaseHTTPRequestHandler):
             self._cover(u.path.removeprefix("/api/cover/"), self._body())
         else:
             self.send_error(404)
-
-    def _vidgen_get(self, action: str, query: dict) -> None:
-        try:
-            pid = query.get("id", [None])[0]
-            if action == "projects":
-                return self._json({"projects": vidgen_project.list_projects()})
-            if action == "styles":
-                return self._json({
-                    "styles": [{"id": key, **{field: value[field] for field in
-                                              ("label", "description", "default_kind")}}
-                               for key, value in VIDGEN_STYLES.items()],
-                    "formats": list(vidgen_project.FORMATS), "languages": VIDGEN_LANGUAGES,
-                    "cameras": list(vidgen_project.CAMERAS), "limits": vidgen_project.TEXT_LIMITS,
-                })
-            if action == "project":
-                return self._json({"project": vidgen_project.load(pid),
-                                   "library": str(library_root() / "VidGen")})
-            if action == "status":
-                if pid is not None:
-                    vidgen_project.folder(pid)
-                return self._json(vidgen_status(pid))
-            if action == "file":
-                return self._vidgen_file(pid, query.get("path", [""])[0])
-            self._json({"error": "Unknown VidGen route."}, 404)
-        except FileNotFoundError:
-            self._json({"error": "VidGen project or file not found."}, 404)
-        except (ValueError, RuntimeError) as error:
-            self._json({"error": str(error)}, 400)
-        except OSError:
-            self._json({"error": "Could not read the VidGen project files."}, 500)
-
-    def _vidgen_post(self, action: str) -> None:
-        allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
-        origin = self.headers.get("Origin")
-        if self.headers.get("Host", "").lower() not in allowed or (
-                origin and origin.lower() not in {f"http://{host}" for host in allowed}):
-            return self._json({"error": "Open VidGen on localhost."}, 403)
-        if self.headers.get_content_type() != "application/json":
-            return self._json({"error": "Expected JSON."}, 415)
-        try:
-            if not 0 < int(self.headers.get("Content-Length", "0")) <= 2 * 1024 * 1024:
-                return self._json({"error": "Invalid VidGen request size."}, 413)
-            req = self._body()
-            if not isinstance(req, dict):
-                raise ValueError("Expected a JSON object.")
-            with GPU_START_LOCK:
-                return self._vidgen_write(action, req)
-        except FileNotFoundError:
-            self._json({"error": "VidGen project not found."}, 404)
-        except (ValueError, RuntimeError) as error:
-            self._json({"error": str(error)}, 400)
-        except OSError:
-            self._json({"error": "Could not update the VidGen project files."}, 500)
-
-    def _vidgen_write(self, action: str, req: dict) -> None:
-        if action == "new":
-            data = vidgen_project.create(req.get("title"), req.get("style", "flat-cartoon"),
-                                         req.get("format", "vertical"), req.get("language", "id"))
-            vidgen_project.save(data)
-            return self._json({"project": data}, 201)
-        if action not in {"save", "delete", "run", "stop"}:
-            return self._json({"error": "Unknown VidGen route."}, 404)
-        if action == "stop":
-            if VIDGEN_JOBS is None:
-                return self._json({"error": "VidGen generation is unavailable. Restart the app after setup."}, 503)
-            VIDGEN_JOBS.stop()
-            return self._json(vidgen_status())
-        incoming = req.get("project") if action == "save" else req
-        pid = incoming.get("id") if isinstance(incoming, dict) else None
-        vidgen_project.folder(pid)
-        running = vidgen_status()
-        if running["state"] == "running" and (action == "run" or running["pid"] == pid):
-            return self._json({"error": "VidGen is running. Wait for it to finish or stop it first."}, 409)
-        if action == "save":
-            return self._json({"project": save_vidgen_edits(incoming)})
-        data = vidgen_project.load(pid)
-        if action == "delete":
-            vidgen_project.delete(pid)
-            return self._json({"ok": True})
-        if JOB.running:
-            return self._json({"error": "Clipping is running. Wait for it to finish or stop it first."}, 409)
-
-        job, target = req.get("action"), req.get("target")
-        if not isinstance(job, str) or job not in VIDGEN_ACTIONS:
-            raise ValueError("Unknown VidGen job.")
-        if job == "script":
-            target = self._vidgen_script_target(data, target)
-        elif target is not None:
-            collection = {"characters": "characters", "images": "scenes", "videos": "scenes",
-                          "voices": "scenes"}.get(job)
-            if collection is None or not any(row["id"] == target for row in data[collection]):
-                raise ValueError("Choose a scene or character in this project.")
-        if VIDGEN_JOBS is None:
-            return self._json({"error": "VidGen generation is unavailable. Restart the app after setup."}, 503)
-        VIDGEN_JOBS.start(pid, job, target)
-        self._json(vidgen_status(pid), 202)
-
-    @staticmethod
-    def _vidgen_script_target(data: dict, target: dict) -> dict:
-        if not isinstance(target, dict):
-            raise ValueError("Enter a story idea first.")
-        topic, count = target.get("topic"), target.get("scenes", 8)
-        if not isinstance(topic, str) or not topic.strip() or len(topic) > 4000:
-            raise ValueError("Enter a story idea with 1 to 4000 characters.")
-        if type(count) is not int or not 4 <= count <= 12:
-            raise ValueError("Choose between 4 and 12 scenes.")
-        settings = {key: target.get(key, data[key]) for key in ("style", "language", "format")}
-        vidgen_project.validate({**data, **settings})
-        return {**settings, "topic": topic.strip(), "scenes": count}
-
-    def _vidgen_file(self, pid: str, relative: str) -> None:
-        root = vidgen_project.folder(pid).resolve()
-        vidgen_project._asset(relative)
-        path = (root / relative.replace("\\", "/")).resolve()
-        if root not in path.parents or path.suffix.lower() not in VIDGEN_MEDIA or not path.is_file():
-            return self._json({"error": "VidGen media file not found."}, 404)
-        self._serve_media(path, vidgen=True)
 
     def _moments(self, action: str, req: dict) -> None:
         """Score moments from captions (background), stop that, or check clip edges."""
@@ -1899,13 +1701,9 @@ class Handler(BaseHTTPRequestHandler):
         path = (root / rel).resolve()
         if root not in path.parents or not path.is_file():
             return self.send_error(404)
-        self._serve_media(path)
-
-    def _serve_media(self, path: Path, *, vidgen: bool = False) -> None:
         size = path.stat().st_size
         start, end = 0, size - 1
-        requested = self.headers.get("Range") or ""
-        m = re.fullmatch(r"bytes=([0-9]{0,20})-([0-9]{0,20})", requested)
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
         if m and (m.group(1) or m.group(2)):
             if m.group(1):
                 start = int(m.group(1))
@@ -1913,13 +1711,6 @@ class Handler(BaseHTTPRequestHandler):
             else:  # suffix range: last N bytes
                 start = max(0, size - int(m.group(2)))
             end = min(end, size - 1)
-        if requested and (not m or not any(m.groups()) or start > end):
-            self.send_response(416)
-            self.send_header("Content-Range", f"bytes */{size}")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        if requested:
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         else:
@@ -1927,8 +1718,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(end - start + 1))
-        if vidgen:
-            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         with path.open("rb") as f:
             f.seek(start)
