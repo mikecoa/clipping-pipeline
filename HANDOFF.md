@@ -230,6 +230,17 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Clip formats (2026-12-10): `captions.LAYOUTS` adds `split-top`, `blur`,
+  `landscape` (1920x1080), `square` (1080x1080) beside split/center/track, with
+  `captions.frame(layout)` placing captions, titles and game lines per frame
+  (build_ass/title_dialogue take `layout`). The app's "Format" dropdown (with a
+  diagram) sends LAYOUT per job. A non-split clip is a separate clip: work file
+  clip_XX_<layout>.mp4, manifest entries kept per layout (and re-rendered when the
+  layout changes), clip_id `<vid>@<start>-<layout>` (`export.clip_id_for` /
+  `moment_start`; joined ids stay `@<start>j<hash>`), library name
+  `<time> - <title> (<layout>).mp4`. combine() joins only the current LAYOUT's
+  clips (landscape -> 16:9 join). Covers use the clip's shape. Tested: all new
+  formats rendered from a copied section (titles and captions placed right).
 - Transcription model choice (2026-12-10): `pipeline/asr.py` adds Cohere Transcribe
   2.0 (CohereLabs/cohere-transcribe-2.0, transformers `cohere_asr_v2`, needs
   transformers >= 5.27; the venv was upgraded 5.24.1 -> 5.27.0 and `doctor --gpu`

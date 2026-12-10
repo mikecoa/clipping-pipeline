@@ -536,13 +536,15 @@ def earlier_clips(video_id: str) -> dict:
         if vid != video_id or not row.get("file") or not path.is_file():
             continue
         folders.add(path.parent)
-        if not at.isdigit():
+        from .export import moment_start
+        start = moment_start(row.get("clip_id") or "")
+        if start is None:
             continue  # a joined video ("@358j1a2b3c"), not one moment
-        clips.append({"start": int(at or 0), "duration": float(row.get("duration_s") or 0),
+        clips.append({"start": start, "duration": float(row.get("duration_s") or 0),
                       "caption": row.get("caption") or path.stem, "file": row["file"]})
     clips.sort(key=lambda c: c["start"])
     joined = sorted(str(f.relative_to(root)) for d in folders for f in d.iterdir()
-                    if f.suffix == ".mp4" and re.search(r" - (all clips|joined( \w+)?( \d+)?)$", f.stem))
+                    if f.suffix == ".mp4" and re.search(r" - (all clips|joined( \w+)?( \d+)?)( \([a-z-]+\))?$", f.stem))
     return {"clips": clips, "joined": joined}
 
 
@@ -825,6 +827,11 @@ def stream_source(video_id: str) -> tuple[str, dict]:
     return hit[0], hit[1]
 
 
+def clip_layouts() -> list[dict]:
+    from .captions import LAYOUTS
+    return [{"id": k, "label": v[0], "w": v[1], "h": v[2]} for k, v in LAYOUTS.items()]
+
+
 def asr_engine() -> str:
     from .asr import engine
     return engine()
@@ -973,6 +980,7 @@ class Handler(BaseHTTPRequestHandler):
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "engine": asr_engine(), "engines": asr_engines(),
+                        "layout": env("LAYOUT", "split"), "layouts": clip_layouts(),
                         "transcribe_lang": env("TRANSCRIBE_LANG") or "", "game_lang": env("GAME_LANG") or "",
                         "title_font": env("TITLE_FONT", "impact"),
                         "title_background": env("TITLE_BACKGROUND", "dark"),
@@ -1404,7 +1412,7 @@ class Handler(BaseHTTPRequestHandler):
         """Send the ticked clips to Postiz as drafts (or scheduled posts)."""
         if JOB.running:
             return self._json({"error": "A job is already running."}, 409)
-        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+)?", str(i))]
+        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+|-[a-z-]+)?", str(i))]
         if not ids:
             return self._json({"error": "Tick at least one clip."}, 400)
         mode = req.get("mode")
@@ -1431,7 +1439,7 @@ class Handler(BaseHTTPRequestHandler):
         from .combine import TRANSITIONS
         if JOB.running:
             return self._json({"error": "A job is already running."}, 409)
-        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+)?", str(i))]
+        ids = [str(i) for i in req.get("clip_ids") or [] if re.fullmatch(r"[\w-]+@\d+(j\w+|-[a-z-]+)?", str(i))]
         if len(ids) < 2:
             return self._json({"error": "Tick at least 2 clips to join."}, 400)
         args = ["--clip-ids", ",".join(ids)]
@@ -1533,6 +1541,11 @@ class Handler(BaseHTTPRequestHandler):
             settings["TITLE_BACKGROUND"] = req["title_background"]
         if req.get("title_design") in TITLE_DESIGNS:
             settings["TITLE_DESIGN"] = req["title_design"]
+        from .captions import LAYOUTS
+        if req.get("layout") in LAYOUTS:
+            if req["layout"] == "track" and not env("PYANNOTE_AUTH_TOKEN"):
+                return self._json({"error": "Following the speaker's face needs PYANNOTE_AUTH_TOKEN in .env."}, 400)
+            settings["LAYOUT"] = req["layout"]
         from .asr import ENGINES
         if req.get("engine") in ENGINES:
             settings["TRANSCRIBE_ENGINE"] = req["engine"]

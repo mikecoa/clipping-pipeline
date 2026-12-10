@@ -85,16 +85,32 @@ def title_look(look: dict | None):
                 os.environ[k] = v
 
 
+def _size(clip: Path) -> tuple[int, int]:
+    """(width, height) of a video, (1080, 1920) if it can't be read."""
+    import shutil
+    from .captions import find_ffmpeg
+    probe = shutil.which("ffprobe") or str(Path(find_ffmpeg()).with_name("ffprobe"))
+    try:
+        r = subprocess.run([probe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                            "-of", "csv=p=0:s=x", str(clip)], capture_output=True, text=True, timeout=30)
+        w, h = (int(v) for v in r.stdout.strip().split("x")[:2])
+        return w, h
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 1080, 1920
+
+
 def render(clip: Path, at: float, title: str, out: Path, look: dict | None = None) -> Path:
     """One frame of the clip at `at` seconds with the title on it, as a JPEG."""
-    from .captions import H, W, find_ffmpeg, title_dialogue, title_style
+    from .captions import find_ffmpeg, frame, frame_of_size, title_dialogue, title_style
     out.parent.mkdir(parents=True, exist_ok=True)
+    layout = frame_of_size(*_size(clip))  # a landscape clip gets a 16:9 cover (a YouTube thumbnail)
+    W, H = frame(layout)["w"], frame(layout)["h"]  # noqa: N806
     vf = f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2"
     ass = None
     if title.strip():
         with title_look(look):
             # the title's pop-in has finished one second in: the frame is stamped at 1 s
-            events = title_dialogue(title, start=0.0, seconds=30.0)
+            events = title_dialogue(title, start=0.0, seconds=30.0, layout=layout)
             header = ("[Script Info]\nScriptType: v4.00+\n"
                       f"PlayResX: {W}\nPlayResY: {H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
                       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "

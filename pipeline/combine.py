@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .captions import H, W, encoder_args, find_ffmpeg, title_dialogue, title_style
 from .common import env, load_env, read_manifest
-from .export import _video_id, _video_meta, library_root, safe_name
+from .export import _video_id, _video_meta, library_root, moment_start, safe_name
 
 
 # transitions between joined clips: our name -> (label, ffmpeg xfade transition).
@@ -229,12 +229,15 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         print(f"[combine] unknown transition {transition!r}, using a crossfade")
         transition = "fade"
     fade = float(env("COMBINE_FADE_SECONDS", "0.5"))
+    # only this run's layout: the same moment can also exist in another format
+    layout = env("LAYOUT", "split")
+    wide = layout == "landscape"  # landscape clips make a 16:9 video, not a padded vertical one
     groups: dict[str, list[tuple[Path, dict, dict]]] = {}
     for d in video_dirs:
         d = Path(d).resolve()
         m = read_manifest(d)
         for c in m.get("clips", []):
-            if Path(c.get("file", "")).exists():
+            if Path(c.get("file", "")).exists() and c.get("layout", "split") == layout:
                 groups.setdefault(_video_id(m, d), []).append((d, m, c))
     made = []
     for vid, items in groups.items():
@@ -249,7 +252,8 @@ def combine(video_dirs: list[Path], transition: str | None = None,
         folder = (Path(exported).parent if exported else
                   library_root() / safe_name(channel, 60) / safe_name(f"{date} {video_title}", 100))
         # "... - all clips.mp4", or "... - joined A.mp4" for one of several joined videos
-        out = folder / (safe_name(f"{date} {video_title}", 80) + f" - {label}.mp4")
+        out = folder / (safe_name(f"{date} {video_title}", 80) + f" - {label}"
+                        + ("" if layout == "split" else f" ({layout})") + ".mp4")
         pieces = _pieces(clips, keep_order)
         total = sum(p[2] for p in pieces)
         how = ("straight cuts" if transition == "cut"
@@ -266,7 +270,7 @@ def combine(video_dirs: list[Path], transition: str | None = None,
                        float(env("TITLE_SECONDS", "3")) if first.get("title_overlay") else 0.0)
         print(f"[combine] joining {len(pieces)} clips ({total:.0f}s, {how})", flush=True)
         join(pieces, out, transition, fade, text, float(env("COMBINE_TITLE_SECONDS", "3")),
-             title_start)
+             title_start, layout="horizontal" if wide else "vertical")
         # its own row in clips.csv, so it can be sent from Publish like any clip;
         # the caption is its title, else the first clip's
         try:
@@ -287,7 +291,7 @@ def combine(video_dirs: list[Path], transition: str | None = None,
     return made
 
 
-JOINED = re.compile(r" - (all clips|joined( \w+)?( \d+)?)$")
+JOINED = re.compile(r" - (all clips|joined( \w+)?( \d+)?)( \([a-z-]+\))?$")
 
 
 def add_to_sheet(out: Path, base: dict, caption: str, duration: float, start: int) -> str:
@@ -328,7 +332,7 @@ def register_joined_files() -> int:
     known = {r.get("file") for r in rows}
     by_folder: dict[str, list[dict]] = {}
     for r in rows:
-        if r.get("file") and re.match(r"\d+$", (r.get("clip_id") or "").partition("@")[2]):
+        if r.get("file") and moment_start(r.get("clip_id") or "") is not None:
             by_folder.setdefault(str(Path(r["file"]).parent), []).append(r)
     added = 0
     for folder, clips in by_folder.items():
@@ -340,9 +344,9 @@ def register_joined_files() -> int:
             m = JOINED.search(f.stem)
             if not m or rel in known:
                 continue
-            base = min(clips, key=lambda r: int(r["clip_id"].partition("@")[2]))
+            base = min(clips, key=lambda r: moment_start(r["clip_id"]))
             caption = f"{base.get('video_title') or f.stem} ({m.group(1)})"
-            add_to_sheet(f, base, caption, _probe(str(f))[0], int(base["clip_id"].partition("@")[2]))
+            add_to_sheet(f, base, caption, _probe(str(f))[0], moment_start(base["clip_id"]))
             added += 1
     return added
 

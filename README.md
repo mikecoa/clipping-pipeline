@@ -115,7 +115,8 @@ Changing the model re-transcribes the next time a video is processed.
   accepted terms of `pyannote/speaker-diarization-community-1`. Misses happen: a
   short shouted English line of his can land with the game, and a male game
   voice close to his can land with him.
-- `LAYOUT`: `split` for streams with a facecam, `track` for podcasts/interviews, `center`.
+- `LAYOUT`: the clips' format, also **Format** in the app (see **Clip formats**): `split` (default),
+  `split-top`, `blur`, `center`, `landscape`, `square`, `track`.
 - `FACECAM_BOX`: `auto` (finds the camera in each clip: the face that stays in
   one spot) or a fixed `x,y,w,h` on a 1920x1080 frame. Streamers move their camera
   between streams and even within one (e.g. a bigger cam during the intro).
@@ -180,6 +181,9 @@ Every row has **▶** to play just that part in the player and **Add** to add it
   with their views (the same search as on the Find clips page, using the clippers you
   ticked there for this streamer).
 
+**Format** chooses the clips' shape; see **Clip formats**. A small diagram next to it shows
+where the gameplay, the facecam and the captions go.
+
 **Transcription** chooses the model that writes the captions and picks the clip edges; see
 **Transcription models**. A warning shows under it when the loaded video's language (or
 `TRANSCRIBE_LANG` / `GAME_LANG`) isn't one the chosen model supports.
@@ -219,6 +223,24 @@ picked (else the frame where the streamer is loudest) with each clip.
 - **YouTube compilation**: 1920x1080, each clip centred over a blurred copy of itself.
   YouTube chapters (one per clip, 10 s or longer, at least 3) are added to its
   description automatically, and the form previews them.
+
+## Clip formats
+
+| Format | Size | What it is | Good for |
+|---|---|---|---|
+| Vertical · gameplay on top, facecam below (`split`, default) | 1080x1920 | Gameplay crop above, the streamer's facecam below | Gaming Shorts, TikTok, Reels |
+| Vertical · facecam on top (`split-top`) | 1080x1920 | The same, facecam first | Reaction-heavy moments |
+| Vertical · blurred background (`blur`) | 1080x1920 | The whole frame, nothing cropped, over a blurred copy; title above, captions below | When the action fills the screen |
+| Vertical · gameplay only (`center`) | 1080x1920 | A centre crop, no facecam | Streams without a cam |
+| Landscape 16:9 (`landscape`) | 1920x1080 | The original frame with captions and title | Normal YouTube videos |
+| Square 1:1 (`square`) | 1080x1080 | The whole frame over a blurred copy | Instagram or X feeds |
+| Follow the speaker (`track`) | 1080x1920 | ClipsAI face tracking | Podcasts, IRL (needs `PYANNOTE_AUTH_TOKEN`) |
+
+Captions and titles are placed for each format. The same moment can be made in several
+formats: each one is its own clip, saved next to the others as `<time> - <title> (landscape).mp4`
+(the default vertical one keeps the plain name). Covers take the clip's shape, so a
+landscape clip gets a 16:9 thumbnail. "Also join the clips into one video" makes a 16:9
+video from landscape clips; in **Send clips → Join**, use **YouTube compilation** for them.
 
 ## Transcription models
 

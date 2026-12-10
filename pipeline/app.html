@@ -1143,6 +1143,24 @@
   .pill.warn { background: color-mix(in srgb, #e2a72e 18%, transparent); color: color-mix(in srgb, #e2a72e 70%, var(--text)); }
   .pill.warn::before { content: "⚠"; }
   .engine-pick .hint { margin: 6px 0 0; }
+  .format-pick { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .format-fields .hint { margin: 6px 0 0; }
+  .format-fields, .format-fields .field, .format-fields .dd { min-width: 0; }
+  .format-fields .dd-btn { min-width: 0; overflow: hidden; }
+  .format-preview { height: 132px; display: grid; place-items: center; }
+  .fp-frame { position: relative; height: 100%; max-width: 100%; border-radius: 8px; overflow: hidden;
+              border: 1px solid var(--line); background: var(--surface-2); display: flex; flex-direction: column;
+              transition: aspect-ratio var(--t-card, .25s) var(--ease-out, ease); }
+  .fp-frame.wide { height: auto; width: 92px; }
+  .fp-part { display: grid; place-items: center; font-size: .625rem; font-weight: 700; letter-spacing: .02em;
+             color: var(--text); text-transform: uppercase; min-height: 0; }
+  .fp-part.game { background: color-mix(in srgb, var(--accent) 34%, var(--surface-2)); }
+  .fp-part.cam { background: color-mix(in srgb, #5b8def 40%, var(--surface-2)); }
+  .fp-part.blurred { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--surface-2)) 0 6px,
+                     color-mix(in srgb, var(--accent) 6%, var(--surface-2)) 6px 12px); }
+  .fp-cap { position: absolute; left: 18%; right: 18%; height: 5px; border-radius: 3px; background: #ffd700; }
+  @media (max-width: 520px) { .format-pick { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+    .format-preview { height: 104px; } .fp-frame.wide { width: 72px; } }
   .hint.warn-note { color: color-mix(in srgb, #e2a72e 75%, var(--text)); font-weight: 600; }
   .pill.src { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
   @keyframes grow-x { from { transform: scaleX(0); } }
@@ -1555,6 +1573,16 @@
         </div>
 
         <div class="options">
+          <div class="format-pick">
+            <div class="format-preview" id="formatPreview" aria-hidden="true"></div>
+            <div class="format-fields">
+              <label class="field">Format
+                <select id="layout"></select>
+              </label>
+              <p id="formatNote" class="hint"></p>
+            </div>
+          </div>
+
           <label class="field">Captions
             <select id="speakers">
               <option value="all">Everyone who talks</option>
@@ -2898,7 +2926,7 @@ let restoring = true, draftTimer = null;
 function draftNow() {
   return {
     url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
-    speakers: $("#speakers").value, engine: $("#engine").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
+    speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
     titleFont: $("#titleFont").value, titleBg: $("#titleBg").value, titleDesign: $("#titleDesign").value,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
@@ -2926,8 +2954,9 @@ async function applyEdit(d) {
   restoring = true;
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
-    set("#speakers", d.speakers); set("#engine", d.engine); set("#transition", d.transition);
-    if (d.engine) syncEngineNote(); set("#transLen", d.transLen);
+    set("#speakers", d.speakers); set("#engine", d.engine); set("#layout", d.layout); set("#transition", d.transition);
+    if (d.engine) syncEngineNote();
+    if (d.layout) syncFormat(); set("#transLen", d.transLen);
     set("#titleFont", d.titleFont); set("#titleBg", d.titleBg); set("#titleDesign", d.titleDesign);
     set("#title", d.title); set("#peaks", d.peaks); set("#top", d.top);
     if (d.aiTitles != null) $("#aiTitles").checked = d.aiTitles;
@@ -3435,7 +3464,7 @@ $("#start").onclick = async () => {
   }
   const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
     .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
                  join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
@@ -6332,8 +6361,8 @@ async function playMoment(card, videoId, start, end, label, row) {
 function alreadyClipped(sid, p) {
   return (pub.clips || []).some((c) => {
     const [vid, at] = (c.clip_id || "").split("@");
-    if (!/^\d+$/.test(at || "")) return false;  // a joined video, not one moment
-    const s = +at, e = s + (+c.duration_s || 0);
+    if (!/^\d+(-[a-z-]+)?$/.test(at || "")) return false;  // a joined video, not one moment
+    const s = parseInt(at), e = s + (+c.duration_s || 0);
     return vid === sid && s < p.end && e > p.start;
   });
 }
@@ -6430,6 +6459,63 @@ function setupTitleLook(c) {
   fill($("#titleDesign"), titleLook.designs, store.get("titleDesign", c.title_design || "headline"));
   renderTitlePreview();
 }
+// --- the clips' format: vertical split (default), cam on top, blurred, crop, landscape, square ---
+let formats = [];
+// parts top to bottom: [kind, share of the height, label]; cap = captions' height from the top (0-1)
+const FORMAT_LOOK = {
+  split: { parts: [["game", 62.5, "Game"], ["cam", 37.5, "Cam"]], cap: .71,
+           hint: "The usual gaming Short: gameplay above, the streamer's facecam below." },
+  "split-top": { parts: [["cam", 37.5, "Cam"], ["game", 62.5, "Game"]], cap: .4,
+                 hint: "Facecam first: for reaction-heavy moments where the face is the point." },
+  blur: { parts: [["blurred", 34.2, ""], ["game", 31.6, "Frame"], ["blurred", 34.2, ""]], cap: .73,
+          hint: "The whole frame, nothing cropped, over a blurred copy: good when the action fills the screen." },
+  center: { parts: [["game", 100, "Game"]], cap: .71, hint: "A centre crop of the gameplay, no facecam." },
+  landscape: { parts: [["game", 100, "Frame"]], cap: .88,
+               hint: "For normal YouTube videos. Join landscape clips with “YouTube compilation”." },
+  square: { parts: [["blurred", 21.9, ""], ["game", 56.2, "Frame"], ["blurred", 21.9, ""]], cap: .9,
+            hint: "1:1 for Instagram or X feeds: the whole frame over a blurred copy." },
+  track: { parts: [["cam", 100, "Face"]], cap: .71,
+           hint: "Follows whoever is talking (podcasts, IRL). Needs PYANNOTE_AUTH_TOKEN in .env." },
+};
+function setupFormats(c) {
+  formats = c.layouts || [];
+  const sel = $("#layout");
+  sel.innerHTML = "";
+  formats.forEach((f) => sel.append(new Option(f.label, f.id)));
+  const want = store.get("layout", c.layout || "split");
+  sel.value = formats.some((f) => f.id === want) ? want : "split";
+  syncFormat();
+}
+function syncFormat() {
+  const f = formats.find((x) => x.id === $("#layout").value), look = FORMAT_LOOK[$("#layout").value];
+  if (!f || !look) return;
+  const box = Object.assign(document.createElement("div"), { className: "fp-frame" + (f.w >= f.h ? " wide" : "") });
+  box.style.aspectRatio = `${f.w} / ${f.h}`;
+  look.parts.forEach(([kind, share, label]) => {
+    const part = Object.assign(document.createElement("div"), { className: `fp-part ${kind}`, textContent: label });
+    part.style.flex = `0 0 ${share}%`;
+    box.append(part);
+  });
+  const cap = Object.assign(document.createElement("i"), { className: "fp-cap" });
+  cap.style.top = `${look.cap * 100}%`;
+  box.append(cap);
+  $("#formatPreview").replaceChildren(box);
+  $("#formatNote").textContent = `${f.w}×${f.h}. ${look.hint}`;
+}
+$("#layout").addEventListener("change", () => { store.set("layout", $("#layout").value); syncFormat(); });
+// clips can be landscape or square too: players and covers take the video's own shape
+document.addEventListener("loadedmetadata", (e) => {
+  const v = e.target;
+  if (!(v instanceof HTMLVideoElement) || !v.videoWidth || !v.closest(".clip, .pub-detail")) return;
+  v.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  if (v.closest(".pub-detail")) v.style.width = v.videoWidth > v.videoHeight ? "min(100%, 420px)" : "";
+}, true);
+document.addEventListener("load", (e) => {
+  const img = e.target;
+  if (img instanceof HTMLImageElement && img.naturalWidth && img.closest(".cover-opt"))
+    img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+}, true);
+
 // --- which model transcribes the clips, and a warning when it can't do this video's language ---
 let engines = [];
 const engineLangs = { video: "", main: "", game: "" };
@@ -6510,6 +6596,7 @@ if (location.protocol !== "file:") {
     $("#autoTelegramHint").hidden = !c.auto_telegram;
     setupTitleLook(c);
     setupEngines(c);
+    setupFormats(c);
     restoreDraft();  // after the .env defaults, so your own choices win
   })
     .catch(offline);

@@ -22,6 +22,45 @@ from .common import env
 
 W, H = 1080, 1920  # final output size for Shorts / TikTok / Reels
 
+# LAYOUT (or the app's "Format"): (label in the app, width, height)
+LAYOUTS = {
+    "split": ("Vertical · gameplay on top, facecam below", 1080, 1920),
+    "split-top": ("Vertical · facecam on top, gameplay below", 1080, 1920),
+    "blur": ("Vertical · whole frame on a blurred background", 1080, 1920),
+    "center": ("Vertical · gameplay only (centre crop)", 1080, 1920),
+    "landscape": ("Landscape 16:9 · the original frame", 1920, 1080),
+    "square": ("Square 1:1 · whole frame on a blurred background", 1080, 1080),
+    "track": ("Vertical · follow the speaker's face (podcasts)", 1080, 1920),
+}
+
+
+def frame(layout: str = "split") -> dict:
+    """Where things go in a layout's frame: size, captions (distance up from the
+    bottom), the title's centre, the other voices' lines (down from the top).
+    CAPTION_MARGIN_V / TITLE_POS_Y / CAPTION_SIZE from .env apply to the
+    gameplay-on-top layouts they were made for; the others are placed to fit."""
+    _, w, h = LAYOUTS.get(layout, LAYOUTS["split"])
+    size = int(env("CAPTION_SIZE", "88"))
+    f = {"w": w, "h": h, "size": size, "margin_v": int(env("CAPTION_MARGIN_V", "560")),
+         "title_y": int(env("TITLE_POS_Y", "480")), "title_max_w": float(env("TITLE_MAX_WIDTH", "860")),
+         "game_margin": int(env("CAPTION_GAME_MARGIN_V", "200")), "max_chars": int(env("CAPTION_MAX_CHARS", "18"))}
+    split_top = int(env("SPLIT_TOP_HEIGHT", "1200"))
+    if layout == "split-top":  # facecam panel on top: captions on the seam, title over the gameplay
+        cam = H - split_top
+        f.update(margin_v=H - cam - 60, title_y=cam + split_top // 2, game_margin=cam + 140)
+    elif layout == "blur":  # the 16:9 picture sits in the middle (608 px tall): title above, captions below
+        f.update(margin_v=500, title_y=380, game_margin=120)
+    elif layout == "landscape":
+        f.update(size=round(size * .8), margin_v=70, title_y=170, title_max_w=1500.0, game_margin=40, max_chars=32)
+    elif layout == "square":  # 16:9 picture from y=236 to 844
+        f.update(size=round(size * .8), margin_v=50, title_y=130, title_max_w=960.0, game_margin=20, max_chars=24)
+    return f
+
+
+def frame_of_size(width: int, height: int) -> str:
+    """The layout whose frame shape a finished clip has (for covers)."""
+    return "landscape" if width > height * 1.2 else "square" if width >= height * .9 else "split"
+
 
 @dataclass
 class Word:
@@ -266,15 +305,16 @@ def title_style() -> str:
             f"{bold},0,0,0,100,100,0,0,1,{outline},{shadow},5,0,0,0,1")
 
 
-def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) -> str:
+def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None, layout: str = "split") -> str:
     """The title shown from `start` for `seconds` (TITLE_SECONDS, default 3),
     centred on the gameplay half of the frame (TITLE_POS_Y): each line in a
     rounded pill or a framed headline card, popping in and fading out."""
     seconds = float(env("TITLE_SECONDS", "3")) if seconds is None else seconds
-    y = int(env("TITLE_POS_Y", "480"))
+    f = frame(layout)
+    y, W = f["title_y"], f["w"]  # noqa: N806  (the frame's width, shadowing the vertical default)
     _, size = _title_font()
     width = _measure()
-    lines = _wrap(_esc(" ".join(text.split())), width, float(env("TITLE_MAX_WIDTH", "860")))
+    lines = _wrap(_esc(" ".join(text.split())), width, f["title_max_w"])
     pad_x, pad_y, gap = round(size * .5), round(size * .26), round(size * .14)
     h = round(size * 1.08) + 2 * pad_y
     r = round(h * .3)
@@ -331,7 +371,8 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None) 
     return "\n".join(out)
 
 
-def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "") -> Path:
+def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "",
+              layout: str = "split") -> Path:
     """speakers: all = everyone in the main style | streamer = only the streamer |
     split = streamer in the main style, other voices as subtitles at the top.
     title: shown over the first few seconds (a Pick times title)."""
@@ -341,21 +382,22 @@ def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str =
     per_chunk = int(env("CAPTION_WORDS", "3"))
     upper = env("CAPTION_UPPERCASE", "1") == "1"
     font = env("CAPTION_FONT", "Arial Black")
-    size = int(env("CAPTION_SIZE", "88"))
+    f = frame(layout)
+    size = f["size"]
     base = _ass_color(env("CAPTION_COLOR", "#FFFFFF"))
     hi = _ass_color(env("CAPTION_HIGHLIGHT", "#FFD700"))
     # Vertical position: distance from the bottom edge. ~30% up keeps it clear of
     # the TikTok/Reels caption & button overlays.
-    margin_v = int(env("CAPTION_MARGIN_V", "560"))
+    margin_v = f["margin_v"]
     # other voices (split mode): smaller italic lines in a dark box, top of the frame
     game_font = env("CAPTION_GAME_FONT", "Arial")
     game_size = int(env("CAPTION_GAME_SIZE", "50"))
-    game_margin = int(env("CAPTION_GAME_MARGIN_V", "200"))  # pixels down from the top
+    game_margin = f["game_margin"]  # pixels down from the top
 
     header = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
+PlayResX: {f["w"]}
+PlayResY: {f["h"]}
 WrapStyle: 0
 ScaledBorderAndShadow: yes
 
@@ -369,7 +411,7 @@ Style: Game,{game_font},{game_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
-    chunks = _chunks(words, per_chunk, int(env("CAPTION_MAX_CHARS", "18")))
+    chunks = _chunks(words, per_chunk, f["max_chars"])
     for ci, chunk in enumerate(chunks):
         texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
         next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
@@ -397,7 +439,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         lines.append(f"Dialogue: 1,{_ts(line[0].start)},{_ts(line[-1].end + 0.3)},Game,,0,0,0,,{text}")
 
     if title.strip():
-        lines.append(title_dialogue(title))
+        lines.append(title_dialogue(title, layout=layout))
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -475,15 +517,35 @@ def _box(spec: str) -> tuple[str, str, str, str]:
 DEFAULT_FACECAM_BOX = "1500,740,420,280"
 
 
+def _on_blur(w: int, h: int) -> str:
+    """The whole frame, as wide as the output, over a blurred, darker copy of itself."""
+    return ("[0:v]split=2[b][f];"
+            f"[b]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+            "boxblur=28:2,eq=brightness=-0.07:saturation=1.2[bg];"
+            f"[f]scale={w}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]")
+
+
 def layout_filter(layout: str, facecam_box: str | None = None) -> str:
-    """ffmpeg filter graph from input [0:v] to a 1080x1920 stream labelled [v].
+    """ffmpeg filter graph from input [0:v] to a stream labelled [v] in the
+    layout's frame (LAYOUTS).
 
     layouts:
-      track  - input is already 9:16 (ClipsAI face tracking); just scale/pad
-      center - centre crop of a 16:9 source
-      split  - gameplay on top, facecam (facecam_box, else FACECAM_BOX) on the bottom
+      track     - input is already 9:16 (ClipsAI face tracking); just scale/pad
+      center    - centre crop of a 16:9 source
+      split     - gameplay on top, facecam (facecam_box, else FACECAM_BOX) on the bottom
+      split-top - the same with the facecam on top
+      blur      - the whole 16:9 frame in the middle of a vertical frame, blurred copy behind
+      square    - the same in a 1:1 frame
+      landscape - the original 16:9 frame (1920x1080)
     """
-    if layout == "split":
+    if layout == "blur":
+        return _on_blur(W, H)
+    if layout == "square":
+        return _on_blur(1080, 1080)
+    if layout == "landscape":
+        return ("[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,"
+                "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]")
+    if layout in ("split", "split-top"):
         top = int(env("SPLIT_TOP_HEIGHT", "1200"))
         bottom = H - top
         box = facecam_box or env("FACECAM_BOX", DEFAULT_FACECAM_BOX)
@@ -496,7 +558,7 @@ def layout_filter(layout: str, facecam_box: str | None = None) -> str:
             f"[c]crop=w={cw}:h={ch}:x={cx}:y={cy},"
             f"scale={W}:{bottom}:force_original_aspect_ratio=increase,"
             f"crop={W}:{bottom},setsar=1[cb];"
-            "[gt][cb]vstack=inputs=2[v]"
+            + ("[cb][gt]vstack=inputs=2[v]" if layout == "split-top" else "[gt][cb]vstack=inputs=2[v]")
         )
     if layout == "center":
         return f"[0:v]crop=w='min(iw,ih*9/16)':h=ih,scale={W}:{H},setsar=1[v]"
@@ -506,7 +568,7 @@ def layout_filter(layout: str, facecam_box: str | None = None) -> str:
 
 def render(video_in: Path, video_out: Path, layout: str, ass_file: Path | None = None,
            facecam_box: str | None = None) -> Path:
-    """Lay out to 1080x1920 and (optionally) burn subtitles, in one ffmpeg pass."""
+    """Lay out to the layout's frame and (optionally) burn subtitles, in one ffmpeg pass."""
     graph = layout_filter(layout, facecam_box)
     if ass_file is not None:
         # Run inside the .ass folder and pass a bare filename: the subtitles filter
@@ -534,5 +596,5 @@ def add_captions(video_in: Path, transcription_words, clip_start: float, clip_en
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
     words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer)
-    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all", title)
+    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all", title, layout)
     return burn(video_in, ass, video_out, layout, facecam_box)

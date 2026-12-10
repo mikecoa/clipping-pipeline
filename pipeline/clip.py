@@ -3,14 +3,18 @@
 Usage:
     python -m pipeline.clip work/<video_id> [--top 5]
 
-Produces work/<id>/clips/clip_XX_final.mp4 (1080x1920, burned-in word-by-word
+Produces work/<id>/clips/clip_XX_final.mp4 (1080x1920 or the layout's frame, burned-in word-by-word
 captions unless CAPTIONS=0) and records each clip (start/end, transcript text,
 suggested caption) in work/<id>/manifest.json.
 
-Layouts (LAYOUT in .env):
-  split  - gameplay on top, facecam (FACECAM_BOX) below. For streams/gaming.
-  track  - ClipsAI face/speaker tracking (needs PYANNOTE_AUTH_TOKEN). For podcasts.
-  center - plain centre crop.
+Layouts (LAYOUT in .env, or the app's Format; see captions.LAYOUTS):
+  split     - gameplay on top, facecam (FACECAM_BOX) below. For streams/gaming.
+  split-top - facecam on top, gameplay below.
+  blur      - the whole frame in a vertical frame over a blurred copy of itself.
+  center    - plain centre crop.
+  landscape - the original 16:9 frame, 1920x1080.
+  square    - the whole frame in a 1:1 frame over a blurred copy.
+  track     - ClipsAI face/speaker tracking (needs PYANNOTE_AUTH_TOKEN). For podcasts.
 
 Clip choice: ClipFinder splits the transcript into topic segments. If the
 manifest has a `peak_center` (set when fetching "Most replayed" sections), the
@@ -217,7 +221,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
     min_len = float(env("CLIP_MIN_SECONDS", "20"))
     max_len = float(env("CLIP_MAX_SECONDS", "75"))
+    from .captions import LAYOUTS
     layout = env("LAYOUT", "split")
+    if layout not in LAYOUTS:
+        raise SystemExit(f"Unknown LAYOUT={layout}; use one of: {', '.join(LAYOUTS)}")
     lang = env("TRANSCRIBE_LANG") or None   # e.g. "en", "id"; None = autodetect
     device = env("CLIPSAI_DEVICE") or None  # "cuda" | "cpu" | None (auto)
     captions_on = env("CAPTIONS", "1") == "1"
@@ -243,7 +250,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     print(f"[clip] {len(picked)} clip(s) to make", flush=True)  # the app's "N of M clips made"
 
     facecam_box = None
-    if layout == "split" and env("FACECAM_BOX", "") == "auto":
+    if layout in ("split", "split-top") and env("FACECAM_BOX", "") == "auto":
         facecam_box = _facecam_box(video_dir, manifest, src)
 
     out_dir = video_dir / "clips"
@@ -264,10 +271,13 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
         return not c.get("title_overlay")
 
     # clips made with captions on/off, another caption mode or title setting are rendered again
+    # clips in other layouts stay: each layout is its own clip (and its own file)
+    other_layouts = [c for c in manifest.get("clips", []) if c.get("layout", "split") != layout]
     results = [c for c in manifest.get("clips", [])
                if c.get("captions", True) == captions_on
                and (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
                and c.get("transcriber", "whisper") == transcriber
+               and c.get("layout", "split") == layout
                and same_title(c)]
     done_ids = {c["index"] for c in results}
     offset = float(manifest.get("section_start", 0))  # position inside the original video
@@ -277,7 +287,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             continue
         start, end = p["start"], p["end"]
         raw = out_dir / f"clip_{i:02d}_raw.mp4"
-        final = out_dir / f"clip_{i:02d}_final.mp4"
+        final = out_dir / (f"clip_{i:02d}_final.mp4" if layout == "split" else f"clip_{i:02d}_{layout}.mp4")
         print(f"[clip] #{i}: {start:.1f}s → {end:.1f}s ({layout} layout)")
 
         editor.trim(media_file=source, start_time=start, end_time=end,
@@ -321,7 +331,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             add_captions(layout_in, transcription.words, start, end, final, layout,
                          is_streamer, speakers_mode, box, this_title)
         elif this_title:
-            render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title),
+            render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title, layout),
                    facecam_box=box)
         else:
             render(layout_in, final, layout, facecam_box=box)
@@ -346,7 +356,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "title_auto": bool(auto_titles and this_title),
             "posted": False,
         })
-        manifest["clips"] = results
+        manifest["clips"] = other_layouts + results
         write_manifest(video_dir, manifest)  # save after each clip so a crash loses little
 
     return results

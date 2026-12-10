@@ -76,6 +76,20 @@ def safe_name(text: str, limit: int = 80) -> str:
     return text or "untitled"
 
 
+# a clip in another layout than the default split one is a separate clip: "<video>@<start>-<layout>"
+MOMENT_ID = re.compile(r"^(\d+)(?:-([a-z-]+))?$")
+
+
+def clip_id_for(video_id: str, start: float, layout: str = "split") -> str:
+    return f"{video_id}@{int(start)}" + ("" if layout in ("", "split") else f"-{layout}")
+
+
+def moment_start(clip_id: str) -> int | None:
+    """Where a single clip starts in its video, or None for a joined video ("@358j1a2b3c")."""
+    m = MOMENT_ID.match((clip_id or "").partition("@")[2])
+    return int(m.group(1)) if m else None
+
+
 def _stamp(seconds: float) -> str:
     s = int(seconds)
     h, m, s = s // 3600, s % 3600 // 60, s % 60
@@ -177,8 +191,11 @@ def export(video_dir: Path) -> list[dict]:
 
     for c in clips:
         start_orig = float(c.get("start_in_original", c["start"]))
-        clip_id = f"{_video_id(manifest, video_dir)}@{int(start_orig)}"
+        layout = c.get("layout") or "split"
+        clip_id = clip_id_for(_video_id(manifest, video_dir), start_orig, layout)
         stem = safe_name(f"{_stamp(start_orig)} - {c['caption']}", 90)
+        if layout != "split":  # next to the vertical version, not over it
+            stem = f"{stem} ({layout})"
         dest = folder / f"{stem}.mp4"
         shutil.copy2(c["file"], dest)
 
