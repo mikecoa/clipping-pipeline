@@ -236,11 +236,19 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     transcriber = engine()  # a clip made from the other model's transcript is made again
 
     # all | streamer (only the streamer's voice) | split (game voices as separate subtitles)
+    # | voices (everyone, each voice in its own color)
     speakers_mode = env("CAPTION_SPEAKERS", "streamer")
-    is_streamer = None
+    is_streamer = voice_of = None
     if captions_on and speakers_mode != "all":
         speakers.prepare([video_dir])  # no-op when run.py already did all sections
         is_streamer = speakers.streamer_test(video_dir, transcription)
+        if speakers_mode == "voices":
+            voice_of = speakers.voice_test(video_dir)
+    from .captions import voice_colors
+    from .translate import target as caption_lang
+    # what the captions look like: a clip made with other settings is made again
+    look = {"caption_lang": caption_lang() if captions_on else "",
+            "voice_colors": ",".join(voice_colors()) if speakers_mode == "voices" and captions_on else ""}
 
     if manifest.get("exact_clip"):  # hand-picked range (fetch --ranges): keep all of it
         dur = float(manifest["duration"])
@@ -277,6 +285,8 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
                if c.get("captions", True) == captions_on
                and (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
                and c.get("transcriber", "whisper") == transcriber
+               and c.get("caption_lang", "") == look["caption_lang"]
+               and c.get("voice_colors", "") == look["voice_colors"]
                and c.get("layout", "split") == layout
                and same_title(c)]
     done_ids = {c["index"] for c in results}
@@ -329,7 +339,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
 
         if captions_on:
             add_captions(layout_in, transcription.words, start, end, final, layout,
-                         is_streamer, speakers_mode, box, this_title)
+                         is_streamer, speakers_mode, box, this_title, voice_of)
         elif this_title:
             render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title, layout),
                    facecam_box=box)
@@ -349,6 +359,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             "end_in_original": offset + end,
             "caption_speakers": speakers_mode,
             "transcriber": transcriber,
+            **look,
             "text": clean_text(p["text"]),
             # your title names the clip (file name, post caption); else the streamer's words
             "caption": this_title or _caption_from_text(title_text),

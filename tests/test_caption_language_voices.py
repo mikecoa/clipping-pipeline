@@ -1,0 +1,57 @@
+"""Captions in a chosen language and a color per voice (no Ollama, no rendering)."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline import captions, translate
+from pipeline.captions import Word
+
+
+class TranslateTests(unittest.TestCase):
+    def test_sentences_break_on_punctuation_pauses_and_voice(self):
+        words = [Word("Halo", 0, .3, voice="streamer"), Word("guys.", .3, .6, voice="streamer"),
+                 Word("Ayo", .7, .9, voice="streamer"), Word("go", 2.0, 2.2, voice="streamer"),
+                 Word("Move!", 2.3, 2.6, voice="SPEAKER_01")]
+        self.assertEqual([[w.text for w in g] for g in translate.sentences(words)],
+                         [["Halo", "guys."], ["Ayo"], ["go"], ["Move!"]])
+
+    def test_translated_words_keep_the_sentence_time_and_speaker(self):
+        group = [Word("Akhirnya", 1.0, 1.5, voice="streamer"), Word("lunas!", 1.5, 2.0, voice="streamer")]
+        out = translate.spread(group, "Finally paid off!")
+        self.assertEqual([w.text for w in out], ["Finally", "paid", "off!"])
+        self.assertEqual((out[0].start, out[-1].end), (1.0, 2.0))
+        self.assertTrue(all(w.voice == "streamer" for w in out))
+
+    def test_ollama_failure_keeps_the_spoken_words(self):
+        words = [Word("Halo", 0, .3)]
+        with tempfile.TemporaryDirectory() as d, patch.object(translate, "WORK", Path(d)), \
+             patch.object(translate, "_ollama", side_effect=RuntimeError("Ollama isn't running")):
+            self.assertIs(translate.translate_words(words, "en", log=lambda *_: None), words)
+
+    def test_same_as_spoken_does_nothing(self):
+        words = [Word("Halo", 0, .3)]
+        with patch.object(translate, "env", return_value="source"):
+            self.assertEqual(translate.target(), "")
+            self.assertIs(translate.translate_words(words, log=lambda *_: None), words)
+
+
+class VoiceColorTests(unittest.TestCase):
+    def test_each_voice_gets_its_color_and_the_streamer_the_first(self):
+        words = [Word("move", 0, .3, voice="SPEAKER_02"), Word("now", .3, .6, voice="SPEAKER_02"),
+                 Word("okay", 1.0, 1.3, voice="streamer")]
+        self.assertEqual(captions.voice_order(words), ["streamer", "SPEAKER_02"])
+        with tempfile.TemporaryDirectory() as d, patch.dict("os.environ", {"CAPTION_VOICE_COLORS": "#112233,#AABBCC"}):
+            text = captions.build_ass(words, Path(d) / "c.ass", "voices").read_text(encoding="utf-8")
+        caps = [line for line in text.splitlines() if ",Cap," in line]
+        self.assertTrue(any("\\c&H00332211&" in c or "\\c&H00332211}" in c for c in caps if "OKAY" in c))
+        self.assertTrue(any("&H00CCBBAA" in c for c in caps if "MOVE" in c))
+        self.assertFalse(any("MOVE" in c and "OKAY" in c for c in caps))  # never two voices in one group
+
+    def test_bad_colors_fall_back_to_the_defaults(self):
+        with patch.dict("os.environ", {"CAPTION_VOICE_COLORS": "red,#12"}):
+            self.assertEqual(captions.voice_colors(), captions.VOICE_COLORS)
+
+
+if __name__ == "__main__":
+    unittest.main()

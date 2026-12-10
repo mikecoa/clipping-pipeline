@@ -106,6 +106,17 @@ Changing the model re-transcribes the next time a video is processed.
   an Indonesian stream of GTA). Recommended for such streams: word times then come
   from Whisper itself, which stays in sync across both languages, and a second
   pass without the prompt fills in streamer lines the prompted pass skipped.
+- `CAPTION_LANG`: the captions' language, also **Caption language** in the app. Default `en`
+  (English); `source` keeps the language as spoken. Other speech is translated sentence by
+  sentence by your local Ollama model (`OLLAMA_MODEL`), and the translated words are spread
+  over each sentence's original timing so they still follow the speech. Translations are
+  cached in `work/_translate`; if Ollama isn't running, the captions stay as spoken.
+- `CAPTION_SPEAKERS=voices` (**Everyone, a color for each voice** in the app): every voice gets
+  its own caption color, in the order the voices first speak in a clip; the streamer (when the
+  channel's voice-print exists) always takes the first color. Set the colors in the app
+  (**Voice colors**) or with `CAPTION_VOICE_COLORS=#FFD700,#4FC3F7,...`. Voices come from the
+  same pyannote speaker detection, which can split one person into two voices when they
+  shout or whisper.
 - `CAPTION_SPEAKERS`: `streamer` (default, only the streamer's voice), `all`
   (everyone), or `split` (streamer word-by-word at the seam, game dialogue as
   small subtitles at the top). Also a choice in the app. The streamer is recognised by the language

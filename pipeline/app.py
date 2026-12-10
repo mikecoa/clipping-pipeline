@@ -827,6 +827,21 @@ def stream_source(video_id: str) -> tuple[str, dict]:
     return hit[0], hit[1]
 
 
+def caption_language() -> str:
+    from .translate import target
+    return target() or "source"
+
+
+def caption_languages() -> list[dict]:
+    from .translate import LANGUAGES
+    return [{"id": "source", "label": "Same as spoken"}] + [{"id": k, "label": v} for k, v in LANGUAGES.items()]
+
+
+def caption_voice_colors() -> list[str]:
+    from .captions import voice_colors
+    return voice_colors()
+
+
 def clip_layouts() -> list[dict]:
     from .captions import LAYOUTS
     return [{"id": k, "label": v[0], "w": v[1], "h": v[2]} for k, v in LAYOUTS.items()]
@@ -980,6 +995,8 @@ class Handler(BaseHTTPRequestHandler):
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "engine": asr_engine(), "engines": asr_engines(),
+                        "caption_lang": caption_language(), "caption_langs": caption_languages(),
+                        "voice_colors": caption_voice_colors(),
                         "layout": env("LAYOUT", "split"), "layouts": clip_layouts(),
                         "transcribe_lang": env("TRANSCRIBE_LANG") or "", "game_lang": env("GAME_LANG") or "",
                         "title_font": env("TITLE_FONT", "impact"),
@@ -1523,7 +1540,7 @@ class Handler(BaseHTTPRequestHandler):
             elif (req.get("title") or "").strip():
                 args += ["--title", " ".join(req["title"].split())[:200]]
         settings = {}
-        if req.get("speakers") in ("all", "streamer", "split"):
+        if req.get("speakers") in ("all", "streamer", "split", "voices"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]
             settings["CAPTIONS"] = "1"
         elif req.get("speakers") == "none":  # no captions; titles are still shown
@@ -1546,6 +1563,13 @@ class Handler(BaseHTTPRequestHandler):
             if req["layout"] == "track" and not env("PYANNOTE_AUTH_TOKEN"):
                 return self._json({"error": "Following the speaker's face needs PYANNOTE_AUTH_TOKEN in .env."}, 400)
             settings["LAYOUT"] = req["layout"]
+        from .translate import LANGUAGES
+        if req.get("caption_lang") == "source" or req.get("caption_lang") in LANGUAGES:
+            settings["CAPTION_LANG"] = req["caption_lang"]
+        colors = req.get("voice_colors")
+        if isinstance(colors, list) and colors and all(isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c)
+                                                      for c in colors[:8]):
+            settings["CAPTION_VOICE_COLORS"] = ",".join(c.upper() for c in colors[:8])
         from .asr import ENGINES
         if req.get("engine") in ENGINES:
             settings["TRANSCRIBE_ENGINE"] = req["engine"]

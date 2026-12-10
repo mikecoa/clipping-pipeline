@@ -230,6 +230,19 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
+  VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Caption language and voice colors (2026-12-10): `pipeline/translate.py` translates a
+  clip's caption words into CAPTION_LANG (default "en"; "source" = as spoken) with the
+  local Ollama model, sentence by sentence (end punctuation, a 0.8 s pause, a new voice),
+  spreading the translated words over each sentence's time; cached in work/_translate;
+  falls back to the spoken words. CAPTION_SPEAKERS=voices colors captions per voice:
+  `speakers.voice_test` labels words "streamer" (voice-print) or the diarization label,
+  `captions.voice_order` puts the streamer first, `voice_colors()` reads
+  CAPTION_VOICE_COLORS; groups never mix voices and the spoken word is scaled 114%.
+  Clips record caption_lang/voice_colors and are re-rendered when they change. App:
+  "Caption language" select and a custom-drawn "Voice colors" picker (localStorage
+  "voiceColors", "captionLang").
 - Clip formats (2026-12-10): `captions.LAYOUTS` adds `split-top`, `blur`,
   `landscape` (1920x1080), `square` (1080x1080) beside split/center/track, with
   `captions.frame(layout)` placing captions, titles and game lines per frame

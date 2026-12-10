@@ -68,15 +68,39 @@ class Word:
     start: float
     end: float
     streamer: bool = True  # False: game/video voice (see speakers.py)
+    voice: str | None = None  # who's speaking (CAPTION_SPEAKERS=voices): "streamer" or a diarization label
+
+
+# CAPTION_SPEAKERS=voices: each voice's captions in its own color, in the order the
+# voices first speak in a clip (the streamer, when known, always takes the first)
+VOICE_COLORS = ["#FFD700", "#4FC3F7", "#FF6B9A", "#7CFC5A", "#FFA040", "#C792EA"]
+
+
+def voice_colors() -> list[str]:
+    raw = [c.strip() for c in env("CAPTION_VOICE_COLORS", "").split(",") if c.strip()]
+    good = [c if c.startswith("#") else f"#{c}" for c in raw
+            if re.fullmatch(r"#?[0-9A-Fa-f]{6}", c)]
+    return good or VOICE_COLORS
+
+
+def voice_order(words: list[Word]) -> list[str]:
+    """The clip's voices, the streamer first, then in the order they first speak."""
+    order = [w.voice for w in words if w.voice]
+    order = list(dict.fromkeys(order))
+    if "streamer" in order:
+        order.remove("streamer")
+        order.insert(0, "streamer")
+    return order
 
 
 def words_in_range(transcription_words, clip_start: float, clip_end: float,
-                   is_streamer=None) -> list[Word]:
+                   is_streamer=None, voice_of=None) -> list[Word]:
     """Pick words overlapping the clip and make their times clip-relative.
 
     `transcription_words` are ClipsAI Word objects (text, start_time, end_time).
     Words WhisperX could not align (no timestamps) are attached to the previous word.
-    `is_streamer(start, end)` (section times) marks who said each word.
+    `is_streamer(start, end)` (section times) marks who said each word;
+    `voice_of(start, end)` labels whose voice it is (CAPTION_SPEAKERS=voices).
     """
     out: list[Word] = []
     for w in transcription_words:
@@ -92,7 +116,8 @@ def words_in_range(transcription_words, clip_start: float, clip_end: float,
         if e <= clip_start or s >= clip_end:
             continue
         out.append(Word(text, max(0.0, s - clip_start), min(clip_end, e) - clip_start,
-                        is_streamer(s, e) if is_streamer else True))
+                        is_streamer(s, e) if is_streamer else True,
+                        voice_of(s, e) if voice_of else None))
     return drop_repeats(out)
 
 
@@ -374,7 +399,9 @@ def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None, 
 def build_ass(words: list[Word], path: Path, speakers: str = "all", title: str = "",
               layout: str = "split") -> Path:
     """speakers: all = everyone in the main style | streamer = only the streamer |
-    split = streamer in the main style, other voices as subtitles at the top.
+    split = streamer in the main style, other voices as subtitles at the top |
+    voices = everyone, each voice in its own color (voice_colors()); the word being
+    said grows a little instead of turning yellow, so any color works.
     title: shown over the first few seconds (a Pick times title)."""
     others = [w for w in words if not w.streamer] if speakers == "split" else []
     if speakers in ("streamer", "split"):
@@ -411,9 +438,23 @@ Style: Game,{game_font},{game_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
-    chunks = _chunks(words, per_chunk, f["max_chars"])
+    colored = speakers == "voices"
+    palette, order = voice_colors(), voice_order(words) if colored else []
+    if colored:  # a group of words never mixes two voices
+        chunks, run = [], []
+        for w in words:
+            if run and w.voice != run[-1].voice:
+                chunks += _chunks(run, per_chunk, f["max_chars"])
+                run = []
+            run.append(w)
+        chunks += _chunks(run, per_chunk, f["max_chars"])
+    else:
+        chunks = _chunks(words, per_chunk, f["max_chars"])
     for ci, chunk in enumerate(chunks):
         texts = [_esc(w.text.upper() if upper else w.text) for w in chunk]
+        if colored:
+            who = chunk[0].voice
+            color = _ass_color(palette[order.index(who) % len(palette)] if who in order else "#FFFFFF")
         next_start = chunks[ci + 1][0].start if ci + 1 < len(chunks) else None
         for wi, w in enumerate(chunk):
             start = w.start
@@ -428,6 +469,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 end = w.end + 0.15
             if end <= start:
                 end = start + 0.05
+            if colored:
+                parts = [f"{{\\fscx114\\fscy114}}{t}{{\\fscx100\\fscy100}}" if j == wi else t
+                         for j, t in enumerate(texts)]
+                lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{{\\c{color}}}{' '.join(parts)}")
+                continue
             parts = [
                 f"{{\\c{hi}}}{t}{{\\c{base}}}" if j == wi else t
                 for j, t in enumerate(texts)
@@ -591,10 +637,14 @@ def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track",
 
 def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
                  video_out: Path, layout: str = "track", is_streamer=None,
-                 speakers: str = "all", facecam_box: str | None = None, title: str = "") -> Path:
+                 speakers: str = "all", facecam_box: str | None = None, title: str = "",
+                 voice_of=None) -> Path:
     # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
-    words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer)
-    ass = build_ass(words, video_out.with_suffix(".ass"), speakers if is_streamer else "all", title, layout)
+    words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer, voice_of)
+    from .translate import translate_words
+    words = translate_words(words)  # CAPTION_LANG: the captions in the language you chose
+    mode = "voices" if voice_of else (speakers if is_streamer else "all")
+    ass = build_ass(words, video_out.with_suffix(".ass"), mode, title, layout)
     return burn(video_in, ass, video_out, layout, facecam_box)

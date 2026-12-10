@@ -1143,6 +1143,21 @@
   .pill.warn { background: color-mix(in srgb, #e2a72e 18%, transparent); color: color-mix(in srgb, #e2a72e 70%, var(--text)); }
   .pill.warn::before { content: "⚠"; }
   .engine-pick .hint { margin: 6px 0 0; }
+  .caption-lang .hint { margin: 6px 0 0; }
+  .voice-colors .hint { margin: 8px 0 0; }
+  .vc-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .vc-item { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px;
+             font-size: .875rem; }
+  .vc-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+  .vc-picker { position: absolute; z-index: 60; padding: 12px; width: 236px; border-radius: 12px;
+               background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 0 0 / .35);
+               animation: drop-in var(--t-card, .2s) var(--ease-out, ease); }
+  .vc-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+  .vc-grid button { width: 100%; aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 50%;
+                    border: 2px solid var(--line); }
+  .vc-grid button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .vc-hex { display: flex; gap: 6px; margin-top: 10px; }
+  .vc-hex input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; }
   .format-pick { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; align-items: start; }
   .format-fields .hint { margin: 6px 0 0; }
   .format-fields, .format-fields .field, .format-fields .dd { min-width: 0; }
@@ -1588,9 +1603,24 @@
               <option value="all">Everyone who talks</option>
               <option value="streamer">Streamer only</option>
               <option value="split">Streamer, with game lines as subtitles</option>
+              <option value="voices">Everyone, a color for each voice</option>
               <option value="none">No captions</option>
             </select>
           </label>
+
+          <div id="voiceColors" class="voice-colors" hidden>
+            <span class="field-label">Voice colors</span>
+            <div id="vcList" class="vc-list"></div>
+            <p class="hint">Each voice in a clip gets the next color, in the order they first speak. When the app knows
+              the streamer's voice, the streamer always gets the first one. The word being said grows a little.</p>
+          </div>
+
+          <div class="caption-lang">
+            <label class="field">Caption language
+              <select id="captionLang"></select>
+            </label>
+            <p class="hint">Speech in another language is translated by your local Ollama model, keeping the timing.</p>
+          </div>
 
           <div class="engine-pick">
             <label class="field">Transcription
@@ -2926,7 +2956,8 @@ let restoring = true, draftTimer = null;
 function draftNow() {
   return {
     url: $("#url").value.trim(), mode, video: $("#info strong")?.textContent || "",
-    speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
+    speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value,
+    captionLang: $("#captionLang").value, aiTitles: $("#aiTitles").checked, combine: $("#combine").checked,
     transition: $("#transition").value, transLen: $("#transLen").value, showTitle: $("#showTitle").checked,
     titleFont: $("#titleFont").value, titleBg: $("#titleBg").value, titleDesign: $("#titleDesign").value,
     title: $("#title").value, peaks: $("#peaks").value, top: $("#top").value,
@@ -2955,6 +2986,8 @@ async function applyEdit(d) {
   try {
     const set = (sel, v) => { if (v != null && $(sel)) $(sel).value = v; };
     set("#speakers", d.speakers); set("#engine", d.engine); set("#layout", d.layout); set("#transition", d.transition);
+    set("#captionLang", d.captionLang);
+    syncVoiceColors();
     if (d.engine) syncEngineNote();
     if (d.layout) syncFormat(); set("#transLen", d.transLen);
     set("#titleFont", d.titleFont); set("#titleBg", d.titleBg); set("#titleDesign", d.titleDesign);
@@ -3464,7 +3497,8 @@ $("#start").onclick = async () => {
   }
   const groups = Object.entries(joinGroups()).filter(([, nums]) => nums.length >= 2)
     .map(([g, nums]) => ({ ranges: nums, title: (groupTitles[g] || "").trim() }));
-  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
+  const body = { url: $("#url").value.trim(), mode, speakers: $("#speakers").value, engine: $("#engine").value, layout: $("#layout").value,
+    caption_lang: $("#captionLang").value, voice_colors: voiceColors, ai_titles: $("#aiTitles").checked, combine: mode === "ranges" ? groups.length > 0 : $("#combine").checked,
                  join: mode === "ranges" ? joinNumbers() : [], join_groups: mode === "ranges" ? groups : [],
                  clip_titles: mode === "ranges" ? clipTitles() : [],
                  transition: $("#transition").value, transition_seconds: +$("#transLen").value,
@@ -6520,6 +6554,76 @@ document.addEventListener("load", (e) => {
 let engines = [];
 const engineLangs = { video: "", main: "", game: "" };
 const langName = (code) => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code); } catch { return code; } };
+// --- caption language and voice colors ------------------------------------------
+let voiceColors = [];
+const VC_PRESETS = ["#FFD700", "#FFFFFF", "#4FC3F7", "#2979FF", "#FF6B9A", "#FF3D3D", "#7CFC5A", "#00C853",
+                    "#FFA040", "#C792EA", "#18FFFF", "#F06292", "#FFEB3B", "#B0BEC5", "#A1887F", "#212121"];
+function setupCaptionLook(c) {
+  const sel = $("#captionLang");
+  sel.innerHTML = "";
+  (c.caption_langs || []).forEach((l) => sel.append(new Option(l.label, l.id)));
+  const want = store.get("captionLang", c.caption_lang || "en");
+  sel.value = (c.caption_langs || []).some((l) => l.id === want) ? want : "en";
+  const saved = store.get("voiceColors", null);
+  voiceColors = Array.isArray(saved) && saved.length ? saved : (c.voice_colors || []).slice();
+  syncVoiceColors();
+}
+function syncVoiceColors() {
+  $("#voiceColors").hidden = $("#speakers").value !== "voices";
+  const list = $("#vcList");
+  list.replaceChildren();
+  voiceColors.forEach((color, i) => {
+    const item = Object.assign(document.createElement("button"), { type: "button", className: "vc-item" });
+    const dot = Object.assign(document.createElement("span"), { className: "vc-dot" });
+    dot.style.background = color;
+    item.append(dot, i === 0 ? "Voice 1 · streamer" : `Voice ${i + 1}`);
+    item.setAttribute("aria-label", `Color for voice ${i + 1}: ${color}. Change`);
+    item.onclick = (e) => { e.stopPropagation(); openColorPicker(i, item); };
+    list.append(item);
+  });
+}
+function setVoiceColor(i, color) {
+  voiceColors[i] = color.toUpperCase();
+  store.set("voiceColors", voiceColors);
+  syncVoiceColors();
+  saveDraft?.();
+}
+function openColorPicker(i, anchor) {
+  document.querySelector(".vc-picker")?.remove();
+  const box = Object.assign(document.createElement("div"), { className: "vc-picker" });
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", `Color for voice ${i + 1}`);
+  const grid = Object.assign(document.createElement("div"), { className: "vc-grid" });
+  for (const c of VC_PRESETS) {
+    const b = Object.assign(document.createElement("button"), { type: "button" });
+    b.style.background = c;
+    b.setAttribute("aria-label", c);
+    b.setAttribute("aria-pressed", c === voiceColors[i]);
+    b.onclick = () => { setVoiceColor(i, c); box.remove(); };
+    grid.append(b);
+  }
+  const hex = Object.assign(document.createElement("input"), { type: "text", value: voiceColors[i], maxLength: 7,
+    spellcheck: false, ariaLabel: "Hex color, like #FF8800" });
+  const ok = Object.assign(document.createElement("button"), { type: "button", className: "small-btn", textContent: "Use" });
+  const apply = () => {
+    const v = hex.value.trim().replace(/^#?/, "#");
+    if (/^#[0-9a-f]{6}$/i.test(v)) { setVoiceColor(i, v); box.remove(); } else hex.focus();
+  };
+  ok.onclick = apply;
+  hex.onkeydown = (e) => { if (e.key === "Enter") apply(); if (e.key === "Escape") box.remove(); };
+  const row = Object.assign(document.createElement("div"), { className: "vc-hex" });
+  row.append(hex, ok);
+  box.append(grid, row);
+  document.body.append(box);
+  const r = anchor.getBoundingClientRect();
+  box.style.left = `${Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - box.offsetWidth - 8))}px`;
+  box.style.top = `${r.bottom + scrollY + 6}px`;
+  const close = (e) => { if (!box.contains(e.target)) { box.remove(); document.removeEventListener("pointerdown", close, true); } };
+  document.addEventListener("pointerdown", close, true);
+}
+$("#speakers").addEventListener("change", syncVoiceColors);
+$("#captionLang").addEventListener("change", () => store.set("captionLang", $("#captionLang").value));
+
 function setupEngines(c) {
   engines = c.engines || [];
   Object.assign(engineLangs, { main: c.transcribe_lang || "", game: c.game_lang || "" });
@@ -6596,6 +6700,7 @@ if (location.protocol !== "file:") {
     $("#autoTelegramHint").hidden = !c.auto_telegram;
     setupTitleLook(c);
     setupEngines(c);
+    setupCaptionLook(c);
     setupFormats(c);
     restoreDraft();  // after the .env defaults, so your own choices win
   })

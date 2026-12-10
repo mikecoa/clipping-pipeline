@@ -261,3 +261,39 @@ def _voice_score(data: dict, voice, start: float, end: float) -> float | None:
             total += o * float(_unit(emb) @ voice)
             weight += o
     return total / weight if weight else None
+
+
+def voice_test(video_dir: Path):
+    """A function (start, end) -> whose voice speaks most then (section time):
+    "streamer" for the channel's voice-print, else the diarization label
+    ("SPEAKER_01"…). Between turns the nearest turn (within 2 s) counts, so a
+    word never loses its voice to a tiny gap. For CAPTION_SPEAKERS=voices."""
+    data = diarize(video_dir)
+    vf = _voice_file(video_dir)
+    voice = _unit(json.loads(vf.read_text(encoding="utf-8"))["embedding"]) if vf.exists() else None
+    th = _threshold()
+    ours = ({spk for spk, emb in data["embeddings"].items() if float(_unit(emb) @ voice) >= th}
+            if voice is not None else set())
+
+    def who(spk: str, emb) -> str:
+        if voice is not None and (float(_unit(emb) @ voice) >= th if emb else spk in ours):
+            return "streamer"
+        return spk
+
+    turns = [(s, e, who(spk, emb)) for s, e, spk, emb in data["turns"]]
+
+    def voice_of(start: float, end: float) -> str | None:
+        talk: dict[str, float] = {}
+        for s, e, label in turns:
+            o = min(end, e) - max(start, s)
+            if o > 0:
+                talk[label] = talk.get(label, 0.0) + o
+        if talk:
+            return max(talk, key=talk.get)
+        mid = (start + end) / 2
+        near = min(turns, key=lambda t: min(abs(mid - t[0]), abs(mid - t[1])), default=None)
+        if near and min(abs(mid - near[0]), abs(mid - near[1])) <= 2.0:
+            return near[2]
+        return None
+
+    return voice_of
