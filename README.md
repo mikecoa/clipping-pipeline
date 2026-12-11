@@ -131,7 +131,7 @@ Changing the model re-transcribes the next time a video is processed.
   color** in the app; or `colors`, **Everyone, a color for each voice (no pictures)**: one
   caption line colored by who's speaking). A clip where only one person talks gets the
   usual captions either way. One voice library for every channel, `<Clipping folder>/voices/people.json`
-  (name, color, YouTube handle, profile picture in `voices/avatars/`, up to 8 voice samples
+  (name, color, YouTube handle, profile picture in `voices/avatars/`, up to 20 voice samples
   per person). When you clip a video, its streamer and the streamers tagged in its
   description (`@handles`; social-media and agency accounts like `@hololive` are left out)
   are learned once from their own channel: two 45-second portions (`ENROLL_SECONDS`) of
@@ -148,6 +148,16 @@ Changing the model re-transcribes the next time a video is processed.
   profile. New samples keep source records in `people.json` and audio excerpts under
   `voices/samples/`; forgetting a person removes their excerpts. Older samples without
   source records say “Source unknown”; **Learn again** records sources for new samples.
+  In **Samples (N)**, **Add from a video** accepts any YouTube video, an optional start
+  time (`1:23:45`, seconds, or `&t=` in the link), and 1–180 seconds (45 by default).
+  The app chooses the speaker closest to the saved voice, shows the match score, and
+  lets you hear the exact excerpt before **Add this sample**. A weak match is refused
+  unless you explicitly choose **Use main voice anyway**. The preview expires after
+  15 minutes. **Learn from 2 more videos** appends samples from unsampled videos on
+  the person's channel. Manually added samples are kept when automatic samples age
+  out; at 20 samples, remove one before adding another manually. CLI equivalents:
+  `python -m pipeline.enroll @Handle --add URL [--start T] [--seconds N]` (listen and
+  confirm in the terminal), or `python -m pipeline.enroll @Handle --more`.
   Each speaking turn in a clip is matched to the video's people by its own voice-print
   (`VOICE_TURN_MATCH` 0.45, `VOICE_TURN_MARGIN` 0.1 ahead of the next person), so two people
   the speaker detection lumped together are still told apart; the rest go by speaker

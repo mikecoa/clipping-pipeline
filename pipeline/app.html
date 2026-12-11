@@ -1214,6 +1214,12 @@
   .sample-item .sample-title { font-weight: 600; overflow-wrap: anywhere; }
   .sample-item .sample-match { color: var(--muted); font-size: .8125rem; }
   .sample-item .sample-match.outlier { color: var(--danger, #d25939); font-weight: 700; }
+  .sample-add { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; margin-top: 14px; }
+  .sample-add label { display: grid; gap: 5px; font-size: .875rem; }
+  .sample-add-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sample-add-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sample-add-status { min-height: 1.5em; color: var(--muted); }
+  @media (max-width: 520px) { .sample-add-fields { grid-template-columns: 1fr; } }
   .person .vc-dot { cursor: pointer; }
   .pfp { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid var(--line); }
   .person .handle { color: var(--muted); font-size: .75rem; white-space: nowrap; }
@@ -6840,18 +6846,105 @@ async function openVoiceSamples(pid) {
   const head = Object.assign(document.createElement("div"), { className: "sample-modal-head" });
   head.append(Object.assign(document.createElement("h3"), { textContent: `${person.name} · voice samples` }));
   const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Close" });
-  const done = () => { box.querySelectorAll("audio").forEach((a) => a.pause()); dismissModal(back);
+  let closed = false;
+  const done = () => { closed = true; box.querySelectorAll("audio").forEach((a) => a.pause()); dismissModal(back);
     document.removeEventListener("keydown", key); };
   const key = (e) => { if (e.key === "Escape" && document.body.lastElementChild === back) done(); };
   close.onclick = done;
   back.onclick = (e) => { if (e.target === back) done(); };
   head.append(close);
   const list = Object.assign(document.createElement("div"), { className: "sample-list" });
-  box.append(head, list);
+  const addForm = Object.assign(document.createElement("div"), { className: "sample-add" });
+  addForm.append(Object.assign(document.createElement("strong"), { textContent: "Add from a video" }));
+  const urlLabel = Object.assign(document.createElement("label"), { textContent: "YouTube video link" });
+  const url = Object.assign(document.createElement("input"), { type: "url", placeholder: "https://www.youtube.com/watch?v=…" });
+  urlLabel.append(url);
+  const fields = Object.assign(document.createElement("div"), { className: "sample-add-fields" });
+  const startLabel = Object.assign(document.createElement("label"), { textContent: "Start time (optional)" });
+  const start = Object.assign(document.createElement("input"), { type: "text", placeholder: "1:23:45 or seconds" });
+  startLabel.append(start);
+  const lengthLabel = Object.assign(document.createElement("label"), { textContent: "Length in seconds (up to 180)" });
+  const length = Object.assign(document.createElement("input"), { type: "text", placeholder: "45" });
+  lengthLabel.append(length);
+  fields.append(startLabel, lengthLabel);
+  const actions = Object.assign(document.createElement("div"), { className: "sample-add-actions" });
+  const prepare = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Preview sample" });
+  const fallback = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Use main voice anyway", hidden: true });
+  const more = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Learn from 2 more videos", hidden: !person.handle && !person.channel });
+  actions.append(prepare, fallback, more);
+  const previewBox = Object.assign(document.createElement("div"), { className: "sample-add", hidden: true });
+  const status = Object.assign(document.createElement("div"), { className: "sample-add-status", role: "status" });
+  addForm.append(urlLabel, fields, actions, status, previewBox);
+  box.append(head, addForm, list);
   back.append(box);
   document.addEventListener("keydown", key);
   showModal(back);
   close.focus();
+  async function postVoice(path, data) {
+    const r = await fetch(`/api/voices/add/${path}`, { method: "POST", body: JSON.stringify({ id: pid, ...data }) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d;
+  }
+  async function watchJob() {
+    while (!closed) {
+      const d = await (await fetch(`/api/voices/add/status?id=${encodeURIComponent(pid)}`)).json();
+      status.textContent = d.message || "Working…";
+      if (d.state === "done") {
+        prepare.disabled = more.disabled = false;
+        if (d.result?.token) showPreview(d.result);
+        else if (d.result?.added) {
+          status.textContent = `Added ${d.result.added.length} sample${d.result.added.length === 1 ? "" : "s"}.`;
+          peopleState.people = d.result.people;
+          renderPeople();
+          refresh();
+        }
+        return;
+      }
+      if (d.state === "error" || d.state === "idle") {
+        prepare.disabled = more.disabled = false;
+        fallback.hidden = !d.message?.includes("No speaker matched");
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+  }
+  async function begin(kind, useMain = false) {
+    prepare.disabled = more.disabled = true;
+    fallback.hidden = true;
+    previewBox.hidden = true;
+    status.textContent = "Starting…";
+    try {
+      await postVoice(kind, kind === "preview" ? { url: url.value.trim(), start: start.value.trim(), seconds: length.value.trim(), use_main: useMain } : {});
+      await watchJob();
+    } catch (e) { status.textContent = e.message; prepare.disabled = more.disabled = false; }
+  }
+  function showPreview(result) {
+    previewBox.replaceChildren();
+    previewBox.hidden = false;
+    previewBox.append(Object.assign(document.createElement("strong"), { textContent: `Hear the exact excerpt before adding · match ${result.match == null ? "new voice" : result.match.toFixed(2)}` }));
+    previewBox.append(Object.assign(document.createElement("div"), { textContent: `${result.source.title} · ${fmt(result.source.snippet_start)}` }));
+    const audio = Object.assign(document.createElement("audio"), { controls: true,
+      src: `/api/voices/add/audio?id=${encodeURIComponent(pid)}&token=${encodeURIComponent(result.token)}` });
+    const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Add this sample" });
+    add.onclick = async () => {
+      add.disabled = true;
+      try {
+        const d = await postVoice("confirm", { token: result.token });
+        audio.pause();
+        previewBox.hidden = true;
+        peopleState.people = d.people;
+        renderPeople();
+        status.textContent = "Sample added.";
+        refresh();
+      } catch (e) { status.textContent = e.message; add.disabled = false; }
+    };
+    previewBox.append(audio, add);
+    status.textContent = "Preview ready. Listen, then choose Add this sample.";
+  }
+  prepare.onclick = () => begin("preview");
+  fallback.onclick = () => begin("preview", true);
+  more.onclick = () => begin("more");
   async function refresh() {
     list.textContent = "Loading samples…";
     try {

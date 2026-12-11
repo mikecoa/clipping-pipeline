@@ -1057,6 +1057,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"id": pid, "samples": sample_details(person)}, 200) if person else self.send_error(404)
         elif u.path == "/api/voices/sample-audio":
             self._voices_sample_audio(q.get("id", [""])[0], q.get("n", [""])[0])
+        elif u.path == "/api/voices/add/status":
+            from .voice_add import status
+            self._json(status(q.get("id", [""])[0]))
+        elif u.path == "/api/voices/add/audio":
+            from .voice_add import preview_audio
+            try:
+                path = preview_audio(q.get("token", [""])[0], q.get("id", [""])[0])
+                body = path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mp4")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            except ValueError as e:
+                self._json({"error": str(e)}, 404)
         elif u.path == "/api/voices/avatar":
             self._voices_avatar(q.get("id", [""])[0])
         elif u.path == "/api/voices/clip":
@@ -1257,6 +1273,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._voices_post("remove" if u.path.endswith("/samples/remove") else u.path.rsplit("/", 1)[1], self._body())
             except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
                 self._json({"error": f"{e!s:.300}"}, 400)
+        elif u.path in ("/api/voices/add/preview", "/api/voices/add/confirm", "/api/voices/add/more"):
+            from . import voice_add
+            try:
+                req = self._body()
+                pid = str(req.get("id") or "")
+                if u.path.endswith("/confirm"):
+                    self._json(voice_add.add(str(req.get("token") or ""), pid))
+                elif u.path.endswith("/more"):
+                    self._json(voice_add.start(pid, "more"))
+                else:
+                    self._json(voice_add.start(pid, "preview", url=str(req.get("url") or ""),
+                                                start=req.get("start"), seconds=req.get("seconds"),
+                                                use_main=bool(req.get("use_main"))))
+            except (ValueError, RuntimeError) as e:
+                self._json({"error": str(e)}, 400)
         elif u.path == "/api/retry":
             try:
                 JOB.retry()

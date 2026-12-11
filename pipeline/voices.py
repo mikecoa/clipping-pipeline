@@ -36,7 +36,7 @@ from .common import env
 PEOPLE_COLORS = ["#FFD700", "#4FC3F7", "#FF6B9A", "#7CFC5A", "#FFA040", "#C792EA", "#18FFFF", "#F06292",
                  "#FFEB3B", "#2979FF", "#FF3D3D", "#00C853"]
 UNKNOWN_COLOR = "#FFFFFF"
-MAX_SAMPLES = 8
+MAX_SAMPLES = 20
 MAX_ROWS = 4  # caption rows on screen at once; more voices share them
 
 
@@ -131,7 +131,7 @@ def save_people(people: list[dict]) -> None:
 
 def public(people: list[dict]) -> list[dict]:
     return [{"id": p["id"], "name": p["name"], "color": p["color"], "samples": len(p.get("samples", [])),
-             "handle": p.get("handle", ""), "avatar": bool(avatar_file(p)),
+             "handle": p.get("handle", ""), "channel": bool(p.get("channel_id")), "avatar": bool(avatar_file(p)),
              "sampled": len(p.get("sampled_from", []))} for p in people]
 
 
@@ -204,10 +204,19 @@ def save_snippet(person: dict, source: dict, media: Path, start: float, end: flo
 def set_samples(person: dict, samples: list, sources: list, core_samples: int) -> None:
     old_sources = _sources(person)[:]
     pairs = list(zip(samples, (sources + [None] * len(samples))[:len(samples)]))
-    core = min(max(0, core_samples), MAX_SAMPLES, len(pairs))
+    core = min(max(0, core_samples), len(pairs))
     if len(pairs) > MAX_SAMPLES:
-        room = MAX_SAMPLES - core
-        pairs = pairs[:core] + (pairs[core:][-room:] if room else [])
+        excess = len(pairs) - MAX_SAMPLES
+        # Automatic samples can age out; a person's deliberate additions cannot.
+        candidates = [i for i in range(core, len(pairs))
+                      if not isinstance(pairs[i][1], dict) or pairs[i][1].get("added_by") != "user"]
+        candidates += [i for i in range(core)
+                       if not isinstance(pairs[i][1], dict) or pairs[i][1].get("added_by") != "user"]
+        if excess > len(candidates):
+            raise ValueError(f"{person.get('name', 'This person')} has {MAX_SAMPLES} samples. Remove one before adding another.")
+        removed = set(candidates[:excess])
+        core -= sum(i < core for i in removed)
+        pairs = [pair for i, pair in enumerate(pairs) if i not in removed]
     person["samples"] = [sample for sample, _ in pairs]
     person["sources"] = [source for _, source in pairs]
     person["core_samples"] = min(core, len(pairs))
@@ -218,6 +227,8 @@ def learn(person: dict, embedding, source: dict | None = None) -> None:
     """Add a voice-print; keep source records aligned when older samples drop."""
     if embedding is None:
         return
+    if isinstance(source, dict) and source.get("added_by") == "user" and len(person.get("samples", [])) >= MAX_SAMPLES:
+        raise ValueError(f"{person.get('name', 'This person')} has {MAX_SAMPLES} samples. Remove one before adding another.")
     sources = _sources(person)[:]
     samples = person["samples"][:] + [_unit(embedding).round(5).tolist()]
     set_samples(person, samples, sources + [source], int(person.get("core_samples", 0)))

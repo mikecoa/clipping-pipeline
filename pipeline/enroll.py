@@ -246,13 +246,14 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
     if not person:
         person = voices.new_person(people, ch["channel"] or handle)
     person.update(handle=handle, channel_id=ch["channel_id"], channel=ch["channel"] or person.get("channel", ""),
-                  sampled_from=used)
+                  sampled_from=list(dict.fromkeys(person.get("sampled_from", []) + used)))
     # their own solo stretches are their voice; samples from before that don't sound
     # like it (learned from a collab, say) are dropped
     mean = voices._unit(np.mean(prints, axis=0))
     old_sources = voices._sources(person)
     old = [(x, old_sources[i]) for i, x in enumerate(person.get("samples", []))
-           if i >= int(person.get("core_samples", 0)) and float(voices._unit(x) @ mean) >= voices._threshold()]
+           if (isinstance(old_sources[i], dict) and old_sources[i].get("added_by") == "user")
+           or (i >= int(person.get("core_samples", 0)) and float(voices._unit(x) @ mean) >= voices._threshold())]
     new_samples, new_sources = [], []
     for embedding, index in zip(prints[:6], indices[:6]):
         vid, detection = portions[index]
@@ -267,8 +268,6 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
             source = voices.save_snippet(person, source, audio, *longest)
         new_samples.append(voices._unit(embedding).round(5).tolist())
         new_sources.append(source)
-    room = voices.MAX_SAMPLES - len(new_samples)
-    old = old[-room:] if room else []
     voices.set_samples(person, new_samples + [x for x, _ in old],
                        new_sources + [s for _, s in old], len(new_samples))
     if ch.get("avatar_url"):
@@ -324,9 +323,43 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Learn a streamer's voice from their videos.")
     ap.add_argument("handles", nargs="+", help="YouTube handles, like @SakuraMiko")
     ap.add_argument("--again", action="store_true", help="sample again even if known")
+    ap.add_argument("--add", metavar="URL", help="preview and add a sample from this video")
+    ap.add_argument("--start", help="start time in seconds or HH:MM:SS (URL &t= also works)")
+    ap.add_argument("--seconds", type=float, help="portion length, 1–180 seconds (default 45)")
+    ap.add_argument("--more", action="store_true", help="append samples from two unsampled channel videos")
     a = ap.parse_args()
+    if (a.add or a.more) and len(a.handles) != 1:
+        ap.error("--add and --more require one handle")
+    if a.add and a.more:
+        ap.error("choose --add or --more")
     for h in a.handles:
-        sample(h if h.startswith("@") else f"@{h}", force=a.again)
+        handle = h if h.startswith("@") else f"@{h}"
+        if a.add or a.more:
+            from . import voice_add
+            person = voices.find_person(voices.load_people(), handle)
+            if not person:
+                ap.error(f"{handle} is not in the voice library; learn it first")
+            if a.more:
+                result = voice_add.more(person["id"], print)
+                print(f"Added {len(result['added'])} sample(s) to {person['name']}.")
+            else:
+                try:
+                    preview = voice_add._prepare(person["id"], a.add, a.start, a.seconds)
+                except ValueError as e:
+                    if "No speaker matched" not in str(e):
+                        raise
+                    print(e)
+                    if input("Use the main voice anyway? [y/N] ").strip().lower() != "y":
+                        continue
+                    preview = voice_add._prepare(person["id"], a.add, a.start, a.seconds, True)
+                print(f"Preview: {preview['source']['title']} at {preview['source']['snippet_start']:.1f}s; "
+                      f"match {preview['match'] if preview['match'] is not None else 'new voice'}")
+                print(f"Listen to: {voice_add.preview_audio(preview['token'], person['id'])}")
+                if input("Add this exact sample? [y/N] ").strip().lower() == "y":
+                    voice_add.add(preview["token"], person["id"])
+                    print("Sample added.")
+        else:
+            sample(handle, force=a.again)
 
 
 if __name__ == "__main__":

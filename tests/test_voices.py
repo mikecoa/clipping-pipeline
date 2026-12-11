@@ -81,18 +81,18 @@ class VoiceLibraryTests(unittest.TestCase):
 
     def test_samples_from_their_own_videos_are_kept(self):
         person = {"samples": [emb(1, 0)], "core_samples": 1}
-        for i in range(12):
+        for i in range(voices.MAX_SAMPLES + 5):
             voices.learn(person, emb(0, 1))
         self.assertEqual(len(person["samples"]), voices.MAX_SAMPLES)
         self.assertEqual(person["samples"][0], [1.0, 0.0])
 
     def test_sources_follow_trimming_and_removal_deletes_audio(self):
         person = {"id": "p1", "samples": [emb(1, 0)], "core_samples": 1}  # old library has no sources
-        for i in range(10):
+        for i in range(voices.MAX_SAMPLES + 2):
             voices.learn(person, emb(0, 1), {"title": f"sample {i}"})
         self.assertEqual(len(person["sources"]), voices.MAX_SAMPLES)
         self.assertIsNone(person["sources"][0])
-        self.assertEqual([s["title"] for s in person["sources"][1:]], [f"sample {i}" for i in range(3, 10)])
+        self.assertEqual([s["title"] for s in person["sources"][1:]], [f"sample {i}" for i in range(3, voices.MAX_SAMPLES + 2)])
         audio = self.root / "voices" / "samples" / "p1" / ("a" * 32 + ".m4a")
         audio.parent.mkdir(parents=True)
         audio.write_bytes(b"sample")
