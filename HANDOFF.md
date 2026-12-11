@@ -31,7 +31,9 @@ isolated temporary clips library.
   `{ids: [...]}` (or the old `{id}`); `/api/edits` lists a `sig` per edit.
   Existing entries were left for the user to clean up. Tests:
   `tests/test_saved_edits.py`. Codex hit its usage limit on this task, so
-  Claude did it.
+  Claude did it. Review follow-up (uncommitted): select mode now exits when
+  fewer than 2 edits remain (the toolbar with Done hides then), and the
+  one-duplicate confirm reads "repeats". Browser-checked with TEMP entries only.
 - **Add voice samples (2026-12-11):** The Samples dialog prepares a timed
   YouTube portion in a background job, selects the best matching speaker,
   plays the exact excerpt for confirmation, and appends it to the person's

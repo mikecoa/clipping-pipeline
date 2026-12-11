@@ -3308,6 +3308,7 @@ function editsTools(edits) {
   const bar = $("#editsTools");
   bar.innerHTML = "";
   bar.hidden = edits.length < 2;
+  if (bar.hidden) editsSelecting = false;  // no Done button without the bar: leave select mode
   [...editsPicked].forEach((id) => { if (!edits.some((e) => e.id === id)) editsPicked.delete(id); });
   const btn = (text, cls, fn) => {
     const b = Object.assign(document.createElement("button"), { type: "button", className: cls, textContent: text });
@@ -3332,7 +3333,7 @@ function editsTools(edits) {
   const seen = new Set();
   const dupes = edits.filter((e) => e.sig && (seen.has(e.sig) || !seen.add(e.sig))).map((e) => e.id);
   if (dupes.length) btn(`Delete duplicates (${dupes.length})`, "ghost danger",
-    () => deleteEdits(dupes, `Delete ${plural(dupes.length)} that repeat a newer one?`));
+    () => deleteEdits(dupes, `Delete ${plural(dupes.length)} that repeat${dupes.length === 1 ? "s" : ""} a newer one?`));
   const autos = edits.filter((e) => e.auto).map((e) => e.id);
   if (autos.length) btn(`Delete all "Used for clips" (${autos.length})`, "ghost danger",
     () => deleteEdits(autos, `Delete ${plural(autos.length)} saved when clips were made?`));
