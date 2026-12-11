@@ -986,12 +986,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/config":
             from .captions import TITLE_BACKGROUNDS, TITLE_DESIGNS, TITLE_FONTS
+            from .translate import translation_model
             self._json({"server_version": SERVER_VERSION, "auto_telegram": False,
                         "caption_speakers": env("CAPTION_SPEAKERS", "streamer") if env("CAPTIONS", "1") == "1"
                                             else "none",
                         "ai_titles": env("CLIP_TITLES", "") == "ollama",
                         "engine": asr_engine(), "engines": asr_engines(),
                         "caption_lang": caption_language(), "caption_langs": caption_languages(),
+                        "translate_model": translation_model(),
+                        "translate_model_override": env("TRANSLATE_MODEL") or "",
                         "layout": env("LAYOUT", "split"), "layouts": clip_layouts(),
                         "transcribe_lang": env("TRANSCRIBE_LANG") or "", "game_lang": env("GAME_LANG") or "",
                         "title_font": env("TITLE_FONT", "impact"),
@@ -1658,6 +1661,9 @@ class Handler(BaseHTTPRequestHandler):
             settings["SPOKEN_LANG"] = req["spoken_lang"]
         if req.get("caption_lang") == "source" or req.get("caption_lang") in LANGUAGES:
             settings["CAPTION_LANG"] = req["caption_lang"]
+        model = req.get("translate_model")
+        if isinstance(model, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,100}", model.strip()):
+            settings["TRANSLATE_MODEL"] = model.strip()
         from .asr import ENGINES
         if req.get("engine") in ENGINES:
             settings["TRANSCRIBE_ENGINE"] = req["engine"]

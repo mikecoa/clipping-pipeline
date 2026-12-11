@@ -275,9 +275,10 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
             video_people = prepare_video(video_dir, manifest)
             here = [p for p in _voices.load_people() if p["id"] in video_people]
             voice_of = speakers.voice_test(video_dir, here)
-    from .translate import target as caption_lang
+    from .translate import target as caption_lang, translation_model
     # what the captions look like: a clip made with other settings is made again
     look = {"caption_lang": caption_lang() if captions_on else "",
+            "translate_model": translation_model() if captions_on and caption_lang() else "",
             "voice_colors": f"people-{speakers_mode}" if speakers_mode in ("voices", "colors") and captions_on
             else ""}
 
@@ -317,6 +318,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
                and (c.get("caption_speakers", "all") == speakers_mode or not captions_on)
                and c.get("transcriber", "whisper") == transcriber
                and c.get("caption_lang", "") == look["caption_lang"]
+               and c.get("translate_model", "") == look["translate_model"]
                and c.get("voice_colors", "") == look["voice_colors"]
                and c.get("layout", "split") == layout
                and same_title(c)]

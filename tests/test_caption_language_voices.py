@@ -2,7 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from pipeline import captions, translate
 from pipeline.captions import Word
@@ -47,6 +47,29 @@ class TranslateTests(unittest.TestCase):
         with patch.object(translate, "env", return_value="source"):
             self.assertEqual(translate.target(), "")
             self.assertIs(translate.translate_words(words, log=lambda *_: None), words)
+
+    def test_translation_model_precedence_and_model_scoped_cache(self):
+        values = {"OLLAMA_MODEL": "gemma4:12b", "TRANSLATE_MODEL": "gemma4:26b"}
+        def setting(key, default=None):
+            return values.get(key, default)
+        reply = Mock(side_effect=lambda lines, lang, title, who, model: [model] * len(lines))
+        words = [Word("こんにちは。", 0, 1)]
+        with tempfile.TemporaryDirectory() as d, patch.object(translate, "WORK", Path(d)), \
+             patch.object(translate, "env", side_effect=setting), patch.object(translate, "_ollama", reply):
+            self.assertEqual(translate.translation_model(), "gemma4:26b")
+            first = translate.translate_words(words, "en", log=lambda *_: None)
+            self.assertEqual(first[0].text, "gemma4:26b")
+            translate.translate_words(words, "en", log=lambda *_: None)
+            self.assertEqual(reply.call_count, 1)
+            values["TRANSLATE_MODEL"] = "qwen3.6:35b-a3b"
+            second = translate.translate_words(words, "en", log=lambda *_: None)
+            self.assertEqual(second[0].text, "qwen3.6:35b-a3b")
+            self.assertEqual(reply.call_count, 2)
+            self.assertEqual(len(list((Path(d) / "_translate").glob("*.json"))), 2)
+            values["TRANSLATE_MODEL"] = ""
+            self.assertEqual(translate.translation_model(), "gemma4:12b")
+            values["OLLAMA_MODEL"] = ""
+            self.assertEqual(translate.translation_model(), "gemma4:12b")
 
 
 class VoiceColorTests(unittest.TestCase):

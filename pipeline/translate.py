@@ -47,6 +47,13 @@ def target() -> str:
     return "" if lang in ("", "source", "original") else lang
 
 
+def translation_model() -> str:
+    """Caption model; other Ollama tasks keep using OLLAMA_MODEL."""
+    return ((env("TRANSLATE_MODEL") or "").strip()
+            or (env("OLLAMA_MODEL") or "").strip()
+            or "gemma4:12b")
+
+
 def _fragment(run: list) -> bool:
     """A few Japanese/Chinese characters: part of a word, not a line of its own."""
     from .captions import is_cjk, join_words
@@ -141,9 +148,10 @@ def spread(group: list, text: str) -> list:
     return out
 
 
-def _ollama(lines: list[str], lang: str, title: str = "", who: list[str] | None = None) -> list[str]:
+def _ollama(lines: list[str], lang: str, title: str = "", who: list[str] | None = None,
+            model: str | None = None) -> list[str]:
     base = env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    model = env("OLLAMA_MODEL", "gemma4:12b")
+    model = model or translation_model()
     body = {"model": model, "stream": False, "think": False, "format": "json", "keep_alive": 0,
             "options": {"temperature": 0.2},
             "messages": [{"role": "system", "content": SYSTEM.format(lang=lang)},
@@ -190,7 +198,8 @@ def translate_words(words: list, lang: str | None = None, log=print, title: str 
     letters: dict = {}
     who = [names.get(getattr(g[0], "voice", None)) or
            f"Person {letters.setdefault(getattr(g[0], 'voice', None), chr(65 + len(letters)))}" for g in groups]
-    key = hashlib.sha1(json.dumps([lang, lines, title, who, SYSTEM], ensure_ascii=False)
+    model = translation_model()
+    key = hashlib.sha1(json.dumps([lang, lines, title, who, SYSTEM, model], ensure_ascii=False)
                        .encode("utf-8")).hexdigest()[:20]
     cache = WORK / "_translate" / f"{key}.json"
     try:
@@ -199,7 +208,7 @@ def translate_words(words: list, lang: str | None = None, log=print, title: str 
         done = None
     if not done:
         try:
-            done = _ollama(lines, name, title, who)
+            done = _ollama(lines, name, title, who, model=model)
         except Exception as e:  # noqa: BLE001  Ollama off, model missing, bad reply
             log(f"[captions] couldn't translate the captions to {name} ({e}); keeping them as spoken")
             return words
