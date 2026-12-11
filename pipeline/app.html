@@ -249,6 +249,10 @@
   .edit-info .hint { font-size: .8125rem; }
   .edit-rename { width: 100%; min-width: 0; min-height: 34px; }
   .edit-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+  .edits-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+  .edits-tools button { min-height: 34px; padding: 0 12px; font-size: .875rem; }
+  .edits-tools .select-all { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; margin-right: auto; }
+  .edits-tools button.danger:not(:disabled) { color: var(--bad); }
   .edits-list button { min-height: 34px; padding: 0 12px; font-size: .875rem; }
   .edits-list button.icon { width: 34px; padding: 0; }
   .card-head h2 { margin: 0; }
@@ -1549,6 +1553,7 @@
             <button type="button" id="editsClose" class="ghost icon" aria-label="Close saved edits"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
           </div>
           <p id="editsMsg" class="hint" aria-live="polite"></p>
+          <div id="editsTools" class="edits-tools" hidden></div>
           <ul id="editsList" class="edits-list"></ul>
         </div>
         <div class="pane" data-pane="ranges">
@@ -3197,8 +3202,15 @@ async function showEdits() {
   }
   list.innerHTML = "";
   if (!d.edits.length) list.innerHTML = '<li class="hint">No saved edits yet. Starting a clip job also saves the edit it used.</li>';
+  editsTools(d.edits);
   d.edits.forEach((e) => {
     const li = document.createElement("li");
+    if (editsSelecting) {
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: editsPicked.has(e.id) });
+      box.setAttribute("aria-label", `Select ${e.name}`);
+      box.onchange = () => { box.checked ? editsPicked.add(e.id) : editsPicked.delete(e.id); editsTools(d.edits); };
+      li.append(box);
+    }
     const info = document.createElement("div");
     info.className = "edit-info";
     info.append(Object.assign(document.createElement("strong"), { textContent: e.name }));
@@ -3268,9 +3280,62 @@ async function showEdits() {
       showEdits();
     };
     actions.append(load, rename, del);
+    if (editsSelecting) actions.hidden = true;
     li.append(info, actions);
     list.append(li);
   });
+}
+// Deleting many saved edits: a select mode, plus one-click clean-ups
+let editsSelecting = false;
+const editsPicked = new Set();
+async function deleteEdits(ids, title) {
+  if (!ids.length) return;
+  if (!await confirmBox(title, "Clips made with them stay.", "Delete")) return;
+  try {
+    const r = await fetch("/api/edits/delete", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }) });
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || "Couldn't delete those edits.");
+    $("#editsMsg").textContent = `Deleted ${d.deleted} saved edit${d.deleted === 1 ? "" : "s"}.`;
+  } catch (err) {
+    $("#editsMsg").textContent = err instanceof TypeError
+      ? "The app connection was lost. Start Clipping Studio.bat and try again." : err.message;
+  }
+  editsPicked.clear();
+  showEdits();
+}
+function editsTools(edits) {
+  const bar = $("#editsTools");
+  bar.innerHTML = "";
+  bar.hidden = edits.length < 2;
+  [...editsPicked].forEach((id) => { if (!edits.some((e) => e.id === id)) editsPicked.delete(id); });
+  const btn = (text, cls, fn) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: cls, textContent: text });
+    b.onclick = fn; bar.append(b); return b;
+  };
+  const plural = (n) => `${n} saved edit${n === 1 ? "" : "s"}`;
+  if (editsSelecting) {
+    const label = Object.assign(document.createElement("label"), { className: "select-all" });
+    const all = Object.assign(document.createElement("input"), { type: "checkbox" });
+    all.checked = editsPicked.size === edits.length;
+    all.indeterminate = editsPicked.size > 0 && !all.checked;
+    all.onchange = () => { edits.forEach((e) => all.checked ? editsPicked.add(e.id) : editsPicked.delete(e.id)); showEdits(); };
+    label.append(all, document.createTextNode("Select all"));
+    bar.append(label);
+    const n = editsPicked.size;
+    btn(`Delete selected (${n})`, "ghost danger", () => deleteEdits([...editsPicked], `Delete ${plural(n)}?`)).disabled = !n;
+    btn("Done", "ghost", () => { editsSelecting = false; editsPicked.clear(); showEdits(); });
+    return;
+  }
+  btn("Select", "ghost", () => { editsSelecting = true; showEdits(); });
+  // the newest of each video + ranges stays; older copies go
+  const seen = new Set();
+  const dupes = edits.filter((e) => e.sig && (seen.has(e.sig) || !seen.add(e.sig))).map((e) => e.id);
+  if (dupes.length) btn(`Delete duplicates (${dupes.length})`, "ghost danger",
+    () => deleteEdits(dupes, `Delete ${plural(dupes.length)} that repeat a newer one?`));
+  const autos = edits.filter((e) => e.auto).map((e) => e.id);
+  if (autos.length) btn(`Delete all "Used for clips" (${autos.length})`, "ghost danger",
+    () => deleteEdits(autos, `Delete ${plural(autos.length)} saved when clips were made?`));
 }
 function openEdits(focusName = false) {
   $("#editsPanel").hidden = false;
@@ -3282,6 +3347,7 @@ function openEdits(focusName = false) {
 }
 function closeEdits() {
   $("#editsPanel").hidden = true;
+  editsSelecting = false; editsPicked.clear();
   $("#openEdits").setAttribute("aria-expanded", "false");
 }
 $("#saveEdit").onclick = () => { $("#editName").value = editLabel(); openEdits(true); };

@@ -690,6 +690,8 @@ def save_edit(name: str, edit: dict, auto: bool = False) -> dict:
     edits = load_edits()
     item = {"id": f"{int(time.time() * 1000)}", "name": " ".join(str(name).split())[:100] or "Edit",
             "auto": auto, "saved": time.time(), "edit": edit}
+    if auto and _edit_video(edit):  # one "used for clips" entry per video: the latest replaces it
+        edits = [e for e in edits if not (e.get("auto") and _edit_video(e.get("edit")) == _edit_video(edit))]
     edits.insert(0, item)
     autos = [e for e in edits if e.get("auto")]
     drop = {e["id"] for e in autos[EDITS_KEEP_AUTO:]}
@@ -713,8 +715,34 @@ def rename_edit(edit_id: str, name: str) -> dict:
 
 
 def delete_edit(edit_id: str) -> None:
-    edits = [e for e in load_edits() if e.get("id") != edit_id]
-    _write_edits(edits)
+    delete_edits([edit_id])
+
+
+def delete_edits(ids) -> int:
+    """Delete several saved edits at once; returns how many were removed."""
+    if not isinstance(ids, list) or not all(isinstance(i, str) and re.fullmatch(r"[0-9A-Za-z_-]{1,40}", i) for i in ids):
+        raise ValueError("Those saved edits can't be deleted.")
+    gone = set(ids)
+    edits = load_edits()
+    keep = [e for e in edits if str(e.get("id")) not in gone]
+    if len(keep) != len(edits):
+        _write_edits(keep)
+    return len(edits) - len(keep)
+
+
+def _edit_video(edit) -> str:
+    """The video an edit is for (its id when the link has one), to tell edits of one video apart."""
+    edit = edit if isinstance(edit, dict) else {}
+    url = str(edit.get("url") or "").strip()
+    m = re.search(r"(?:v=|youtu\.be/|/live/|/shorts/)([\w-]{11})", url)
+    return m.group(1) if m else url
+
+
+def edit_signature(edit) -> str:
+    """Same video and same ranges: the same edit, whatever it's called."""
+    edit = edit if isinstance(edit, dict) else {}
+    return hashlib.sha1(json.dumps([_edit_video(edit), edit.get("ranges") or []], sort_keys=True,
+                                   ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
 _last_sync = 0.0
@@ -1094,7 +1122,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"edits": [{k: e.get(k) for k in ("id", "name", "auto", "saved")} |
                                   {"url": (e.get("edit") or {}).get("url", ""),
                                    "ranges": len((e.get("edit") or {}).get("ranges") or []),
-                                   "video": (e.get("edit") or {}).get("video", "")}
+                                   "video": (e.get("edit") or {}).get("video", ""),
+                                   "sig": edit_signature(e.get("edit"))}
                                   for e in load_edits()]})
         elif u.path == "/api/edits/get":
             e = next((e for e in load_edits() if e.get("id") == q.get("id", [""])[0]), None)
@@ -1227,8 +1256,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as e:
                 self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/edits/delete":
-            delete_edit(str(self._body().get("id") or ""))
-            self._json({"ok": True})
+            b = self._body()
+            try:
+                n = delete_edits(b["ids"] if "ids" in b else [str(b.get("id") or "")])
+                self._json({"ok": True, "deleted": n})
+            except (ValueError, OSError) as e:
+                self._json({"error": str(e)[:200]}, 400)
         elif u.path == "/api/analytics/link":
             from .channel_analytics import link
             try:

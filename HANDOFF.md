@@ -23,14 +23,22 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Saved edits clean-up (2026-12-11):** an automatic "Used for clips" save now
+  replaces that video's previous auto entry (one per video; named saves stay).
+  The Saved edits panel has Select (checkboxes, Select all, Delete selected),
+  Delete duplicates (same video + ranges, newest kept) and Delete all "Used for
+  clips", all through the app's confirm box. `POST /api/edits/delete` takes
+  `{ids: [...]}` (or the old `{id}`); `/api/edits` lists a `sig` per edit.
+  Existing entries were left for the user to clean up. Tests:
+  `tests/test_saved_edits.py`. Codex hit its usage limit on this task, so
+  Claude did it.
 - **Add voice samples (2026-12-11):** The Samples dialog prepares a timed
   YouTube portion in a background job, selects the best matching speaker,
   plays the exact excerpt for confirmation, and appends it to the person's
   voice. Weak matches require an explicit main-voice override. A channel action
   samples two more unsampled videos. CLI has `--add` and `--more`; the library
-  cap is 20, with user additions protected from automatic trimming. The
-  uncommitted implementation is in `voice_add.py`, `voices.py`, `enroll.py`,
-  `app.py`, and `app.html`. The full 88-test suite passes. A real API add to
+  cap is 20, with user additions protected from automatic trimming. Committed
+  in ddf8324 (`voice_add.py`, `voices.py`, `enroll.py`, `app.py`, `app.html`). A real API add to
   Suisei used `tOzGNGGu06w` at 10:00 for 45 seconds: preview match 0.82,
   saved profile match 0.90. Samples shows Play and the timestamped link.
   Dialog screenshot: `%USERPROFILE%/.t3/userdata/browser-artifacts/browser-screenshot-localhost-mxiw8ixo-291c2387.png`.
@@ -289,7 +297,7 @@ isolated temporary clips library.
   unsampled channel additions, token expiry, a 20-sample cap that protects
   manually added sources, and CLI commands. `tests/test_voice_add.py` and
   updated `tests/test_voices.py` cover selection, refusal, trimming, alignment,
-  and expiry. No commit or push was made.
+  and expiry. Committed in ddf8324.
 
 - Caption translation retries and validation, short-window ASR gap recovery,
   onset snapping, and `CAPTION_LEAD` are in `pipeline/translate.py`,
