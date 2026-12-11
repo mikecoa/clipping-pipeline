@@ -23,6 +23,30 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Caption translation model choice (2026-12-11):** Caption translation can use
+  `TRANSLATE_MODEL` separately from `OLLAMA_MODEL`; the Clip a video job can override
+  it in More caption options. That field is hidden for source-language captions.
+  Translation caches and clip reuse include the model. A 50-second Japanese collab
+  sample favored the existing `gemma4:12b` default for accuracy and reliability;
+  the larger models were slower on cold runs and sometimes invented meaning or
+  returned an invalid line count. The two unused candidates were removed locally.
+- **More title designs (2026-12-11):** Six added `TITLE_DESIGN` values: meme,
+  marker, duotone, news, comic, glow. `captions.title_dialogue` uses the same
+  safe layout title areas, gives the new styles larger headline sizing, wraps
+  them to at most three lines, uses a CJK title font when needed, and keeps
+  headline/pills/plain valid. The Design dropdown previews the revised looks.
+  Reviewed PNGs, CJK examples, and `contact_split.png` / `contact_landscape.png`
+  are in `%TEMP%/clipping-title-design-samples`. No real clip was published.
+- **Pick times only in the app (2026-12-11):** The Clip a video page opens
+  directly to Pick times and has no mode switch or other mode panels. Older
+  browser drafts and saved edits open in Pick times. The Most replayed and
+  Whole video processing modes remain available in the Python API and CLI.
+- **Clip options panel (2026-12-11):** Main choices are Format, Captions,
+  Caption language and AI titles. Spoken language, transcription and the
+  translation model are in a remembered "More caption options" disclosure;
+  Title style appears when AI titles are on, with Font and Background under
+  a remembered Customize button. Choices and saved edit values still use the
+  existing controls. Only `pipeline/app.html` changed for this UI work.
 - **Supabase live (2026-12-03):** Project `clipping-pipeline`
   (ref `vvhidtkabpblqzkkkofl`, Singapore, free plan) in the user's org.
   `supabase/schema.sql` applied. Auth Site URL `https://klipmoment.fyi`, redirect
@@ -230,6 +254,33 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Translation model comparison (2026-12-11): `gemma4:12b`, `gemma4:26b`, and
+  `qwen3.6:35b-a3b` took 9.3/17.4/39.1 s on the first 50-second clip pass and
+  8.6/32.1/17.5 s on a repeated pass. After explicitly preloading each model,
+  translation took 1.6/3.3/2.2 s; Qwen returned the wrong line count on that
+  warm run. The larger models did not show a clear quality gain. The app exposes
+  a per-job model setting; the cache and render manifest track the selected
+  model. README and `.env.example` explain the setting. All 73 unit tests pass.
+- Title designs (2026-12-11): Six ASS opening title treatments and matching
+  preview styles added in `pipeline/captions.py` and `pipeline/app.html`.
+  Enlarged all six after visual review; meme now uses all caps and a heavy
+  outline, marker uses offset angled swipes, duotone has a stronger outline,
+  news has a readable red tag, comic scales its card and tail, and glow has
+  a crisp white core with layered colored light. Preview styles follow these.
+  `tests/test_layouts.py` covers generated ASS for both frame shapes, long
+  Latin titles, and Japanese. Re-rendered and inspected each design in 9:16
+  and 16:9, plus meme/comic CJK examples; two contact sheets are in the temp
+  sample directory. All 73 unit tests pass.
+- Pick times UI (2026-12-11): Removed the three-mode switch, Most replayed
+  and Whole video panels, and their browser-side wiring. README now describes
+  Pick times as the app flow. Browser preview loaded QSPPyA1736U and accepted
+  0:07:10-0:07:40 without rendering; a remembered Whole video draft reopened
+  as Pick times. No console errors. All 72 unit tests passed. No Postiz post.
+- Clip options layout (2026-12-11): Captions and Caption language share a row
+  on wide screens, technical caption fields start collapsed, and the AI title
+  style is conditional. Browser checks at 1280 and 400 px covered disclosure
+  toggles, saved values after reload and no horizontal overflow. All 72 unit
+  tests passed. No server restart was needed; it served the edited HTML fresh.
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
 - Translation grammar (2026-12-11): `translate.sentences` no longer splits a CJK sentence on

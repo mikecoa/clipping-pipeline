@@ -114,9 +114,11 @@ Changing the model re-transcribes the next time a video is processed.
   without spaces, in `CAPTION_CJK_FONT` (default Yu Gothic UI Bold).
 - `CAPTION_LANG`: the captions' language, also **Caption language** in the app. Default `en`
   (English); `source` keeps the language as spoken. Other speech is translated sentence by
-  sentence by your local Ollama model (`OLLAMA_MODEL`), and the translated words are spread
+  sentence by your local Ollama model (`TRANSLATE_MODEL`, falling back to `OLLAMA_MODEL`), and the translated words are spread
   over each sentence's original timing so they still follow the speech. Translations are
-  cached in `work/_translate`; if Ollama isn't running, the captions stay as spoken.
+  cached by model in `work/_translate`; switching models retranslates and rerenders clips. If Ollama isn't
+  running, the captions stay as spoken. **Translation model** in the app can override
+  this for a clipping job; leave it blank to use the `.env` setting.
 - **Named voices** (`CAPTION_SPEAKERS=voices`, **Everyone, with each person's picture and
   color** in the app; or `colors`, **Everyone, a color for each voice (no pictures)**: one
   caption line colored by who's speaking). A clip where only one person talks gets the
@@ -167,6 +169,9 @@ Changing the model re-transcribes the next time a video is processed.
 - `CLIPPING_DIR`: where the library goes (default: your Desktop/Clipping; on
   Windows the real Desktop is found even when OneDrive has moved it).
 - `OLLAMA_MODEL`: the local model for titles and moment scoring (default `gemma4:12b`).
+- `TRANSLATE_MODEL`: optional model for caption translation only. Blank uses `OLLAMA_MODEL`
+  (normally `gemma4:12b`). Set a larger installed Ollama model here or in the app's
+  **Translation model** field if you prefer it for a particular clipping job.
 - `TELEGRAM_BUTTONS`: `1` (default) adds Posted / +1 day / Skip buttons to every clip the
   bot sends; `0` turns them off. See **Telegram buttons**.
 - `YOUTUBE_API_KEY`: optional, for public YouTube view counts under **Performance**.
@@ -185,20 +190,18 @@ The app has four tabs: **Clip a video**, **Find clips**, **Send clips** and **Pe
 
 ### Clip a video
 
-Paste a YouTube link, press **Load**, and choose what to clip:
+Paste a YouTube link and press **Load**. The app uses **Pick times**: exact start-end
+ranges, typed or marked with the timer button while the video plays. Each range becomes
+one clip. Drag or use the arrows to arrange them: a joined video plays them in that
+order ("Sort by time" puts them back in video order).
 
-- **Most replayed**: one clip from each of the top N "Most replayed" moments.
-- **Pick times**: exact start–end ranges, typed or marked with the timer button while the
-  video plays (each range is one clip as is). Drag or use the arrows to arrange them: the
-  joined video plays them in that order ("Sort by time" puts them back in video order).
-  The sparkle button on a range lets the AI pick the best sentence-bounded part of it;
-  off means the range is clipped exactly. Type a title under a range to show it over the
-  clip's first 3 seconds (`TITLE_SECONDS`) and name the clip with it; **Suggest** writes
-  3 title options with Ollama from YouTube's captions. Each range shows whether it starts
-  and ends on a sentence break, with a **Snap** button to move it there.
-- **Whole video**: the N best segments of the full video.
+The sparkle button on a range lets the AI pick the best sentence-bounded part of it;
+off means the range is clipped exactly. Type a title under a range to show it over the
+clip's first 3 seconds (`TITLE_SECONDS`) and name the clip with it; **Suggest** writes
+3 title options with Ollama from YouTube's captions. Each range shows whether it starts
+and ends on a sentence break, with a **Snap** button to move it there.
 
-Pick times also lists suggested moments, in collapsible panels (they start collapsed).
+The page also lists suggested moments in collapsible panels (they start collapsed).
 Every row has **▶** to play just that part in the player and **Add** to add it as a range:
 
 - **Recommended** (at the top, open): parts that two or more of the lists below agree
@@ -228,9 +231,15 @@ where the gameplay, the facecam and the captions go.
 `TRANSCRIBE_LANG` / `GAME_LANG`) isn't one the chosen model supports.
 
 Tick **Give each clip an AI title (Ollama)** to have a title written for every clip from
-its transcript while it's made, in any mode; ranges with a title you typed keep yours.
+its transcript while it's made; ranges with a title you typed keep yours.
 `CLIP_TITLES=ollama` in `.env` ticks it by default. If Ollama isn't running, clips are made
 without a title.
+
+**Title style** offers headline, rounded lines, plain text, meme outline, marker swipe,
+two-tone lines, breaking-news banner, comic bubble, and neon glow. The thumbnail shows
+the selected look; **Customize** changes its font and background where applicable.
+Titles appear at the start of the clip, wrap to at most three lines, and use the
+layout's safe title area in vertical and landscape formats.
 
 Tick **Also join the clips into one video** to get one more file of all the clips back to
 back with a short fade between them (or straight cuts). The video's title is shown over
