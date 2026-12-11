@@ -23,6 +23,13 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Review learned voice sources (2026-12-11):** Voices cards now open a sample
+  dialog with short playback, source title/clip name, timestamped YouTube link,
+  match score and Remove. `people.json` keeps source records aligned with voice
+  prints; excerpts live under `voices/samples/<person id>/`. Older prints remain
+  readable with an unknown-source note. Miko, Suisei and Fubuki were relearned
+  locally with source records and snippets; Miko retains three older unknown
+  prints, one of which is flagged low (0.75). The local app server was restarted.
 - **Caption translation model choice (2026-12-11):** Caption translation can use
   `TRANSLATE_MODEL` separately from `OLLAMA_MODEL`; the Clip a video job can override
   it in More caption options. That field is hidden for source-language captions.
@@ -254,6 +261,12 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Voice source review (2026-12-11): Added source-aligned sample storage and
+  snippet cleanup in `voices.py`, enrollment provenance and excerpts in
+  `enroll.py`, voice sample API routes in `app.py`, and the Voices sample dialog
+  in `app.html`. `tests/test_voices.py` covers trimming, removal cleanup and
+  invalid audio API paths. Browser preview played a Miko excerpt and checked
+  its YouTube link. No real clips were published. Changes remain uncommitted.
 - Translation model comparison (2026-12-11): `gemma4:12b`, `gemma4:26b`, and
   `qwen3.6:35b-a3b` took 9.3/17.4/39.1 s on the first 50-second clip pass and
   8.6/32.1/17.5 s on a repeated pass. After explicitly preloading each model,

@@ -1206,6 +1206,14 @@
   .person .meta { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .person .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .person .acts button { min-height: 32px; font-size: .8125rem; }
+  .sample-modal { width: min(700px, 100%); max-height: min(80vh, 780px); overflow: auto; }
+  .sample-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .sample-list { display: grid; gap: 9px; margin-top: 14px; }
+  .sample-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 7px; }
+  .sample-item .sample-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .sample-item .sample-title { font-weight: 600; overflow-wrap: anywhere; }
+  .sample-item .sample-match { color: var(--muted); font-size: .8125rem; }
+  .sample-item .sample-match.outlier { color: var(--danger, #d25939); font-weight: 700; }
   .person .vc-dot { cursor: pointer; }
   .pfp { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid var(--line); }
   .person .handle { color: var(--muted); font-size: .75rem; white-space: nowrap; }
@@ -6798,6 +6806,10 @@ function renderPeople() {
     meta.textContent = [p.handle, p.sampled ? `learned from ${p.sampled} stream${p.sampled === 1 ? "" : "s"}` : "named from a clip",
       `${p.samples} sample${p.samples === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
     const acts = Object.assign(document.createElement("div"), { className: "acts" });
+    const samples = Object.assign(document.createElement("button"), { type: "button", className: "ghost",
+      textContent: `Samples (${p.samples})` });
+    samples.onclick = () => openVoiceSamples(p.id);
+    acts.append(samples);
     if (p.handle) {
       const again = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Learn again" });
       again.onclick = async () => {
@@ -6817,6 +6829,90 @@ function renderPeople() {
     row.append(face, name, meta, acts);
     list.append(row);
   });
+}
+
+async function openVoiceSamples(pid) {
+  const person = peopleState.people.find((p) => p.id === pid);
+  if (!person) return;
+  const back = Object.assign(document.createElement("div"), { className: "modal-back" });
+  const box = Object.assign(document.createElement("div"), { className: "modal sample-modal", role: "dialog",
+    ariaModal: "true", ariaLabel: `${person.name} voice samples` });
+  const head = Object.assign(document.createElement("div"), { className: "sample-modal-head" });
+  head.append(Object.assign(document.createElement("h3"), { textContent: `${person.name} · voice samples` }));
+  const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Close" });
+  const done = () => { box.querySelectorAll("audio").forEach((a) => a.pause()); dismissModal(back);
+    document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape" && document.body.lastElementChild === back) done(); };
+  close.onclick = done;
+  back.onclick = (e) => { if (e.target === back) done(); };
+  head.append(close);
+  const list = Object.assign(document.createElement("div"), { className: "sample-list" });
+  box.append(head, list);
+  back.append(box);
+  document.addEventListener("keydown", key);
+  showModal(back);
+  close.focus();
+  async function refresh() {
+    list.textContent = "Loading samples…";
+    try {
+      const r = await fetch(`/api/voices/samples?id=${encodeURIComponent(pid)}`);
+      if (!r.ok) throw new Error("Could not load these samples.");
+      const data = await r.json();
+      list.replaceChildren();
+      if (!data.samples.length) list.textContent = "No samples saved. Learn this voice again to add some.";
+      for (const s of data.samples) {
+        const row = Object.assign(document.createElement("div"), { className: "sample-item" });
+        const source = s.source || {};
+        const title = Object.assign(document.createElement("div"), { className: "sample-title",
+          textContent: source.title || "Source unknown — Learn again to record sources" });
+        row.append(title);
+        if (source.kind === "youtube" && Array.isArray(source.ranges) && source.ranges.length) {
+          const first = source.ranges[0];
+          row.append(Object.assign(document.createElement("small"), { className: "hint",
+            textContent: `Used speech at ${fmt(first[0])}${source.ranges.length > 1 ? ` · ${source.ranges.length} turns` : ""}` }));
+        } else if (source.kind === "clip" && Array.isArray(source.range)) {
+          row.append(Object.assign(document.createElement("small"), { className: "hint",
+            textContent: `Clip ${fmt(source.range[0])}–${fmt(source.range[1])}` }));
+        }
+        const actions = Object.assign(document.createElement("div"), { className: "sample-actions" });
+        if (s.audio) {
+          const audio = Object.assign(document.createElement("audio"), {
+            src: `/api/voices/sample-audio?id=${encodeURIComponent(pid)}&n=${s.n}`, preload: "none" });
+          const play = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "▶ Play" });
+          play.onclick = () => { if (audio.paused) { box.querySelectorAll("audio").forEach((a) => { if (a !== audio) a.pause(); });
+            audio.play().catch(() => { play.textContent = "Audio unavailable"; }); } else audio.pause(); };
+          audio.onplay = () => { play.textContent = "■ Pause"; };
+          audio.onpause = audio.onended = () => { play.textContent = "▶ Play"; };
+          actions.append(play, audio);
+        }
+        if (source.kind === "youtube" && /^[A-Za-z0-9_-]{11}$/.test(source.video_id || "")) {
+          const at = Math.floor(source.snippet_start ?? source.ranges?.[0]?.[0] ?? source.start ?? 0);
+          const link = Object.assign(document.createElement("a"), { textContent: `Open on YouTube at ${fmt(at)}`,
+            href: `https://www.youtube.com/watch?v=${source.video_id}&t=${at}s`, target: "_blank", rel: "noopener noreferrer" });
+          actions.append(link);
+        }
+        actions.append(Object.assign(document.createElement("span"), { className: `sample-match${s.outlier ? " outlier" : ""}`,
+          textContent: `match ${s.match.toFixed(2)}${s.outlier ? " · check this sample" : ""}` }));
+        const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Remove" });
+        remove.onclick = async () => {
+          if (!await confirmBox("Remove voice sample?", `Remove this sample from ${person.name}'s voice profile?`, "Remove")) return;
+          remove.disabled = true;
+          try {
+            const r = await fetch("/api/voices/samples/remove", { method: "POST", body: JSON.stringify({ id: pid, n: s.n }) });
+            const d = await r.json();
+            if (d.error) throw new Error(d.error);
+            peopleState.people = d.people;
+            renderPeople();
+            refresh();
+          } catch (e) { remove.disabled = false; remove.textContent = e.message; }
+        };
+        actions.append(remove);
+        row.append(actions);
+        list.append(row);
+      }
+    } catch (e) { list.textContent = e.message; }
+  }
+  refresh();
 }
 
 // --- who's speaking in a finished clip: say who each voice is ------------------------

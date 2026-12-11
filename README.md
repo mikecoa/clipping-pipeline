@@ -133,6 +133,13 @@ Changing the model re-transcribes the next time a video is processed.
   theirs; collab stretches are left out so they don't blur the voice-print (`pipeline/enroll.py`, audio kept in `work/_voices`). A handle with no clear voice
   is tried again after `ENROLL_RETRY_DAYS` (30). Learn anyone by hand on the app's **Voices** page
   (which also lists, renames, recolors, re-learns and forgets people) or `python -m pipeline.enroll @Handle`.
+  To check what was learned, open **Samples (N)** on a person card. Each sample shows its
+  source video or clip, a short playable speech excerpt, a YouTube link at the excerpt's
+  timestamp where available, and its similarity to the person's combined voice profile.
+  A low match is marked for review; **Remove** excludes that sample and recalculates the
+  profile. New samples keep source records in `people.json` and audio excerpts under
+  `voices/samples/`; forgetting a person removes their excerpts. Older samples without
+  source records say “Source unknown”; **Learn again** records sources for new samples.
   Each speaking turn in a clip is matched to the video's people by its own voice-print
   (`VOICE_TURN_MATCH` 0.45, `VOICE_TURN_MARGIN` 0.1 ahead of the next person), so two people
   the speaker detection lumped together are still told apart; the rest go by speaker

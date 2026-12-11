@@ -1,11 +1,16 @@
 """Named voices: library, matching, corrections, sampling, caption rows (no models, no rendering)."""
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import urlopen
+from http.server import ThreadingHTTPServer
 
 from pipeline import enroll, voices
+from pipeline.app import Handler
 from pipeline.captions import Word, build_voice_rows, smooth_voices
 
 
@@ -80,6 +85,45 @@ class VoiceLibraryTests(unittest.TestCase):
             voices.learn(person, emb(0, 1))
         self.assertEqual(len(person["samples"]), voices.MAX_SAMPLES)
         self.assertEqual(person["samples"][0], [1.0, 0.0])
+
+    def test_sources_follow_trimming_and_removal_deletes_audio(self):
+        person = {"id": "p1", "samples": [emb(1, 0)], "core_samples": 1}  # old library has no sources
+        for i in range(10):
+            voices.learn(person, emb(0, 1), {"title": f"sample {i}"})
+        self.assertEqual(len(person["sources"]), voices.MAX_SAMPLES)
+        self.assertIsNone(person["sources"][0])
+        self.assertEqual([s["title"] for s in person["sources"][1:]], [f"sample {i}" for i in range(3, 10)])
+        audio = self.root / "voices" / "samples" / "p1" / ("a" * 32 + ".m4a")
+        audio.parent.mkdir(parents=True)
+        audio.write_bytes(b"sample")
+        person["sources"][2]["audio"] = audio.name
+        voices.remove_sample(person, 2)
+        self.assertFalse(audio.exists())
+        self.assertEqual(person["sources"][1]["title"], "sample 3")
+        self.assertEqual(person["core_samples"], 1)
+
+    def test_audio_api_rejects_invalid_person_and_index_paths(self):
+        person = voices.new_person([], "Test")
+        voices.learn(person, emb(1, 0), {"audio": "b" * 32 + ".m4a"})
+        voices.save_people([person])
+        audio = self.root / "voices" / "samples" / person["id"] / ("b" * 32 + ".m4a")
+        audio.parent.mkdir(parents=True)
+        audio.write_bytes(b"sample audio")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}/api/voices/sample-audio"
+        try:
+            with urlopen(f"{base}?id=p1&n=0") as response:
+                self.assertEqual(response.read(), b"sample audio")
+            for query in ("id=..%2Fp1&n=0", "id=p1&n=..%2F0", "id=p1&n=-1", "id=p1&n=1"):
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(f"{base}?{query}")
+                self.assertEqual(error.exception.code, 404)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
 
     def test_summary_keeps_each_voices_longest_stretch(self):
         words = [Word("a", 0, .5, voice="v:A"), Word("b", .5, 1.0, voice="v:A"),

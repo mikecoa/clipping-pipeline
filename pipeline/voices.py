@@ -22,8 +22,11 @@ and teaches that person the voice.
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -152,15 +155,111 @@ def find_person(people: list[dict], handle: str = "", channel_id: str = "", chan
     return None
 
 
-def learn(person: dict, embedding) -> None:
-    """Add a voice-print sample (oldest dropped past MAX_SAMPLES; the samples taken
-    from their own videos are kept)."""
+def _sources(person: dict) -> list:
+    """Pad older libraries, which have embeddings but no source records."""
+    samples = person.setdefault("samples", [])
+    sources = person.setdefault("sources", [])
+    person["sources"] = (sources[:len(samples)] + [None] * len(samples))[:len(samples)]
+    return person["sources"]
+
+
+def _snippet_path(person: dict, source: dict | None) -> Path | None:
+    name = source.get("audio") if isinstance(source, dict) else None
+    if not re.fullmatch(r"[0-9a-f]{32}\.m4a", str(name or "")):
+        return None
+    if not re.fullmatch(r"p[0-9]+", str(person.get("id", ""))):
+        return None
+    return voices_dir() / "samples" / person["id"] / name
+
+
+def _clean_snippets(person: dict, old_sources: list, new_sources: list) -> None:
+    kept = {s.get("audio") for s in new_sources if isinstance(s, dict)}
+    for source in old_sources:
+        path = _snippet_path(person, source)
+        if path and path.name not in kept:
+            path.unlink(missing_ok=True)
+
+
+def save_snippet(person: dict, source: dict, media: Path, start: float, end: float) -> dict:
+    """Keep at most ten seconds of the speech used for this embedding."""
+    from .captions import find_ffmpeg
+    source = dict(source)
+    if not media.is_file() or end <= start:
+        return source
+    name = f"{uuid.uuid4().hex}.m4a"
+    path = _snippet_path(person, {"audio": name})
+    if path is None:
+        return source
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run([find_ffmpeg(), "-v", "error", "-y", "-ss", str(max(0, start)),
+                        "-t", str(min(10.0, end - start)), "-i", str(media), "-vn",
+                        "-c:a", "aac", "-b:a", "64k", str(path)], check=True)
+        source["audio"] = name
+    except (OSError, subprocess.CalledProcessError):
+        path.unlink(missing_ok=True)
+    return source
+
+
+def set_samples(person: dict, samples: list, sources: list, core_samples: int) -> None:
+    old_sources = _sources(person)[:]
+    pairs = list(zip(samples, (sources + [None] * len(samples))[:len(samples)]))
+    core = min(max(0, core_samples), MAX_SAMPLES, len(pairs))
+    if len(pairs) > MAX_SAMPLES:
+        room = MAX_SAMPLES - core
+        pairs = pairs[:core] + (pairs[core:][-room:] if room else [])
+    person["samples"] = [sample for sample, _ in pairs]
+    person["sources"] = [source for _, source in pairs]
+    person["core_samples"] = min(core, len(pairs))
+    _clean_snippets(person, old_sources + sources, person["sources"])
+
+
+def learn(person: dict, embedding, source: dict | None = None) -> None:
+    """Add a voice-print; keep source records aligned when older samples drop."""
     if embedding is None:
         return
-    person.setdefault("samples", []).append(_unit(embedding).round(5).tolist())
-    keep = int(person.get("core_samples", 0))
-    if len(person["samples"]) > MAX_SAMPLES:
-        person["samples"] = person["samples"][:keep] + person["samples"][keep:][-(MAX_SAMPLES - keep):]
+    sources = _sources(person)[:]
+    samples = person["samples"][:] + [_unit(embedding).round(5).tolist()]
+    set_samples(person, samples, sources + [source], int(person.get("core_samples", 0)))
+
+
+def remove_sample(person: dict, index: int) -> None:
+    sources = _sources(person)[:]
+    if not 0 <= index < len(person["samples"]):
+        raise ValueError("Unknown voice sample.")
+    samples = person["samples"][:]
+    samples.pop(index)
+    sources.pop(index)
+    core = int(person.get("core_samples", 0)) - (index < int(person.get("core_samples", 0)))
+    set_samples(person, samples, sources, core)
+
+
+def forget_samples(person: dict) -> None:
+    folder = voices_dir() / "samples" / str(person.get("id", ""))
+    if re.fullmatch(r"p[0-9]+", str(person.get("id", ""))) and folder.is_dir():
+        shutil.rmtree(folder)
+
+
+def sample_details(person: dict) -> list[dict]:
+    sources = _sources(person)
+    out = []
+    scores = [score(sample, person) for sample in person["samples"]]
+    for i, source in enumerate(sources):
+        source = source if isinstance(source, dict) else {}
+        entry = {"n": i, "source": {k: v for k, v in source.items() if k != "audio"},
+                 "audio": bool((path := _snippet_path(person, source)) and path.is_file()),
+                 "match": round(scores[i], 2)}
+        entry["outlier"] = len(scores) > 1 and scores[i] < max(scores) - .15
+        out.append(entry)
+    return out
+
+
+def sample_audio_file(person: dict, index: int) -> Path | None:
+    sources = _sources(person)
+    if not isinstance(index, int) or not 0 <= index < len(sources):
+        return None
+    path = _snippet_path(person, sources[index])
+    return path if path and path.is_file() else None
 
 
 def profile(person: dict) -> np.ndarray:
@@ -375,7 +474,13 @@ def assign(final: Path, key: str, to) -> dict:
             person = next((p for p in people if p["id"] == to), None)
             if person is None:
                 raise ValueError("Unknown person.")
-        learn(person, data["voices"][key].get("embedding"))
+        voice = data["voices"][key]
+        span = voice.get("sample") or [0, 0]
+        source = {"kind": "clip", "title": final.name, "clip_file": str(final),
+                  "range": [round(float(span[0]), 2), round(float(span[1]), 2)]}
+        if voice.get("embedding") is not None:
+            source = save_snippet(person, source, final, float(span[0]), float(span[1]))
+            learn(person, voice["embedding"], source)
         overrides[key] = person["id"]
         save_people(people)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

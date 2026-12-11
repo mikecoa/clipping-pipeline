@@ -83,7 +83,8 @@ def _channel(handle: str) -> dict:
                           None)
             out = {"channel": info.get("channel") or info.get("uploader") or "",
                    "channel_id": info.get("channel_id") or "", "avatar_url": avatar, "entries": []}
-        out["entries"] += [{"id": e["id"], "duration": e.get("duration") or 0} for e in entries]
+        out["entries"] += [{"id": e["id"], "title": e.get("title") or e["id"],
+                            "duration": e.get("duration") or 0} for e in entries]
         if sum(1 for e in out["entries"] if e["duration"] >= 900) >= 3:
             break
     return out
@@ -136,22 +137,34 @@ def main_voice(d: dict) -> list | None:
     return voices._unit(emb) if emb and np.all(np.isfinite(emb)) else None
 
 
-def recurring_voice(portions: list[tuple[str, dict]], threshold: float) -> tuple[list, str] | None:
+def recurring_voice(portions: list[tuple[str, dict]], threshold: float,
+                    with_indices: bool = False) -> tuple | None:
     """The voice that does most of the talking in the most of their videos (each
     portion is (video id, speaker detection)): its voice-prints, one per portion,
     and how it was found; None if no voice clearly recurs. Collab partners and
     game voices change from video to video; the streamer doesn't."""
-    cands = [(vid, v) for vid, d in portions if (v := main_voice(d)) is not None]
+    cands = [(i, vid, v) for i, (vid, d) in enumerate(portions) if (v := main_voice(d)) is not None]
     best, best_n = [], 0
-    for vid, v in cands:
-        same = [(o_vid, o) for o_vid, o in cands if float(v @ o) >= threshold]
-        n = len({o_vid for o_vid, _ in same})
+    for _, vid, v in cands:
+        same = [(i, o_vid, o) for i, o_vid, o in cands if float(v @ o) >= threshold]
+        n = len({o_vid for _, o_vid, _ in same})
         if n > best_n or (n == best_n and len(same) > len(best)):
             best, best_n = same, n
     videos = {vid for vid, _ in portions}
     if not best or (best_n < 2 and not (len(videos) == 1 and len(best) >= 2)):
         return None
-    return [o for _, o in best], f"in {best_n} of {len(videos)} of their videos ({len(best)} solo stretches)"
+    result = ([o for _, _, o in best],
+              f"in {best_n} of {len(videos)} of their videos ({len(best)} solo stretches)")
+    return (*result, [i for i, _, _ in best]) if with_indices else result
+
+
+def _used_turns(d: dict) -> list[list[float]]:
+    """The same speaker turns that contribute to main_voice's embedding."""
+    if not d.get("talk"):
+        return []
+    spk = max(d["talk"], key=d["talk"].get)
+    return [[round(float(t[0]), 3), round(float(t[1]), 3)] for t in d["turns"]
+            if t[2] == spk and t[3] and t[1] - t[0] >= 1.0 and np.all(np.isfinite(t[3]))]
 
 
 def _save_avatar(url: str, person: dict) -> None:
@@ -204,9 +217,10 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
             for e in picks for frac in (.3, .6)]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(8) as pool:
-        got = list(pool.map(lambda j: (j[0], _audio(j[0], j[1], seconds, j[2])), jobs))
-    portions, used = [], []
-    for vid, audio in got:
+        got = list(pool.map(lambda j: (j[0], j[1], _audio(j[0], j[1], seconds, j[2])), jobs))
+    portions, portion_meta, used = [], [], []
+    titles = {e["id"]: e.get("title") or e["id"] for e in picks}
+    for vid, start, audio in got:
         if not audio:
             continue
         cache = audio.with_suffix(".speakers.json")
@@ -216,12 +230,13 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
             d = diarize_file(audio, audio.with_suffix(".wav"))
             cache.write_text(json.dumps(d), encoding="utf-8")
         portions.append((vid, d))
+        portion_meta.append((start, audio))
         if vid not in used:
             used.append(vid)
-    found = recurring_voice(portions, voices._threshold()) if portions else None
+    found = recurring_voice(portions, voices._threshold(), with_indices=True) if portions else None
     if not found:
         return _skip(lib, handle, person, "no voice that's clearly theirs in their latest videos")
-    prints, how = found
+    prints, how, indices = found
     if not person:  # a person you named from a clip before, with this voice
         loose = [p for p in people if not p.get("handle") and not p.get("sampled_from")]
         mean = voices._unit(np.mean(prints, axis=0))
@@ -235,11 +250,27 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
     # their own solo stretches are their voice; samples from before that don't sound
     # like it (learned from a collab, say) are dropped
     mean = voices._unit(np.mean(prints, axis=0))
-    old = [x for x in person.get("samples", [])[int(person.get("core_samples", 0)):]
-           if float(voices._unit(x) @ mean) >= voices._threshold()]
-    person["samples"] = [voices._unit(p).round(5).tolist() for p in prints[:6]]
-    person["core_samples"] = len(person["samples"])
-    person["samples"] += old[-(voices.MAX_SAMPLES - person["core_samples"]):]
+    old_sources = voices._sources(person)
+    old = [(x, old_sources[i]) for i, x in enumerate(person.get("samples", []))
+           if i >= int(person.get("core_samples", 0)) and float(voices._unit(x) @ mean) >= voices._threshold()]
+    new_samples, new_sources = [], []
+    for embedding, index in zip(prints[:6], indices[:6]):
+        vid, detection = portions[index]
+        start, audio = portion_meta[index]
+        turns = _used_turns(detection)
+        ranges = [[round(start + a, 2), round(start + b, 2)] for a, b in turns]
+        source = {"kind": "youtube", "video_id": vid, "title": titles[vid],
+                  "start": round(start, 2), "ranges": ranges}
+        if turns:
+            longest = max(turns, key=lambda t: t[1] - t[0])
+            source["snippet_start"] = round(start + longest[0], 2)
+            source = voices.save_snippet(person, source, audio, *longest)
+        new_samples.append(voices._unit(embedding).round(5).tolist())
+        new_sources.append(source)
+    room = voices.MAX_SAMPLES - len(new_samples)
+    old = old[-room:] if room else []
+    voices.set_samples(person, new_samples + [x for x, _ in old],
+                       new_sources + [s for _, s in old], len(new_samples))
     if ch.get("avatar_url"):
         try:
             _save_avatar(ch["avatar_url"], person)

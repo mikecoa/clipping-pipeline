@@ -1050,6 +1050,13 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/voices/people":
             from .voices import load_people, public
             self._json({"people": public(load_people())})
+        elif u.path == "/api/voices/samples":
+            from .voices import load_people, sample_details
+            pid = q.get("id", [""])[0]
+            person = next((p for p in load_people() if p["id"] == pid), None) if re.fullmatch(r"p[0-9]+", pid) else None
+            self._json({"id": pid, "samples": sample_details(person)}, 200) if person else self.send_error(404)
+        elif u.path == "/api/voices/sample-audio":
+            self._voices_sample_audio(q.get("id", [""])[0], q.get("n", [""])[0])
         elif u.path == "/api/voices/avatar":
             self._voices_avatar(q.get("id", [""])[0])
         elif u.path == "/api/voices/clip":
@@ -1244,9 +1251,10 @@ class Handler(BaseHTTPRequestHandler):
             root.mkdir(parents=True, exist_ok=True)
             open_folder(root)
             self._json({"ok": True})
-        elif u.path in ("/api/voices/people", "/api/voices/assign", "/api/voices/sample"):
+        elif u.path in ("/api/voices/people", "/api/voices/assign", "/api/voices/sample",
+                        "/api/voices/samples/remove"):
             try:
-                self._voices_post(u.path.rsplit("/", 1)[1], self._body())
+                self._voices_post("remove" if u.path.endswith("/samples/remove") else u.path.rsplit("/", 1)[1], self._body())
             except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
                 self._json({"error": f"{e!s:.300}"}, 400)
         elif u.path == "/api/retry":
@@ -1314,8 +1322,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _voices_sample_audio(self, pid: str, number: str) -> None:
+        from .voices import load_people, sample_audio_file
+        if not re.fullmatch(r"p[0-9]+", pid) or not re.fullmatch(r"[0-9]+", number):
+            return self.send_error(404)
+        person = next((p for p in load_people() if p["id"] == pid), None)
+        path = sample_audio_file(person, int(number)) if person else None
+        if not path:
+            return self.send_error(404)
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mp4")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _voices_post(self, action: str, req: dict) -> None:
         from . import voices
+        if action == "remove":
+            pid, n = str(req.get("id") or ""), req.get("n")
+            people = voices.load_people()
+            person = next((p for p in people if p["id"] == pid), None) if re.fullmatch(r"p[0-9]+", pid) else None
+            if not person or type(n) is not int:
+                raise ValueError("Unknown voice sample.")
+            voices.remove_sample(person, n)
+            voices.save_people(people)
+            return self._json({"people": voices.public(people), "samples": voices.sample_details(person)})
         if action == "sample":  # learn a streamer's voice from their videos (takes a minute or two)
             handle = str(req.get("handle") or "").strip()
             m = re.fullmatch(r"(?:https?://(?:www\.)?youtube\.com/)?@?([A-Za-z0-9][A-Za-z0-9._-]{2,29})/?", handle)
@@ -1343,6 +1376,7 @@ class Handler(BaseHTTPRequestHandler):
             gone = {p["id"] for p in voices.load_people()} - {p["id"] for p in people}
             for pid in gone:
                 (voices.voices_dir() / "avatars" / f"{pid}.png").unlink(missing_ok=True)
+                voices.forget_samples({"id": pid})
             voices.save_people(people)
             return self._json({"people": voices.public(people)})
         # assign: this voice in this clip is <person> / a new person / hidden / automatic
