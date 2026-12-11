@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pipeline import captions
 from pipeline.export import clip_id_for, moment_start
@@ -44,6 +45,28 @@ class ClipIdTests(unittest.TestCase):
         self.assertEqual(moment_start("abc@772-split-top"), 772)
         self.assertEqual(moment_start("abc@772"), 772)
         self.assertIsNone(moment_start("abc@358j1a2b3c"))  # a joined video
+
+
+class TitleDesignTests(unittest.TestCase):
+    def test_new_designs_generate_bounded_ass_in_both_shapes(self):
+        designs = ("meme", "marker", "duotone", "news", "comic", "glow")
+        titles = ("Misi Buka Kulkas Demi Protein Shake",
+                  "Pencarian panjang sekali yang perlu dibungkus dengan rapi pada layar kecil",
+                  "冷蔵庫を開けてプロテインシェイクを作るとても長いミッション")
+        for layout in ("split", "landscape"):
+            for design in designs:
+                with patch.dict("os.environ", {"TITLE_DESIGN": design, "TITLE_BACKGROUND": "dark"}):
+                    for title in titles:
+                        with self.subTest(layout=layout, design=design, title=title):
+                            ass = captions.title_dialogue(title, layout=layout)
+                            events = ass.splitlines()
+                            text_events = [line for line in events if line.startswith(("Dialogue: 4,", "Dialogue: 5,"))
+                                           and "\\p1" not in line and not line.endswith("BREAKING")]
+                            self.assertTrue(1 <= len(text_events) <= 3)
+                            self.assertTrue(all(line.startswith("Dialogue: ") for line in events))
+                            self.assertTrue(all("0:00:00.00,0:00:03.00" in line for line in events))
+                            self.assertTrue(all("\\pos(" in line for line in events))
+                            self.assertFalse(any("nan" in line.lower() for line in events))
 
 
 if __name__ == "__main__":

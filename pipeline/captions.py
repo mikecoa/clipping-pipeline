@@ -307,6 +307,12 @@ TITLE_DESIGNS = {
     "headline": "Headline card · neon frame",
     "pills": "Separate rounded lines",
     "plain": "Text only",
+    "meme": "Meme punch · bold outline",
+    "marker": "Marker swipe · highlighted lines",
+    "duotone": "Two tone · alternating color",
+    "news": "Breaking news · tag banner",
+    "comic": "Comic bubble · speech tail",
+    "glow": "Neon glow · soft light",
 }
 
 
@@ -408,11 +414,159 @@ def title_style() -> str:
             f"{bold},0,0,0,100,100,0,0,1,{outline},{shadow},5,0,0,0,1")
 
 
+def _new_title_dialogue(text: str, start: float, seconds: float, layout: str, design: str) -> str:
+    """Compact opening title treatments; all use the layout's safe title centre."""
+    f = frame(layout)
+    W, y = f["w"], f["title_y"]
+    _, base_size = _title_font()
+    measure = _measure()
+    raw = " ".join(text.split()) or " "
+    if design == "meme" and not is_cjk(raw):
+        raw = raw.upper()
+    # CJK text has no spaces. Break its runs at characters, while keeping Latin words.
+    tokens = re.findall(r"[\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]|[^\s\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]+", raw)
+    cjk = bool(re.search(r"[\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]", raw))
+    font_tag = ""
+    if cjk:
+        # Segoe UI Black has no CJK glyphs. Match the caption font and measure
+        # that font so Japanese/Chinese titles wrap before libass draws them.
+        font_tag = f"\\fn{env('CAPTION_CJK_FONT', 'Yu Gothic UI Bold')}\\b1"
+        try:
+            from PIL import ImageFont
+            cjk_font = ImageFont.truetype("C:/Windows/Fonts/YuGothB.ttc", base_size, index=1)
+            measure = cjk_font.getlength
+        except Exception:
+            measure = lambda value: len(value) * base_size
+    # These are opening headlines, not caption-sized labels. The wider layout
+    # gets a larger type size as well as a narrower line measure for two rows.
+    target_size = round(base_size * (1.65 if W <= 1080 else 1.85))
+    max_w = min(f["title_max_w"], W * (.77 if W <= 1080 else .64))
+    size = target_size
+    for _ in range(8):
+        scale = size / base_size
+        # Split a single oversized Latin token too; _wrap only splits at spaces.
+        fit_tokens = []
+        for token in tokens:
+            if measure(token) * scale <= max_w:
+                fit_tokens.append(token)
+                continue
+            part = ""
+            for char in token:
+                if part and measure(part + char) * scale > max_w:
+                    fit_tokens.append(part)
+                    part = ""
+                part += char
+            if part:
+                fit_tokens.append(part)
+        if cjk:
+            rows, row = [], ""
+            for token in fit_tokens:
+                join = "" if (not row or re.search(r"[\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]$", row)
+                                 or re.search(r"^[\u3000-\u9fff\uf900-\ufaff\uac00-\ud7af]", token)) else " "
+                trial = row + join + token
+                if row and measure(trial) * scale > max_w:
+                    rows.append(row)
+                    row = token
+                else:
+                    row = trial
+            if row:
+                rows.append(row)
+        else:
+            rows = _wrap(" ".join(fit_tokens), lambda s: measure(s) * scale, max_w)
+        if len(rows) <= 3 or size <= base_size:
+            break
+        size = max(base_size, round(size * .88))
+    if len(rows) > 3:
+        rows = rows[:3]
+        last = rows[-1]
+        while last and measure(last + "…") * size / base_size > max_w:
+            last = last[:-1]
+        rows[-1] = last.rstrip() + "…"
+    rows = [_esc(row) for row in rows]
+    widths = [measure(row) * size / base_size for row in rows]
+    fill, user_text, alpha = _background()
+    accent = fill if fill in ("#FFD21F", "#E5352B") else "#FFD21F"
+    t0, t1 = _ts(start), _ts(start + seconds)
+    pop = "\\fscx88\\fscy88\\t(0,200,0.6,\\fscx100\\fscy100)\\fad(150,350)"
+    out = []
+
+    def event(layer: int, at: str, body: str) -> None:
+        out.append(f"Dialogue: {layer},{t0},{t1},Title,,0,0,0,,{{{at}{pop}}}{body}")
+
+    line_h = round(size * 1.2)
+    gap = round(size * .16)
+    total_h = len(rows) * line_h + (len(rows) - 1) * gap
+    y = max(y, round(total_h / 2 + (size * .8 if design == "news" else size * .25)))
+    top = y - total_h / 2
+    if design in ("news", "comic"):
+        pad = round(size * .32)
+        card_w = round(max(widths) + 2 * pad)
+        card_h = round(total_h + 2 * pad)
+        card_fill = fill or ("#FFFFFF" if design == "comic" else "#171923")
+        card_text = user_text if fill else ("#121212" if design == "comic" else "#FFFFFF")
+        if design == "news":
+            tag_h = round(size * .58)
+            tag_fill = "#202020" if card_fill == "#E5352B" else "#E5352B"
+            stripe = "#FFD21F" if card_fill == "#E5352B" else accent
+            event(2, f"\\an5\\pos({W//2},{y})\\bord0\\shad0\\1c{_ass_color(card_fill)}&\\1a&H{alpha:02X}&\\p1",
+                  _pill(card_w, card_h, round(size * .08)))
+            event(3, f"\\an7\\pos({(W-card_w)//2},{round(y-card_h/2)})\\bord0\\shad0\\1c{_ass_color(stripe)}&\\p1",
+                  f"m 0 0 l {round(size*.12)} 0 {round(size*.12)} {card_h} 0 {card_h}")
+            tag_w = round(size * 3.3)
+            tag_x = (W - card_w) // 2
+            tag_y = round(y - card_h / 2 - tag_h + size * .1)
+            event(4, f"\\an7\\pos({tag_x},{tag_y})\\bord0\\shad0\\1c{_ass_color(tag_fill)}&\\p1",
+                  f"m 0 0 l {tag_w} 0 {tag_w} {tag_h} 0 {tag_h}")
+            event(5, f"\\an5\\pos({tag_x+tag_w//2},{tag_y+tag_h//2})\\fnArial Black\\b1\\fs{round(size*.49)}\\bord0\\shad0\\1c&HFFFFFF&",
+                  "BREAKING")
+        else:
+            event(2, f"\\an5\\pos({W//2},{y})\\bord0\\shad0\\1c&H000000&\\1a&H80&\\blur10\\p1",
+                  _pill(card_w + 12, card_h + 12, round(size * .3)))
+            event(3, f"\\an5\\pos({W//2},{y})\\bord0\\shad0\\1c{_ass_color(card_fill)}&\\1a&H{alpha:02X}&\\p1",
+                  _pill(card_w, card_h, round(size * .3)))
+            event(3, f"\\an7\\pos({round(W/2-card_w*.28)},{round(y+card_h/2-3)})\\bord0\\shad0\\1c{_ass_color(card_fill)}&\\p1",
+                  f"m 0 0 l {round(size*.55)} 0 0 {round(size*.52)}")
+        for i, row in enumerate(rows):
+            cy = round(top + i * (line_h + gap) + line_h / 2)
+            event(5, f"\\an5\\pos({W//2},{cy}){font_tag}\\fs{size}\\bord{round(size*.025) if design == 'news' else 0}\\shad0\\1c{_ass_color(card_text)}&", row)
+        return "\n".join(out)
+
+    for i, row in enumerate(rows):
+        cy = round(top + i * (line_h + gap) + line_h / 2)
+        at = f"\\an5\\pos({W//2},{cy})\\org({W//2},{y})"
+        if design == "marker":
+            bar = fill or "#FFD21F"
+            bar_w = round(widths[i] + size * .8)
+            bar_h = round(size * .98)
+            tilt = -2 if i % 2 == 0 else 2
+            offset = round(size * (.06 if i % 2 == 0 else -.06))
+            bar_at = f"\\an5\\pos({W//2+offset},{cy})\\org({W//2},{y})\\frz{tilt}"
+            event(2, bar_at + f"\\bord0\\shad0\\1c{_ass_color(bar)}&\\1a&H{alpha:02X}&\\p1",
+                  f"m 0 0 l {bar_w} 0 {bar_w-round(size*.12)} {bar_h} {round(size*.08)} {bar_h}")
+            color = user_text if fill else "#151515"
+            event(4, at + font_tag + f"\\fs{size}\\bord1\\3c&H161616&\\shad0\\1c{_ass_color(color)}&", row)
+        elif design == "meme":
+            color = fill if fill in ("#FFD21F", "#E5352B") else "#FFFFFF"
+            event(4, at + font_tag + f"\\b1\\fs{size}\\bord{round(size*.16)}\\3c&H080808&\\shad{round(size*.09)}\\4c&H000000&\\1c{_ass_color(color)}&", row)
+        elif design == "duotone":
+            color = accent if i % 2 else "#FFFFFF"
+            event(4, at + font_tag + f"\\fs{size}\\bord{round(size*.1)}\\3c&H101010&\\shad{round(size*.05)}\\4c&H000000&\\1c{_ass_color(color)}&", row)
+        else:  # glow
+            color = fill if fill in ("#FFD21F", "#E5352B") else "#65E6FF"
+            event(2, at + font_tag + f"\\fs{size}\\bord{round(size*.26)}\\blur{round(size*.16)}\\3c{_ass_color(color)}&\\1a&HFF&\\3a&H50&\\shad0", row)
+            event(3, at + font_tag + f"\\fs{size}\\bord{round(size*.13)}\\blur{round(size*.055)}\\3c{_ass_color(color)}&\\1a&HFF&\\3a&H20&\\shad0", row)
+            event(4, at + font_tag + f"\\fs{size}\\bord{round(size*.035)}\\3c&H101010&\\blur1\\shad0\\1c&HFFFFFF&", row)
+    return "\n".join(out)
+
+
 def title_dialogue(text: str, start: float = 0.0, seconds: float | None = None, layout: str = "split") -> str:
     """The title shown from `start` for `seconds` (TITLE_SECONDS, default 3),
     centred on the gameplay half of the frame (TITLE_POS_Y): each line in a
     rounded pill or a framed headline card, popping in and fading out."""
     seconds = float(env("TITLE_SECONDS", "3")) if seconds is None else seconds
+    design = env("TITLE_DESIGN", "headline")
+    if design in {"meme", "marker", "duotone", "news", "comic", "glow"}:
+        return _new_title_dialogue(text, start, seconds, layout, design)
     f = frame(layout)
     y, W = f["title_y"], f["w"]  # noqa: N806  (the frame's width, shadowing the vertical default)
     _, size = _title_font()
