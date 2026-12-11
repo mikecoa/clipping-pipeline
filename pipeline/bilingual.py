@@ -123,6 +123,37 @@ def _drop_loops(words: list[dict], max_repeat: int = 2) -> list[dict]:
     return out
 
 
+def _recover_gaps(whisper, audio, clips: list[dict], words: list[dict],
+                  lang: str | None, batch_size: int) -> list[dict]:
+    """Retry long VAD speech stretches that a long Whisper window omitted.
+
+    Japanese collab audio can make a 30-second Whisper window return only its
+    final utterance. Shorter windows recover speech at the beginning without
+    shifting the timestamps of words already recognized.
+    """
+    extra = []
+    for clip in clips:
+        a, b = float(clip["start"]), float(clip["end"])
+        covered = sorted((max(a, w["start"]), min(b, w["end"])) for w in words
+                         if w["end"] > a and w["start"] < b)
+        gaps, edge = [], a
+        for start, end in covered:
+            if start - edge >= 3.0:
+                gaps.append((edge, start))
+            edge = max(edge, end)
+        if b - edge >= 3.0:
+            gaps.append((edge, b))
+        for lo, hi in gaps:
+            while hi - lo >= 3.0:
+                stop = min(lo + 7.0, hi)
+                recovered = _words(whisper, audio, [{"start": lo, "end": stop}],
+                                   lang, None, batch_size)
+                extra.extend(w for w in recovered if lo <= w["start"] < stop
+                             and not any(abs(w["start"] - x["start"]) < .25 for x in words))
+                lo = stop
+    return sorted(words + extra, key=lambda w: w["start"])
+
+
 def transcribe(transcriber, audio_path: str, main: str | None, game: str | None, batch_size: int,
                use_prompt: bool = True):
     """Also used for videos in another language than your usual one (use_prompt
@@ -149,6 +180,8 @@ def transcribe(transcriber, audio_path: str, main: str | None, game: str | None,
     if prompt:
         plain = _words(whisper, audio, clips, main, None, batch_size)
         words = _fill(whisper, audio, words, plain, main, game, batch_size)
+    else:
+        words = _recover_gaps(whisper, audio, clips, words, main, batch_size)
     words = _drop_loops(words)
     if not words:
         raise NoSpeechError(f"Media file '{audio_path}' contains no active speech.")

@@ -23,6 +23,17 @@ isolated temporary clips library.
 
 ## Current work
 
+- **Japanese → English captions and timing (2026-12-11):** Translation now rejects
+  empty, wrong-count, and CJK-in-English responses/cache entries; retries failed
+  batches in smaller pieces and individual lines. If Japanese cannot be translated,
+  clipping errors explicitly instead of burning the wrong language. Captions have
+  a default 0.15 s presentation lead (`CAPTION_LEAD`); detected speech turns snap
+  late ASR utterance starts to the audio onset. Whisper retries long VAD speech
+  gaps in 7 s windows. A recent 51 s Japanese source had no transcript words
+  until 17.67 s even though speech began at 0.03 s; the recovered transcript
+  starts at 0.19 s. A scratch English rerender with the recovered transcript is
+  at `%TEMP%/caption-fix-check/rskM0JyromY_recovered_en.mp4` (no CJK in ASS).
+  The normal library clip has not been replaced or published.
 - **Review learned voice sources (2026-12-11):** Voices cards now open a sample
   dialog with short playback, source title/clip name, timestamped YouTube link,
   match score and Remove. `people.json` keeps source records aligned with voice
@@ -261,6 +272,10 @@ isolated temporary clips library.
 
 ## Recent repository state
 
+- Caption translation retries and validation, short-window ASR gap recovery,
+  onset snapping, and `CAPTION_LEAD` are in `pipeline/translate.py`,
+  `pipeline/bilingual.py`, `pipeline/captions.py`, and `pipeline/clip.py`.
+  Regression tests are in `tests/test_caption_language_voices.py`.
 - Voice source review (2026-12-11): Added source-aligned sample storage and
   snippet cleanup in `voices.py`, enrollment provenance and excerpts in
   `enroll.py`, voice sample API routes in `app.py`, and the Voices sample dialog

@@ -116,9 +116,17 @@ Changing the model re-transcribes the next time a video is processed.
   (English); `source` keeps the language as spoken. Other speech is translated sentence by
   sentence by your local Ollama model (`TRANSLATE_MODEL`, falling back to `OLLAMA_MODEL`), and the translated words are spread
   over each sentence's original timing so they still follow the speech. Translations are
-  cached by model in `work/_translate`; switching models retranslates and rerenders clips. If Ollama isn't
-  running, the captions stay as spoken. **Translation model** in the app can override
+  cached by model in `work/_translate`; switching models retranslates and rerenders clips.
+  Empty lines, wrong line counts, and Japanese text in English output are retried in smaller
+  batches; bad cached responses are ignored. If a Japanese line still cannot be translated,
+  rendering stops with an error instead of burning Japanese captions into an English clip.
+  **Translation model** in the app can override
   this for a clipping job; leave it blank to use the `.env` setting.
+- `CAPTION_LEAD`: show words 0.15 seconds before their transcription time by default.
+  For clips with speaker detection, a new utterance that starts late is also moved to its
+  detected speech onset. `0` disables the lead; `CAPTION_OFFSET` remains a manual trim offset.
+  Whisper retries long detected speech gaps in shorter windows so an omitted opening can
+  receive captions. Existing clips are remade when the timing version or lead changes.
 - **Named voices** (`CAPTION_SPEAKERS=voices`, **Everyone, with each person's picture and
   color** in the app; or `colors`, **Everyone, a color for each voice (no pictures)**: one
   caption line colored by who's speaking). A clip where only one person talks gets the

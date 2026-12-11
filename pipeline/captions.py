@@ -139,6 +139,40 @@ def words_in_range(transcription_words, clip_start: float, clip_end: float,
     return drop_repeats(out)
 
 
+def snap_to_speech(words: list[Word], turns: list, max_lag: float = 1.5) -> list[Word]:
+    """Move a new utterance to its detected speech onset when ASR starts late.
+
+    Diarization turns provide independent audio timing. A word after a pause
+    or a new voice can start an utterance; continuous speech retains its ASR
+    word spacing. The original objects are left intact for other render paths.
+    """
+    from dataclasses import replace
+    if not words or not turns:
+        return words
+    onsets = sorted(float(t[0]) for t in turns if float(t[1]) - float(t[0]) >= .25)
+    out = []
+    shift = 0.0
+    for i, w in enumerate(words):
+        gap = w.start - words[i - 1].end if i else 0.0
+        new_voice = bool(i and w.voice and words[i - 1].voice
+                         and w.voice != words[i - 1].voice and gap >= .1)
+        if i == 0 or gap >= .6 or new_voice:
+            earliest = (out[-1].end + .1) if out and not new_voice else 0.0
+            candidates = [s for s in onsets if earliest <= s < w.start - .15
+                          and w.start - s <= max_lag]
+            shift = w.start - max(candidates) if candidates else 0.0
+        out.append(replace(w, start=max(0.0, round(w.start - shift, 3)),
+                           end=max(0.05, round(w.end - shift, 3))))
+    return out
+
+
+def lead_words(words: list[Word], seconds: float) -> list[Word]:
+    """Show each caption slightly before its ASR timestamp without dropping cut-edge words."""
+    from dataclasses import replace
+    return [replace(w, start=max(0.0, round(w.start - seconds, 3)),
+                    end=max(.05, round(w.end - seconds, 3))) for w in words]
+
+
 def _norm(text: str) -> str:
     return re.sub(r"[^\w-]", "", text.lower())
 
@@ -953,11 +987,16 @@ def burn(video_in: Path, ass_file: Path, video_out: Path, layout: str = "track",
 def add_captions(video_in: Path, transcription_words, clip_start: float, clip_end: float,
                  video_out: Path, layout: str = "track", is_streamer=None,
                  speakers: str = "all", facecam_box: str | None = None, title: str = "",
-                 voice_of=None) -> Path:
+                 voice_of=None, speech_turns: list | None = None) -> Path:
     # CAPTION_OFFSET (seconds, can be negative) nudges all captions if they
     # look early/late, e.g. when the trim landed slightly off the timestamp.
     shift = float(env("CAPTION_OFFSET", "0"))
     words = words_in_range(transcription_words, clip_start - shift, clip_end - shift, is_streamer, voice_of)
+    words = lead_words(words, float(env("CAPTION_LEAD", "0.15")))
+    if speech_turns:
+        relative = [(max(0.0, t[0] - clip_start), t[1] - clip_start)
+                    for t in speech_turns if t[1] > clip_start and t[0] < clip_end]
+        words = snap_to_speech(words, relative)
     from .translate import translate_words
     words = translate_words(words)  # CAPTION_LANG: the captions in the language you chose
     mode = "voices" if voice_of else (speakers if is_streamer else "all")

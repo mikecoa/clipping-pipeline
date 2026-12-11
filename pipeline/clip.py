@@ -114,6 +114,15 @@ def spoken_language() -> str | None:
     return spoken or (env("TRANSCRIBE_LANG") or None)
 
 
+def _speech_turns(video_dir: Path) -> list:
+    """Diarization speech boundaries, for correcting late ASR utterance starts."""
+    import json
+    try:
+        return json.loads((video_dir / "speakers.json").read_text(encoding="utf-8")).get("turns", [])
+    except (OSError, ValueError):
+        return []
+
+
 def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     """Transcribe with WhisperX, or reuse the saved transcript.json (so clips can
     be re-cut or re-styled without transcribing again). The model and prompt
@@ -150,7 +159,7 @@ def _transcribe(src: Path, cache: Path, lang: str | None, device: str | None):
     tag = model_size + (f" prompt={hashlib.sha1(prompt.encode()).hexdigest()[:8]}" if prompt else "")
     tag += f" game={game} whisper-times+fill" if game else ""
     if not tuned:  # another language than your usual one: the language is part of the transcript
-        tag += f" lang={lang or 'auto'} whisper-times"
+        tag += f" lang={lang or 'auto'} whisper-times+gaps"
     saved = _saved_transcript(cache, tag)
     if saved:
         return saved
@@ -279,6 +288,8 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     # what the captions look like: a clip made with other settings is made again
     look = {"caption_lang": caption_lang() if captions_on else "",
             "translate_model": translation_model() if captions_on and caption_lang() else "",
+            "caption_timing": f"speech-onsets-v1 lead={float(env('CAPTION_LEAD', '0.15')):g}"
+            if captions_on else "",
             "voice_colors": f"people-{speakers_mode}" if speakers_mode in ("voices", "colors") and captions_on
             else ""}
 
@@ -319,6 +330,7 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
                and c.get("transcriber", "whisper") == transcriber
                and c.get("caption_lang", "") == look["caption_lang"]
                and c.get("translate_model", "") == look["translate_model"]
+               and c.get("caption_timing", "") == look["caption_timing"]
                and c.get("voice_colors", "") == look["voice_colors"]
                and c.get("layout", "split") == layout
                and same_title(c)]
@@ -376,7 +388,8 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
                         voice_of, video_dir, manifest, video_people)
         elif captions_on:
             add_captions(layout_in, caption_words(transcription), start, end, final, layout,
-                         is_streamer, speakers_mode, box, this_title)
+                         is_streamer, speakers_mode, box, this_title,
+                         speech_turns=_speech_turns(video_dir))
         elif this_title:
             render(layout_in, final, layout, build_ass([], final.with_suffix(".ass"), "all", this_title, layout),
                    facecam_box=box)
@@ -418,13 +431,17 @@ def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: 
     import json as _json
 
     from . import voices
-    from .captions import smooth_voices, words_in_range
+    from .captions import lead_words, smooth_voices, snap_to_speech, words_in_range
     from .export import _video_meta
     from .translate import translate_words
     shift = float(env("CAPTION_OFFSET", "0"))
     names = {f"p:{p['id']}": p["name"] for p in voices.load_people()}
-    words = smooth_voices(translate_words(words_in_range(caption_words(transcription), start - shift,
-                                                         end - shift, None, voice_of),
+    source_words = words_in_range(caption_words(transcription), start - shift,
+                                  end - shift, None, voice_of)
+    source_words = lead_words(source_words, float(env("CAPTION_LEAD", "0.15")))
+    turns = [(max(0.0, t[0] - start), t[1] - start)
+             for t in _speech_turns(video_dir) if t[1] > start and t[0] < end]
+    words = smooth_voices(translate_words(snap_to_speech(source_words, turns),
                                           title=str(manifest.get("title") or ""), names=names))
     render(layout_in, voices.base_file(final), layout, facecam_box=box)
     data = {"channel": _video_meta(manifest, video_dir)[0], "layout": layout, "title": title,

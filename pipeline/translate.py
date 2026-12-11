@@ -176,14 +176,69 @@ def _ollama(lines: list[str], lang: str, title: str = "", who: list[str] | None 
     out = json.loads(reply.get("message", {}).get("content", "") or "{}").get("lines")
     if not isinstance(out, list) or len(out) != len(lines):
         raise RuntimeError("the model returned a different number of lines")
-    return [" ".join(str(x.get("text", "") if isinstance(x, dict) else x).split()) for x in out]
+    return [" ".join(str((x.get("text") if isinstance(x, dict) else x) or "").split()) for x in out]
+
+
+def _valid_translation(source: str, translated: str, lang: str) -> bool:
+    """Do not accept empty lines or source script in a Latin-script caption."""
+    from .captions import is_cjk
+    return (isinstance(translated, str) and bool(translated.strip())
+            and (lang.lower() in ("ja", "zh", "ko", "japanese", "chinese (simplified)", "korean")
+                 or not is_cjk(translated)))
+
+
+def _translate_lines(lines: list[str], lang: str, title: str, who: list[str],
+                     model: str, log=print) -> list[str]:
+    """Keep context in the first request, then repair only rejected lines.
+
+    A wrong line count cannot be mapped safely to its source. Split that batch
+    until each response has an unambiguous source line.
+    """
+    def attempt(src: list[str], speakers: list[str]) -> list[str]:
+        try:
+            reply = _ollama(src, lang, title, speakers, model=model)
+            if len(reply) != len(src):
+                raise RuntimeError("the model returned a different number of lines")
+        except Exception as exc:
+            if len(src) == 1:
+                for _ in range(2):
+                    try:
+                        retry = _ollama(src, lang, title, speakers, model=model)
+                        if len(retry) == 1 and _valid_translation(src[0], retry[0], lang):
+                            return retry
+                    except Exception:
+                        pass
+                raise RuntimeError(f"line could not be translated: {exc}") from exc
+            log(f"[captions] translation batch failed ({exc}); retrying {len(src)} lines in smaller batches")
+            mid = len(src) // 2
+            return attempt(src[:mid], speakers[:mid]) + attempt(src[mid:], speakers[mid:])
+        bad = [i for i, text in enumerate(reply)
+               if not _valid_translation(src[i], text, lang)]
+        for i in bad:
+            log(f"[captions] translation line {i + 1}/{len(src)} was empty or in the wrong script; retrying")
+            fixed = None
+            for _ in range(2):
+                try:
+                    candidate = _ollama([src[i]], lang, title, [speakers[i]], model=model)
+                    if len(candidate) == 1 and _valid_translation(src[i], candidate[0], lang):
+                        fixed = candidate[0]
+                        break
+                except Exception:
+                    pass
+            if fixed is None:
+                raise RuntimeError(f"line {i + 1}/{len(src)} stayed empty or in the wrong script")
+            reply[i] = fixed
+        return reply
+
+    return attempt(lines, who)
 
 
 def translate_words(words: list, lang: str | None = None, log=print, title: str = "",
                     names: dict | None = None) -> list:
     """The caption words in `lang` (default CAPTION_LANG). title: the stream's title
-    and names: {voice: speaker name}, for context. On any problem the original
-    words are kept, with a warning: a clip never fails over its captions."""
+    and names: {voice: speaker name}, for context. Wrong-script output is
+    retried; a clip fails clearly if Japanese cannot be translated to a
+    non-CJK target rather than burning captions in the wrong language."""
     lang = target() if lang is None else lang
     if not lang or not words:
         return words
@@ -206,11 +261,21 @@ def translate_words(words: list, lang: str | None = None, log=print, title: str 
         done = json.loads(cache.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         done = None
-    if not done:
+    if not isinstance(done, list) or len(done) != len(lines) or any(
+            not _valid_translation(src, dst, lang) for src, dst in zip(lines, done)):
+        if done is not None:
+            log("[captions] rejecting incomplete or wrong-language translation cache")
+        done = None
+    if done is None:
         try:
-            done = _ollama(lines, name, title, who, model=model)
+            done = _translate_lines(lines, name, title, who, model, log)
         except Exception as e:  # noqa: BLE001  Ollama off, model missing, bad reply
-            log(f"[captions] couldn't translate the captions to {name} ({e}); keeping them as spoken")
+            log(f"[captions] couldn't translate the captions to {name} ({e})")
+            from .captions import is_cjk
+            if lang not in ("ja", "zh", "ko") and any(is_cjk(line) for line in lines):
+                raise RuntimeError(f"{name} captions would contain untranslated Japanese/Chinese text; "
+                                   "clip was not rendered") from e
+            log("[captions] keeping captions as spoken")
             return words
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
