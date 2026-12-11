@@ -1,7 +1,11 @@
 """Captions in the language you choose (CAPTION_LANG, default English).
 
 The clip's caption words are grouped into sentences (end punctuation, a pause, a
-new speaker), each sentence is translated by the local Ollama model, and the
+new speaker; for Japanese/Chinese a speaker change mid-sentence is detection
+flicker and doesn't split it), a line speech recognition repeated is dropped, and
+the lines go to the local Ollama model together with the stream's title and who
+says each line, so it can work out misheard words, left-out subjects and
+fragments and write fluent captions. The
 translated words are spread over the sentence's original time in proportion to
 their length, so the captions still follow the speech. A sentence already in the
 chosen language comes back unchanged. Results are cached in work/_translate.
@@ -24,11 +28,17 @@ LANGUAGES = {"en": "English", "id": "Indonesian", "ms": "Malay", "es": "Spanish"
 PAUSE = 0.8      # seconds of silence that end a sentence
 MAX_WORDS = 25   # a run-on stretch without punctuation is cut here
 SYSTEM = (
-    "You translate video captions. Translate every line into {lang}: natural, casual spoken "
-    "{lang} that fits on-screen captions, keeping the meaning, tone, jokes and slang (use {lang} "
-    "slang where it fits). Keep names, game terms and exclamations people would say as-is. If a "
-    "line is already in {lang}, return it unchanged. Never add notes or explanations. Reply as "
-    'JSON: {{"lines": [...]}} with exactly one translated line per input line, in the same order.')
+    "You translate the captions of a live stream into {lang}. The input is automatic speech "
+    "recognition: consecutive lines of a conversation, each with who says it, so it can contain "
+    "misheard words and broken-off fragments. Use the stream's title and the lines around each "
+    "line to understand what is really being said, then write what that person means as fluent, "
+    "grammatical, natural spoken {lang}, the way a good fan subtitler would: casual, keeping the "
+    "tone, jokes and slang. Languages like Japanese leave out who is doing what; work it out from "
+    "the speaker and the context. Keep names, nicknames (like -chan), game terms and exclamations "
+    "as people would say them. A line that's only a filler sound stays a short filler (Ah, Huh?). "
+    "If a line is already in {lang}, return it unchanged. Never add notes or explanations. Reply "
+    'as JSON: {{"lines": [...]}} with exactly one translated line per input line, in the same '
+    "order, each translating only its own line.")
 
 
 def target() -> str:
@@ -37,13 +47,24 @@ def target() -> str:
     return "" if lang in ("", "source", "original") else lang
 
 
+def _fragment(run: list) -> bool:
+    """A few Japanese/Chinese characters: part of a word, not a line of its own."""
+    from .captions import is_cjk, join_words
+    text = join_words([w.text for w in run])
+    return is_cjk(text) and len(re.sub(r"[\W_]", "", text)) < 4
+
+
 def sentences(words: list) -> list[list]:
-    """Runs of caption words to translate as one line each."""
+    """Runs of caption words to translate as one line each: broken at end
+    punctuation, a pause, or a new speaker. Japanese/Chinese captions have a word
+    per character, and the speaker detection can flicker inside a word; a speaker
+    change that leaves only a few characters on one side doesn't break the line
+    (the line takes the voice that says most of it)."""
+    from .captions import is_cjk
     groups, cur = [], []
     for w in words:
-        if cur and (w.start - cur[-1].end > PAUSE or len(cur) >= MAX_WORDS
-                    or getattr(w, "voice", None) != getattr(cur[-1], "voice", None)
-                    or w.streamer != cur[-1].streamer):
+        limit = MAX_WORDS * 3 if is_cjk(w.text) else MAX_WORDS
+        if cur and (w.start - cur[-1].end > PAUSE or len(cur) >= limit or w.streamer != cur[-1].streamer):
             groups.append(cur)
             cur = []
         cur.append(w)
@@ -52,7 +73,53 @@ def sentences(words: list) -> list[list]:
             cur = []
     if cur:
         groups.append(cur)
-    return groups
+    out = []
+    for g in groups:
+        runs: list[list] = []
+        for w in g:
+            same = runs and getattr(w, "voice", None) == getattr(runs[-1][-1], "voice", None)
+            # Japanese/Chinese speech runs on without a gap inside a sentence: a voice
+            # change there is the detection flickering, not someone else talking
+            joined = runs and is_cjk(w.text) and w.start - runs[-1][-1].end < .05
+            if same or joined:
+                runs[-1].append(w)
+            else:
+                runs.append([w])
+        runs = [_one_voice(r) for r in runs]
+        while len(runs) > 1 and any(_fragment(r) for r in runs):
+            i = next(i for i, r in enumerate(runs) if _fragment(r))
+            j = i - 1 if i == len(runs) - 1 or (i > 0 and len(runs[i - 1]) >= len(runs[i + 1])) else i + 1
+            lo, hi = min(i, j), max(i, j)
+            runs[lo:hi + 1] = [_one_voice(runs[lo] + runs[hi])]
+        out += runs
+    return out
+
+
+def _one_voice(run: list) -> list:
+    """The run's words, all in the voice that says most of it."""
+    from dataclasses import replace
+    talk: dict = {}
+    for w in run:
+        talk[getattr(w, "voice", None)] = talk.get(getattr(w, "voice", None), 0) + w.end - w.start + .01
+    voice = max(talk, key=talk.get)
+    return [w if getattr(w, "voice", None) == voice else replace(w, voice=voice) for w in run]
+
+
+def _same(a: str) -> str:
+    return re.sub(r"[\W_]", "", a).lower()
+
+
+def drop_repeats(groups: list[list], lines: list[str]) -> tuple[list, list]:
+    """Speech recognition sometimes repeats a line over music or noise ("もう終わった?"
+    five times); a line that's the same as one of the three before it is left out."""
+    keep_g, keep_l = [], []
+    for g, line in zip(groups, lines):
+        key = _same(line)
+        if len(key) >= 2 and key in [_same(x) for x in keep_l[-3:]]:
+            continue
+        keep_g.append(g)
+        keep_l.append(line)
+    return keep_g, keep_l
 
 
 def spread(group: list, text: str) -> list:
@@ -74,13 +141,16 @@ def spread(group: list, text: str) -> list:
     return out
 
 
-def _ollama(lines: list[str], lang: str) -> list[str]:
+def _ollama(lines: list[str], lang: str, title: str = "", who: list[str] | None = None) -> list[str]:
     base = env("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
     model = env("OLLAMA_MODEL", "gemma4:12b")
     body = {"model": model, "stream": False, "think": False, "format": "json", "keep_alive": 0,
             "options": {"temperature": 0.2},
             "messages": [{"role": "system", "content": SYSTEM.format(lang=lang)},
-                         {"role": "user", "content": json.dumps({"lines": lines}, ensure_ascii=False)}]}
+                         {"role": "user", "content": json.dumps(
+                             {"title": title, "lines": [{"speaker": s, "text": t} for s, t in
+                                                        zip(who or ["?"] * len(lines), lines)]},
+                             ensure_ascii=False)}]}
 
     def call(payload: dict) -> dict:
         req = urllib.request.Request(f"{base}/api/chat", data=json.dumps(payload).encode("utf-8"),
@@ -98,12 +168,14 @@ def _ollama(lines: list[str], lang: str) -> list[str]:
     out = json.loads(reply.get("message", {}).get("content", "") or "{}").get("lines")
     if not isinstance(out, list) or len(out) != len(lines):
         raise RuntimeError("the model returned a different number of lines")
-    return [" ".join(str(x).split()) for x in out]
+    return [" ".join(str(x.get("text", "") if isinstance(x, dict) else x).split()) for x in out]
 
 
-def translate_words(words: list, lang: str | None = None, log=print) -> list:
-    """The caption words in `lang` (default CAPTION_LANG). On any problem the
-    original words are kept, with a warning: a clip never fails over its captions."""
+def translate_words(words: list, lang: str | None = None, log=print, title: str = "",
+                    names: dict | None = None) -> list:
+    """The caption words in `lang` (default CAPTION_LANG). title: the stream's title
+    and names: {voice: speaker name}, for context. On any problem the original
+    words are kept, with a warning: a clip never fails over its captions."""
     lang = target() if lang is None else lang
     if not lang or not words:
         return words
@@ -111,7 +183,15 @@ def translate_words(words: list, lang: str | None = None, log=print) -> list:
     groups = sentences(words)
     from .captions import join_words
     lines = [join_words([w.text for w in g]) for g in groups]
-    key = hashlib.sha1(json.dumps([lang, lines], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+    groups, lines = drop_repeats(groups, lines)
+    if not lines:
+        return words
+    names = names or {}
+    letters: dict = {}
+    who = [names.get(getattr(g[0], "voice", None)) or
+           f"Person {letters.setdefault(getattr(g[0], 'voice', None), chr(65 + len(letters)))}" for g in groups]
+    key = hashlib.sha1(json.dumps([lang, lines, title, who, SYSTEM], ensure_ascii=False)
+                       .encode("utf-8")).hexdigest()[:20]
     cache = WORK / "_translate" / f"{key}.json"
     try:
         done = json.loads(cache.read_text(encoding="utf-8"))
@@ -119,7 +199,7 @@ def translate_words(words: list, lang: str | None = None, log=print) -> list:
         done = None
     if not done:
         try:
-            done = _ollama(lines, name)
+            done = _ollama(lines, name, title, who)
         except Exception as e:  # noqa: BLE001  Ollama off, model missing, bad reply
             log(f"[captions] couldn't translate the captions to {name} ({e}); keeping them as spoken")
             return words

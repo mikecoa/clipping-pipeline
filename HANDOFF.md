@@ -232,6 +232,12 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Translation grammar (2026-12-11): `translate.sentences` no longer splits a CJK sentence on
+  zero-gap voice flicker (`_one_voice` majority; `_fragment` <4 CJK chars merges), 3×MAX_WORDS
+  for CJK; `drop_repeats` drops a line equal to one of the previous 3 (Whisper loops);
+  `_ollama` sends {title, lines:[{speaker, text}]} with a fan-subtitler prompt (accepts dict
+  replies); `translate_words(..., title=, names={voice: name})` from `clip._voice_clip`.
+  `captions._chunks` now starts a new caption after any sentence end (. ! ? too).
 - Voice accuracy pass (2026-12-11): the old profiles were learned from collab streams
   (Miko/Suisei 0.88 alike); learned from solo stretches they're ~0.4-0.45 alike and 97% of
   held-out turns classify right (pyannote embeddings; SpeechBrain ECAPA and demucs vocal

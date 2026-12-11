@@ -420,8 +420,10 @@ def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: 
     from .export import _video_meta
     from .translate import translate_words
     shift = float(env("CAPTION_OFFSET", "0"))
+    names = {f"p:{p['id']}": p["name"] for p in voices.load_people()}
     words = smooth_voices(translate_words(words_in_range(caption_words(transcription), start - shift,
-                                                         end - shift, None, voice_of)))
+                                                         end - shift, None, voice_of),
+                                          title=str(manifest.get("title") or ""), names=names))
     render(layout_in, voices.base_file(final), layout, facecam_box=box)
     data = {"channel": _video_meta(manifest, video_dir)[0], "layout": layout, "title": title,
             "words": [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3), "voice": w.voice}

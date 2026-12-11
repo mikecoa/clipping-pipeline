@@ -16,6 +16,19 @@ class TranslateTests(unittest.TestCase):
         self.assertEqual([[w.text for w in g] for g in translate.sentences(words)],
                          [["Halo", "guys."], ["Ayo"], ["go"], ["Move!"]])
 
+    def test_japanese_lines_stay_whole_when_the_voice_flickers(self):
+        chars = "ニコチやったエキサイトバイク"
+        words = [Word(c, i * .1, (i + 1) * .1, voice="v:B" if 6 <= i < 9 else "p:p1") for i, c in enumerate(chars)]
+        words.append(Word("!", 1.4, 1.5, voice="p:p1"))
+        groups = translate.sentences(words)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual({w.voice for w in groups[0]}, {"p:p1"})
+
+    def test_a_line_repeated_by_speech_recognition_is_left_out(self):
+        groups = [[Word("a", 0, 1)], [Word("b", 1, 2)], [Word("c", 2, 3)], [Word("d", 3, 4)]]
+        _, lines = translate.drop_repeats(groups, ["もう終わった?", "あ、もう終わった?", "あ、もう終わった?", "恥ずかしい!"])
+        self.assertEqual(lines, ["もう終わった?", "あ、もう終わった?", "恥ずかしい!"])
+
     def test_translated_words_keep_the_sentence_time_and_speaker(self):
         group = [Word("Akhirnya", 1.0, 1.5, voice="streamer"), Word("lunas!", 1.5, 2.0, voice="streamer")]
         out = translate.spread(group, "Finally paid off!")

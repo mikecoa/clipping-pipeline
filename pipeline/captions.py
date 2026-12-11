@@ -227,7 +227,8 @@ def _chunks(words: list[Word], per_chunk: int, max_chars: int) -> list[list[Word
     for w in words:
         width = _width(join_words([x.text for x in cur] + [w.text]))
         latin = sum(1 for x in cur if not is_cjk(x.text))
-        sentence_end = cur and is_cjk(cur[-1].text) and re.search(r"[!?。！？…]$", cur[-1].text)
+        # a new sentence starts a new caption ("DAMMIT!" / "YOU DIDN'T…", not both at once)
+        sentence_end = cur and re.search(r"[.!?。！？…]$", cur[-1].text)
         if cur and (latin >= per_chunk or width > max_chars or w.start - cur[-1].end > 1.0 or sentence_end):
             chunks.append(cur)
             cur = []
