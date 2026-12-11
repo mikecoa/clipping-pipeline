@@ -1626,7 +1626,7 @@ class Handler(BaseHTTPRequestHandler):
             elif (req.get("title") or "").strip():
                 args += ["--title", " ".join(req["title"].split())[:200]]
         settings = {}
-        if req.get("speakers") in ("all", "streamer", "split", "voices"):
+        if req.get("speakers") in ("all", "streamer", "split", "voices", "colors"):
             settings["CAPTION_SPEAKERS"] = req["speakers"]
             settings["CAPTIONS"] = "1"
         elif req.get("speakers") == "none":  # no captions; titles are still shown

@@ -93,6 +93,24 @@ def voice_order(words: list[Word]) -> list[str]:
     return order
 
 
+def smooth_voices(words: list[Word], min_seconds: float = 0.7) -> list[Word]:
+    """A word or two given to another voice in the middle of someone's line (a tiny
+    overlapping turn) goes to the voice around it, so lines don't flicker between
+    caption rows."""
+    runs: list[list[Word]] = []
+    for w in words:
+        if runs and runs[-1][0].voice == w.voice:
+            runs[-1].append(w)
+        else:
+            runs.append([w])
+    for i, run in enumerate(runs):
+        short = len(run) <= 2 and run[-1].end - run[0].start < min_seconds
+        if short and 0 < i < len(runs) - 1 and runs[i - 1][0].voice == runs[i + 1][0].voice:
+            for w in run:
+                w.voice = runs[i - 1][0].voice
+    return words
+
+
 def words_in_range(transcription_words, clip_start: float, clip_end: float,
                    is_streamer=None, voice_of=None) -> list[Word]:
     """Pick words overlapping the clip and make their times clip-relative.

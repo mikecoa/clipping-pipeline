@@ -272,12 +272,46 @@ def _voice_score(data: dict, voice, start: float, end: float) -> float | None:
     return total / weight if weight else None
 
 
-def voice_test(video_dir: Path):
+def turn_voices(video_dir: Path, people: list[dict] | None = None) -> list[tuple]:
+    """The section's speaker turns as (start, end, voice key, embedding). A turn
+    whose own voice-print clearly matches one of `people` (the video's streamers,
+    from voices.py) is "p:<person id>", wherever the detection clustered it (it
+    sometimes lumps two people together); the rest keep their detection label,
+    "v:<label>". Clearly = VOICE_TURN_MATCH (0.45) or more and VOICE_TURN_MARGIN (0.1)
+    ahead of the next person, or 0.1 less but 0.05 further ahead.
+    (Learned from solo streams, two streamers' voice-prints are about 0.4 alike;
+    a turn of theirs scores 0.5-0.9 with their own.)"""
+    from .voices import profile
+    data = diarize(video_dir)
+    profiles = [(p["id"], profile(p)) for p in people or [] if p.get("samples")]
+    th, margin = float(env("VOICE_TURN_MATCH", "0.45")), float(env("VOICE_TURN_MARGIN", "0.1"))
+    out = []
+    for s, e, spk, emb in data["turns"]:
+        key = f"v:{spk}"
+        if emb and profiles:
+            v = _unit(emb)
+            scores = sorted(((float(v @ c), pid) for pid, c in profiles), reverse=True)
+            best, pid = scores[0]
+            runner = scores[1][0] if len(scores) > 1 else -1.0
+            # a quieter or shorter turn counts when it's far closer to one person than any other
+            if (best >= th and best - runner >= margin) or (best >= th - .1 and best - runner >= margin + .05):
+                key = f"p:{pid}"
+        out.append((s, e, key, emb))
+    # a short turn (no voice-print of its own) between two turns of the same person is theirs
+    for i, (s, e, key, emb) in enumerate(out):
+        if emb is None and 0 < i < len(out) - 1:
+            before, after = out[i - 1][2], out[i + 1][2]
+            if before == after and before.startswith("p:") and out[i + 1][0] - out[i - 1][1] < 2.0:
+                out[i] = (s, e, before, emb)
+    return out
+
+
+def voice_test(video_dir: Path, people: list[dict] | None = None):
     """A function (start, end) -> the voice speaking most then (section time), as
-    "v:<detection label>", for CAPTION_SPEAKERS=voices; voices.py works out who
-    each voice is. Between turns the nearest turn (within 2 s) counts, so a word
-    never loses its voice to a tiny gap."""
-    turns = [(s, e, f"v:{spk}") for s, e, spk, _ in diarize(video_dir)["turns"]]
+    "p:<person id>" or "v:<detection label>" (see turn_voices), for the named-voice
+    captions; voices.py works out who each "v:" voice is. Between turns the nearest
+    turn (within 2 s) counts, so a word never loses its voice to a tiny gap."""
+    turns = [(s, e, key) for s, e, key, _ in turn_voices(video_dir, people)]
 
     def voice_of(start: float, end: float) -> str | None:
         talk: dict[str, float] = {}
@@ -296,15 +330,15 @@ def voice_test(video_dir: Path):
     return voice_of
 
 
-def voice_prints(video_dir: Path, start: float, end: float) -> dict[str, list]:
+def voice_prints(video_dir: Path, start: float, end: float, people: list[dict] | None = None) -> dict[str, list]:
     """Each voice's voice-print within start..end (section time): the average of
     its turns' embeddings there, else its whole-section embedding."""
     data = diarize(video_dir)
     sums: dict[str, list] = {}
-    for s, e, spk, emb in data["turns"]:
+    for s, e, key, emb in turn_voices(video_dir, people):
         o = min(end, e) - max(start, s)
         if o > 0 and emb:
-            sums.setdefault(f"v:{spk}", []).append(_unit(emb) * o)
+            sums.setdefault(key, []).append(_unit(emb) * o)
     out = {k: _unit(np.sum(v, axis=0)).round(5).tolist() for k, v in sums.items()}
     for spk, emb in data["embeddings"].items():
         out.setdefault(f"v:{spk}", _unit(emb).round(5).tolist())

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pipeline import enroll, voices
-from pipeline.captions import Word, build_voice_rows
+from pipeline.captions import Word, build_voice_rows, smooth_voices
 
 
 def emb(*xs):
@@ -32,6 +32,7 @@ class VoiceLibraryTests(unittest.TestCase):
         people = voices.load_people()
         self.assertEqual([p["name"] for p in people], ["Suisei", "Miko"])
         self.assertEqual(voices.find_person(people, channel="Miko")["name"], "Miko")
+        self.assertGreater(voices.score([1, 0, 0], people[1]), .99)
         voices.save_people(people + [voices.new_person([], "Marine")])
         self.assertEqual(len(voices.load_people()), 3)
 
@@ -52,6 +53,12 @@ class VoiceLibraryTests(unittest.TestCase):
         self.assertEqual((out["v:A"]["name"], out["v:A"]["color"]), ("Miko", "#FFD700"))  # in the video
         self.assertEqual((out["v:B"]["name"], out["v:B"]["color"]), ("Unknown voice 1", "#FFFFFF"))
         self.assertTrue(out["v:C"]["hidden"])
+        # recognized turn by turn when the clip was made: that person, and nobody else is
+        data = {"words": [{"voice": "p:p2"}, {"voice": "v:A"}], "people": ["p1", "p2"],
+                "voices": {"p:p2": {"embedding": emb(0, 1, 0)}, "v:A": {"embedding": emb(0, 1, 0)}}}
+        out = {v["key"]: v for v in voices.resolve(data, people)}
+        self.assertEqual(out["p:p2"]["name"], "Suisei")
+        self.assertIsNone(out["v:A"]["person"])
 
     def test_naming_a_voice_teaches_the_person_and_reburns(self):
         final = self.root / "clip_00_final.mp4"
@@ -92,17 +99,26 @@ class SamplingTests(unittest.TestCase):
 
     def test_the_voice_in_most_of_their_videos_is_theirs(self):
         miko, guest, game = emb(1, 0, 0), emb(0, 1, 0), emb(0, 0, 1)
-        sections = [{"embeddings": {"A": miko, "B": guest}, "talk": {"A": 90, "B": 60}},
-                    {"embeddings": {"A": game, "B": miko}, "talk": {"A": 100, "B": 50}},
-                    {"embeddings": {"A": miko}, "talk": {"A": 120}}]
-        prints, how = enroll.recurring_voice(sections, .55)
+
+        def solo(v, share=1.0):
+            return {"embeddings": {"A": v, "B": guest}, "talk": {"A": 40 * share, "B": 40 * (1 - share)},
+                    "turns": [[0, 5, "A", v]]}
+        portions = [("v1", solo(miko)), ("v1", solo(miko, .5)),  # a conversation: left out
+                    ("v2", solo(game)), ("v2", solo(miko)), ("v3", solo(miko))]
+        prints, how = enroll.recurring_voice(portions, .55)
         self.assertEqual(len(prints), 3)
         self.assertIn("3 of 3", how)
         # nobody recurs (an agency channel with different people each time): no voice
-        self.assertIsNone(enroll.recurring_voice(sections[:1] + [{"embeddings": {"A": game}, "talk": {"A": 99}}], .55))
+        self.assertIsNone(enroll.recurring_voice([("v1", solo(miko)), ("v2", solo(game))], .55))
 
 
 class CaptionRowTests(unittest.TestCase):
+    def test_a_stray_word_takes_the_voice_around_it(self):
+        words = [Word("chobike", 0, .5, voice="p:p1"), Word("i", .5, .6, voice="v:B"),
+                 Word("got", .6, 1, voice="p:p1"), Word("yes", 1, 1.2, voice="v:B"), Word("ok", 1.2, 1.4, voice="v:B"),
+                 Word("sure", 1.4, 2.2, voice="v:B")]
+        self.assertEqual([w.voice for w in smooth_voices(words)], ["p:p1"] * 3 + ["v:B"] * 3)
+
     def test_each_voice_keeps_its_own_row(self):
         words = [Word("hello", 0, .5, voice="v:A"), Word("there", .5, 1, voice="v:A"),
                  Word("hi", .8, 1.1, voice="v:B"), Word("again", 1.2, 1.5, voice="v:A")]

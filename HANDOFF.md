@@ -232,6 +232,18 @@ isolated temporary clips library.
 
 - VidGen was removed on 2026-12-10 at the user's request (revert commit 1946f27): no
   VidGen code, ComfyUI install, VidGen models or projects remain. Clipping is unchanged.
+- Voice accuracy pass (2026-12-11): the old profiles were learned from collab streams
+  (Miko/Suisei 0.88 alike); learned from solo stretches they're ~0.4-0.45 alike and 97% of
+  held-out turns classify right (pyannote embeddings; SpeechBrain ECAPA and demucs vocal
+  separation were tested and did NOT help, so they were removed). `enroll.sample`: 2×45 s
+  portions of up to 4 videos, parallel yt-dlp range downloads (audio arrives ~real-time),
+  `main_voice` (dominant ≥60%) per portion, `recurring_voice(portions)` across ≥2 videos.
+  `voices.profile` = mean of samples, `score` = cosine to it. `speakers.turn_voices(dir,
+  people)`: per-turn "p:<id>" keys when clearly one of the video's people, else "v:<label>";
+  `voice_test/voice_prints` take people; `captions.smooth_voices` merges stray 1–2 word runs.
+  `CAPTION_SPEAKERS=colors` (data style "colors": one colored line, no pictures); one visible
+  voice -> plain build_ass "all". App: Voices tab (`data-view="voices"`, learn/relearn/forget),
+  captions settings only link to it.
 - Voice library v2 (2026-12-11): ONE global library `<library>/voices/people.json`
   `{people:[{id,name,color,samples,handle,channel_id,channel,avatar,sampled_from,core_samples}],
   skipped:{handle:{date,why}}}` (migrates the old per-channel files on first load).

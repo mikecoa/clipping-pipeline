@@ -117,18 +117,24 @@ Changing the model re-transcribes the next time a video is processed.
   sentence by your local Ollama model (`OLLAMA_MODEL`), and the translated words are spread
   over each sentence's original timing so they still follow the speech. Translations are
   cached in `work/_translate`; if Ollama isn't running, the captions stay as spoken.
-- **Named voices** (with `CAPTION_SPEAKERS=voices`, **Everyone, a color for each voice** in
-  the app): one voice library for every channel, `<Clipping folder>/voices/people.json`
+- **Named voices** (`CAPTION_SPEAKERS=voices`, **Everyone, with each person's picture and
+  color** in the app; or `colors`, **Everyone, a color for each voice (no pictures)**: one
+  caption line colored by who's speaking). A clip where only one person talks gets the
+  usual captions either way. One voice library for every channel, `<Clipping folder>/voices/people.json`
   (name, color, YouTube handle, profile picture in `voices/avatars/`, up to 8 voice samples
   per person). When you clip a video, its streamer and the streamers tagged in its
   description (`@handles`; social-media and agency accounts like `@hololive` are left out)
-  are learned once from their own channel: a few minutes of audio from up to
-  `ENROLL_VIDEOS` (3) of their latest streams, and the voice that recurs across them is
-  theirs (`pipeline/enroll.py`, audio kept in `work/_voices`). A handle with no clear voice
-  is tried again after `ENROLL_RETRY_DAYS` (30). Learn anyone by hand with **Learn voice**
-  in the app or `python -m pipeline.enroll @Handle`.
-  Each voice in a clip is matched to a person (the video's own people first, one person
-  per voice) and gets **their color, their round profile picture beside the line, and a
+  are learned once from their own channel: two 45-second portions (`ENROLL_SECONDS`) of
+  each of up to `ENROLL_VIDEOS` (4) of their latest streams, fetched side by side (about a
+  minute per person). Portions where one voice does most of the talking count as solo
+  stretches, and the voice whose solo stretches recur across their videos is
+  theirs; collab stretches are left out so they don't blur the voice-print (`pipeline/enroll.py`, audio kept in `work/_voices`). A handle with no clear voice
+  is tried again after `ENROLL_RETRY_DAYS` (30). Learn anyone by hand on the app's **Voices** page
+  (which also lists, renames, recolors, re-learns and forgets people) or `python -m pipeline.enroll @Handle`.
+  Each speaking turn in a clip is matched to the video's people by its own voice-print
+  (`VOICE_TURN_MATCH` 0.45, `VOICE_TURN_MARGIN` 0.1 ahead of the next person), so two people
+  the speaker detection lumped together are still told apart; the rest go by speaker
+  detection group and are matched to anyone in the library and gets **their color, their round profile picture beside the line, and a
   caption row of its own**: people talking over each other don't cut each other's lines
   off (the one who talks most gets the bottom row; a line stays up `CAPTION_ROW_HOLD`,
   0.8 s, after its last word). Voices nobody knows are white, with no picture.

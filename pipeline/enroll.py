@@ -5,11 +5,14 @@ of its video are its streamer and the streamers tagged in its description
 (@handles). Anyone the voice library (voices.py) hasn't sampled yet is sampled
 once, from their own channel:
 
-1. their latest streams (yt-dlp's channel listing, no download), then a few
-   minutes of audio from the middle of up to ENROLL_VIDEOS of them;
-2. speaker detection on each, and the voice that recurs across the videos is
-   theirs (collab partners and game voices change from stream to stream). With a
-   single video, only a voice that clearly talks most counts;
+1. their latest streams (yt-dlp's channel listing, no download), then two short
+   portions (ENROLL_SECONDS, 45 s) of each of up to ENROLL_VIDEOS (4), fetched
+   side by side;
+2. speaker detection on each portion; a portion where one voice does most of the
+   talking is a solo stretch, and the voice whose solo stretches recur across
+   their videos is theirs (collab partners and game voices change from stream to
+   stream, and stretches with several people talking are left out, so a collab
+   doesn't blur the voice-print);
 3. their profile picture, saved round, for beside their captions.
 
 A handle with no clear voice (an agency's channel, a social account) is noted
@@ -92,58 +95,63 @@ class _Quiet:
     def error(self, msg): pass
 
 
-def _audio(video_id: str, start: float, seconds: float, folder: Path) -> Path | None:
+def _audio(video_id: str, start: float, seconds: float, path: Path) -> Path | None:
+    """start..start+seconds of the video's audio, saved as path (any extension)."""
     import yt_dlp
 
     from .fetch import _section_opts
-    have = list(folder.glob(f"{video_id}.*"))
+    have = [f for f in path.parent.glob(f"{path.name}.*") if f.suffix != ".part" and not f.name.endswith(".json")]
     if have:
         return have[0]
     opts = {**_section_opts(), "format": "bestaudio[ext=m4a]/bestaudio", "quiet": True, "no_warnings": True,
-            "outtmpl": str(folder / f"{video_id}.%(ext)s"), "writeinfojson": False, "logger": _Quiet(),
+            "outtmpl": str(path) + ".%(ext)s", "writeinfojson": False, "logger": _Quiet(),
             "download_ranges": yt_dlp.utils.download_range_func(None, [(start, start + seconds)])}
     opts.pop("merge_output_format", None)
     opts.pop("format_sort", None)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
-    except Exception as e:  # noqa: BLE001 - members-only, removed, …: try the next video
+    except Exception as e:  # noqa: BLE001 - members-only, removed, …: the other portions still count
         print(f"[voices]   skipped {video_id}: {str(e).splitlines()[0][:120]}", flush=True)
         return None
     reqs = (info or {}).get("requested_downloads") or []
-    path = Path(reqs[0]["filepath"]) if reqs and reqs[0].get("filepath") else None
-    return path if path and path.exists() else None
+    got = Path(reqs[0]["filepath"]) if reqs and reqs[0].get("filepath") else None
+    return got if got and got.exists() else None
 
 
-def recurring_voice(sections: list[dict], threshold: float) -> tuple[list, str] | None:
-    """The voice in most of the sections (each a speaker detection result): its
-    embeddings (one per section it's in) and how it was found; None if unclear."""
-    cands = []  # (section, label, unit embedding, talk seconds)
-    for i, d in enumerate(sections):
-        for spk, emb in d["embeddings"].items():
-            if d["talk"].get(spk, 0) >= 15 and np.all(np.isfinite(emb)):
-                cands.append((i, spk, voices._unit(emb), d["talk"][spk]))
-    best, best_key, best_matches = None, (-1, 0.0), []
-    for c in cands:
-        matches: dict[int, tuple] = {}
-        for o in cands:
-            if o[0] != c[0] and float(c[2] @ o[2]) >= threshold and (o[0] not in matches or o[3] > matches[o[0]][3]):
-                matches[o[0]] = o
-        key = (len(matches), c[3])
-        if key > best_key:
-            best, best_key, best_matches = c, key, list(matches.values())
-    if best is None:
+def main_voice(d: dict) -> list | None:
+    """The voice-print of whoever does most of the talking in a portion, if one
+    person clearly does (a solo stretch); None for a conversation or silence."""
+    if not d["talk"]:
         return None
-    if len(sections) > 1:
-        if best_key[0] < 1:  # in only one video: not clearly theirs
-            return None
-        how = f"in {best_key[0] + 1} of {len(sections)} of their videos"
-    else:
-        total = sum(sections[0]["talk"].values()) or 1
-        if best[3] / total < .55:
-            return None
-        how = "talks most in their latest video"
-    return [best[2], *[m[2] for m in best_matches]], how
+    total = sum(d["talk"].values())
+    spk = max(d["talk"], key=d["talk"].get)
+    if d["talk"][spk] < 12 or d["talk"][spk] / total < .6:
+        return None
+    turns = [voices._unit(t[3]) * (t[1] - t[0]) for t in d["turns"]
+             if t[2] == spk and t[3] and t[1] - t[0] >= 1.0 and np.all(np.isfinite(t[3]))]
+    if turns:
+        return voices._unit(np.sum(turns, axis=0))
+    emb = d["embeddings"].get(spk)
+    return voices._unit(emb) if emb and np.all(np.isfinite(emb)) else None
+
+
+def recurring_voice(portions: list[tuple[str, dict]], threshold: float) -> tuple[list, str] | None:
+    """The voice that does most of the talking in the most of their videos (each
+    portion is (video id, speaker detection)): its voice-prints, one per portion,
+    and how it was found; None if no voice clearly recurs. Collab partners and
+    game voices change from video to video; the streamer doesn't."""
+    cands = [(vid, v) for vid, d in portions if (v := main_voice(d)) is not None]
+    best, best_n = [], 0
+    for vid, v in cands:
+        same = [(o_vid, o) for o_vid, o in cands if float(v @ o) >= threshold]
+        n = len({o_vid for o_vid, _ in same})
+        if n > best_n or (n == best_n and len(same) > len(best)):
+            best, best_n = same, n
+    videos = {vid for vid, _ in portions}
+    if not best or (best_n < 2 and not (len(videos) == 1 and len(best) >= 2)):
+        return None
+    return [o for _, o in best], f"in {best_n} of {len(videos)} of their videos ({len(best)} solo stretches)"
 
 
 def _save_avatar(url: str, person: dict) -> None:
@@ -183,15 +191,22 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
         return _skip(lib, handle, person, "no YouTube channel with that handle")
     if not person:
         person = voices.find_person(people, "", ch["channel_id"], ch["channel"])
-    picks = [e for e in ch["entries"] if e["duration"] >= 900 and e["id"] != skip_video][:int(env("ENROLL_VIDEOS", "3"))]
+    want = int(env("ENROLL_VIDEOS", "4"))
+    picks = [e for e in ch["entries"] if e["duration"] >= 900 and e["id"] != skip_video][:want]
     if not picks:
         picks = [e for e in ch["entries"] if e["duration"] >= 240 and e["id"] != skip_video][:1]
     folder = WORK / "_voices" / re.sub(r"[^\w.-]", "_", handle.lstrip("@"))
     folder.mkdir(parents=True, exist_ok=True)
-    seconds = float(env("ENROLL_SECONDS", "180"))
-    sections, used = [], []
-    for e in picks:
-        audio = _audio(e["id"], max(0.0, e["duration"] * .4), min(seconds, e["duration"] * .5), folder)
+    # a few short portions of each video, fetched side by side (YouTube sends this audio
+    # at about real-time speed, so many small pieces at once is much quicker)
+    seconds = float(env("ENROLL_SECONDS", "45"))
+    jobs = [(e["id"], e["duration"] * frac, folder / f"{e['id']}_{int(frac * 100)}")
+            for e in picks for frac in (.3, .6)]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(lambda j: (j[0], _audio(j[0], j[1], seconds, j[2])), jobs))
+    portions, used = [], []
+    for vid, audio in got:
         if not audio:
             continue
         cache = audio.with_suffix(".speakers.json")
@@ -200,9 +215,10 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
         else:
             d = diarize_file(audio, audio.with_suffix(".wav"))
             cache.write_text(json.dumps(d), encoding="utf-8")
-        sections.append(d)
-        used.append(e["id"])
-    found = recurring_voice(sections, voices._threshold()) if sections else None
+        portions.append((vid, d))
+        if vid not in used:
+            used.append(vid)
+    found = recurring_voice(portions, voices._threshold()) if portions else None
     if not found:
         return _skip(lib, handle, person, "no voice that's clearly theirs in their latest videos")
     prints, how = found
@@ -216,11 +232,14 @@ def sample(handle: str, channel: str = "", channel_id: str = "", skip_video: str
         person = voices.new_person(people, ch["channel"] or handle)
     person.update(handle=handle, channel_id=ch["channel_id"], channel=ch["channel"] or person.get("channel", ""),
                   sampled_from=used)
-    old = [s for s in person.get("samples", [])]
-    person["samples"] = [voices._unit(p).round(5).tolist() for p in prints[:4]]
+    # their own solo stretches are their voice; samples from before that don't sound
+    # like it (learned from a collab, say) are dropped
+    mean = voices._unit(np.mean(prints, axis=0))
+    old = [x for x in person.get("samples", [])[int(person.get("core_samples", 0)):]
+           if float(voices._unit(x) @ mean) >= voices._threshold()]
+    person["samples"] = [voices._unit(p).round(5).tolist() for p in prints[:6]]
     person["core_samples"] = len(person["samples"])
-    for s in old[-(voices.MAX_SAMPLES - person["core_samples"]):]:
-        person["samples"].append(s)
+    person["samples"] += old[-(voices.MAX_SAMPLES - person["core_samples"]):]
     if ch.get("avatar_url"):
         try:
             _save_avatar(ch["avatar_url"], person)

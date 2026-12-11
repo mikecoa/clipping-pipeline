@@ -866,7 +866,7 @@
                             gap: 14px; padding: 16px; border: 1px solid var(--line);
                             border-radius: 12px; background: var(--bg); }
   .pub-actions #tgOptions .field { min-width: 0; }
-  .pub-actions #tgOptions input { width: 100%; min-height: 44px; }
+  .pub-actions #tgOptions input:not([type=checkbox]) { width: 100%; min-height: 44px; }
   .pub-actions #tgHint { grid-column: 1 / -1; line-height: 1.45; }
   .pub-actions #pubSend { justify-self: start; }
   .schedule-preview { border: 1px solid var(--line); border-radius: 12px; padding: 16px;
@@ -1147,13 +1147,24 @@
   .voice-colors .hint { margin: 8px 0 0; }
   .vc-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .voice-colors .field { margin-bottom: 10px; }
-  .person { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px 0 8px;
-            border: 1px solid var(--line); border-radius: 10px; }
-  .person input { width: 120px; min-height: 32px; padding: 0 8px; font-size: .875rem; }
+  .voices-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+  .learn-card { margin-bottom: 16px; }
+  .learn-card h3 { margin: 0 0 4px; font-size: 1rem; }
+  .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 8px; }
+  .person { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 12px;
+            border: 1px solid var(--line); border-radius: 12px; }
+  .person .face { grid-row: 1 / 3; width: 56px; height: 56px; border-radius: 50%; border: 3px solid; display: grid;
+                  place-items: center; overflow: hidden; padding: 0; background: var(--panel, transparent); cursor: pointer; }
+  .person .face img { width: 100%; height: 100%; object-fit: cover; }
+  .person .face span { font-weight: 700; font-size: 1.25rem; }
+  .person input { width: 100%; min-height: 32px; padding: 0 8px; font-size: .9375rem; font-weight: 600; }
+  .person .meta { color: var(--muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .person .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .person .acts button { min-height: 32px; font-size: .8125rem; }
   .person .vc-dot { cursor: pointer; }
   .pfp { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid var(--line); }
   .person .handle { color: var(--muted); font-size: .75rem; white-space: nowrap; }
-  .learn-voice { display: flex; gap: 8px; margin-top: 10px; }
+  .learn-voice { display: flex; gap: 8px; margin-top: 10px; max-width: 520px; }
   .learn-voice input { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; }
   .person button.drop { min-height: 32px; width: 32px; padding: 0; justify-content: center; }
   .voices-panel { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px;
@@ -1376,6 +1387,7 @@
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h11M3 12h8M3 18h5M18 6v12M15 15l3 3 3-3"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
@@ -1393,6 +1405,8 @@
       <svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="nav-full">Find clips</span><span class="nav-short">Find</span></button>
     <button type="button" role="tab" data-go="publish" aria-selected="false">
       <svg class="i" aria-hidden="true"><use href="#i-link"/></svg><span class="nav-full">Send clips</span><span class="nav-short">Send</span></button>
+    <button type="button" role="tab" data-go="voices" aria-selected="false">
+      <svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span class="nav-full">Voices</span><span class="nav-short">Voices</span></button>
     <button type="button" role="tab" data-go="performance" aria-selected="false">
       <svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span class="nav-full">Performance</span><span class="nav-short">Stats</span></button>
   </nav>
@@ -1627,7 +1641,8 @@
               <option value="all">Everyone who talks</option>
               <option value="streamer">Streamer only</option>
               <option value="split">Streamer, with game lines as subtitles</option>
-              <option value="voices">Everyone, a color for each voice</option>
+              <option value="voices">Everyone, with each person's picture and color</option>
+              <option value="colors">Everyone, a color for each voice (no pictures)</option>
               <option value="none">No captions</option>
             </select>
           </label>
@@ -1640,18 +1655,12 @@
                 <option value="5">5</option><option value="6">6</option>
               </select>
             </label>
-            <span class="field-label">Saved voices</span>
-            <div id="peopleList" class="vc-list"></div>
-            <p class="hint" id="peopleHint"></p>
-            <div class="learn-voice">
-              <input id="learnHandle" type="text" placeholder="@SakuraMiko" maxlength="80" spellcheck="false"
-                     aria-label="YouTube handle of a streamer to learn">
-              <button type="button" id="learnBtn" class="small-btn">Learn voice</button>
+            <div class="voices-link">
+              <span class="hint" id="peopleSummary">Saved voices</span>
+              <button type="button" class="small-btn" data-go-view="voices">Manage voices</button>
             </div>
-            <p class="hint">The streamer of the video and the streamers tagged in its description are learned
-              automatically from a few of their own streams, with their profile picture. Each person's captions get
-              their color, their picture and a row of their own. Voices the app doesn't know are white. To fix a
-              clip, say who each voice is on its card below.</p>
+            <p class="hint">The video's streamer and the streamers tagged in its description are learned from their
+              own streams. When only one person talks in a clip, it gets the usual captions.</p>
           </div>
 
           <div class="caption-lang">
@@ -2090,6 +2099,25 @@
     </div>
     </aside>
   </section>
+  <section class="voices-page" data-view="voices" hidden>
+    <div class="section-head"><div class="head-text"><h2>Voices</h2>
+      <p class="hint">The people the app recognizes by voice. Their captions get their color and picture.</p></div></div>
+    <div class="card learn-card">
+      <h3>Learn a voice</h3>
+      <p class="hint">Type a streamer's YouTube handle. The app listens to a few minutes of their latest solo streams
+        and keeps the voice that's in all of them, with their profile picture. It takes a few minutes.
+        Streamers in a video you clip are learned automatically.</p>
+      <div class="learn-voice">
+        <input id="learnHandle" type="text" placeholder="@SakuraMiko" maxlength="80" spellcheck="false"
+               aria-label="YouTube handle of a streamer to learn">
+        <button type="button" id="learnBtn">Learn voice</button>
+      </div>
+      <p class="hint" id="learnStatus" aria-live="polite"></p>
+    </div>
+    <p class="hint" id="peopleHint"></p>
+    <div id="peopleList" class="people-grid"></div>
+  </section>
+
   <section class="perf-page" data-view="performance" hidden>
     <div class="section-head"><div class="head-text"><h2>Performance</h2>
       <p class="hint">Views and engagement across connected channels.</p></div></div>
@@ -3596,7 +3624,8 @@ addEventListener("resize", () => {
   placeViewsPill();
 });
 function setView(v) {
-  if (!["clip", "find", "publish", "performance"].includes(v)) v = "clip";
+  if (!["clip", "find", "publish", "voices", "performance"].includes(v)) v = "clip";
+  if (v === "voices") loadPeople();
   document.querySelectorAll("main [data-view]").forEach((el) => { el.hidden = el.dataset.view !== v; });
   document.querySelectorAll(".views [data-go]").forEach((b) => b.setAttribute("aria-selected", b.dataset.go === v));
   placeViewsPill();
@@ -6631,7 +6660,7 @@ function setupCaptionLook(c) {
   syncVoiceColors();
 }
 function syncVoiceColors() {
-  const on = $("#speakers").value === "voices";
+  const on = ["voices", "colors"].includes($("#speakers").value);
   $("#voiceColors").hidden = !on;
   if (on && !peopleState.loaded) loadPeople();
 }
@@ -6690,26 +6719,31 @@ function personMark(p, color) {
   dot.style.background = color || p?.color || "#FFFFFF";
   return dot;
 }
+async function learnVoice(handle, again, status) {
+  const r = await fetch("/api/voices/sample", { method: "POST", body: JSON.stringify({ handle, again }) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  peopleState.people = d.people;
+  peopleState.stamp = Date.now();
+  renderPeople();
+  return d.people.find((x) => x.id === d.person);
+}
 $("#learnBtn").addEventListener("click", async () => {
   const handle = $("#learnHandle").value.trim();
   if (!handle) return $("#learnHandle").focus();
-  const btn = $("#learnBtn");
+  const btn = $("#learnBtn"), status = $("#learnStatus");
   btn.disabled = true;
-  $("#peopleHint").textContent = `Learning ${handle}'s voice from their latest streams… (a minute or two)`;
+  status.textContent = `Learning ${handle}'s voice from their latest streams… (a few minutes)`;
   try {
-    const d = await (await fetch("/api/voices/sample", { method: "POST", body: JSON.stringify({ handle }) })).json();
-    if (d.error) throw new Error(d.error);
-    peopleState.people = d.people;
-    peopleState.stamp = Date.now();
+    const p = await learnVoice(handle, false);
     $("#learnHandle").value = "";
-    renderPeople();
-    const p = d.people.find((x) => x.id === d.person);
-    $("#peopleHint").textContent = p ? `Learned ${p.name}.` : "Done.";
+    status.textContent = p ? `Learned ${p.name}.` : "Done.";
   } catch (e) {
-    $("#peopleHint").textContent = e instanceof TypeError ? "The app isn't running." : e.message;
+    status.textContent = e instanceof TypeError ? "The app isn't running." : e.message;
   } finally { btn.disabled = false; }
 });
 $("#learnHandle").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#learnBtn").click(); });
+document.querySelectorAll("[data-go-view]").forEach((b) => { b.onclick = () => { setView(b.dataset.goView); window.scrollTo({ top: 0 }); }; });
 async function savePeople(people) {
   try {
     const r = await fetch("/api/voices/people", { method: "POST",
@@ -6726,27 +6760,41 @@ async function savePeople(people) {
 function renderPeople() {
   const list = $("#peopleList");
   list.replaceChildren();
-  $("#peopleHint").textContent = peopleState.people.length ? "Click a picture or color to change the color; names are saved as you type."
-    : "No saved voices yet. They're learned when you make a clip, or type a handle below.";
+  const n = peopleState.people.length;
+  $("#peopleSummary").textContent = n ? `${n} saved voice${n === 1 ? "" : "s"}` : "No saved voices yet";
+  $("#peopleHint").textContent = n ? "Click a picture to change the color. Names are saved as you type."
+    : "No saved voices yet. They're learned when you make a clip, or learn one above.";
   peopleState.people.forEach((p) => {
     const row = Object.assign(document.createElement("div"), { className: "person" });
-    const dot = Object.assign(document.createElement("button"), { type: "button", className: p.avatar ? "vc-dot has-pfp" : "vc-dot" });
-    dot.style.background = p.color;
-    if (p.avatar) dot.append(personMark(p));
-    dot.setAttribute("aria-label", `Color for ${p.name}: ${p.color}. Change`);
-    dot.onclick = (e) => { e.stopPropagation(); openColorPicker(p.color, (c) => savePeople(peopleState.people.map((x) => x.id === p.id ? { ...x, color: c } : x)), dot, p.name); };
+    const face = Object.assign(document.createElement("button"), { type: "button", className: "face" });
+    face.style.borderColor = p.color;
+    if (p.avatar) face.append(Object.assign(document.createElement("img"), { src: avatarUrl(p.id), alt: "" }));
+    else { const i = Object.assign(document.createElement("span"), { textContent: (p.name || "?")[0].toUpperCase() }); i.style.color = p.color; face.append(i); }
+    face.setAttribute("aria-label", `Color for ${p.name}: ${p.color}. Change`);
+    face.onclick = (e) => { e.stopPropagation(); openColorPicker(p.color, (c) => savePeople(peopleState.people.map((x) => x.id === p.id ? { ...x, color: c } : x)), face, p.name); };
     const name = Object.assign(document.createElement("input"), { type: "text", value: p.name, maxLength: 40, ariaLabel: "Name" });
     name.onchange = () => savePeople(peopleState.people.map((x) => x.id === p.id ? { ...x, name: name.value } : x));
-    name.title = `${p.samples} voice sample${p.samples === 1 ? "" : "s"}${p.sampled ? `, from ${p.sampled} of their videos` : ""}`;
-    const drop = Object.assign(document.createElement("button"), { type: "button", className: "drop ghost", textContent: "×" });
-    drop.setAttribute("aria-label", `Forget ${p.name}`);
+    const meta = Object.assign(document.createElement("div"), { className: "meta" });
+    meta.textContent = [p.handle, p.sampled ? `learned from ${p.sampled} stream${p.sampled === 1 ? "" : "s"}` : "named from a clip",
+      `${p.samples} sample${p.samples === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    const acts = Object.assign(document.createElement("div"), { className: "acts" });
+    if (p.handle) {
+      const again = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Learn again" });
+      again.onclick = async () => {
+        again.disabled = true;
+        meta.textContent = "Learning again from their latest streams… (a few minutes)";
+        try { await learnVoice(p.handle, true); }
+        catch (e) { meta.textContent = e instanceof TypeError ? "The app isn't running." : e.message; again.disabled = false; }
+      };
+      acts.append(again);
+    }
+    const drop = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Forget" });
     drop.onclick = async () => {
-      if (await confirmBox(`Forget ${p.name}?`, "Their voice samples are deleted. Clips already made keep their colors until you change them.", "Forget"))
+      if (await confirmBox(`Forget ${p.name}?`, "Their voice samples and picture are deleted. Clips already made keep their captions until you change them.", "Forget"))
         savePeople(peopleState.people.filter((x) => x.id !== p.id));
     };
-    row.append(dot, name);
-    if (p.handle) row.append(Object.assign(document.createElement("span"), { className: "handle", textContent: p.handle }));
-    row.append(drop);
+    acts.append(drop);
+    row.append(face, name, meta, acts);
     list.append(row);
   });
 }

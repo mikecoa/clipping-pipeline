@@ -264,19 +264,22 @@ def process(video_dir: Path, top: int, redo: bool = False) -> list[dict]:
     # | voices (everyone, each voice in its own color)
     speakers_mode = env("CAPTION_SPEAKERS", "streamer")
     is_streamer = voice_of = None
+    video_people: list[str] = []
     if captions_on and speakers_mode != "all":
         speakers.prepare([video_dir])  # no-op when run.py already did all sections
         is_streamer = speakers.streamer_test(video_dir, transcription)
-        if speakers_mode == "voices":
-            voice_of = speakers.voice_test(video_dir)
+        if speakers_mode in ("voices", "colors"):
+            # learn the voices of this video's streamer and the streamers tagged in it
+            from . import voices as _voices
+            from .enroll import prepare_video
+            video_people = prepare_video(video_dir, manifest)
+            here = [p for p in _voices.load_people() if p["id"] in video_people]
+            voice_of = speakers.voice_test(video_dir, here)
     from .translate import target as caption_lang
     # what the captions look like: a clip made with other settings is made again
     look = {"caption_lang": caption_lang() if captions_on else "",
-            "voice_colors": "people-rows" if speakers_mode == "voices" and captions_on else ""}
-    video_people: list[str] = []
-    if voice_of:  # learn the voices of this video's streamer and the streamers tagged in it
-        from .enroll import prepare_video
-        video_people = prepare_video(video_dir, manifest)
+            "voice_colors": f"people-{speakers_mode}" if speakers_mode in ("voices", "colors") and captions_on
+            else ""}
 
     if manifest.get("exact_clip"):  # hand-picked range (fetch --ranges): keep all of it
         dur = float(manifest["duration"])
@@ -413,18 +416,19 @@ def _voice_clip(layout_in: Path, final: Path, transcription, start: float, end: 
     import json as _json
 
     from . import voices
-    from .captions import words_in_range
+    from .captions import smooth_voices, words_in_range
     from .export import _video_meta
     from .translate import translate_words
     shift = float(env("CAPTION_OFFSET", "0"))
-    words = translate_words(words_in_range(caption_words(transcription), start - shift, end - shift,
-                                           None, voice_of))
+    words = smooth_voices(translate_words(words_in_range(caption_words(transcription), start - shift,
+                                                         end - shift, None, voice_of)))
     render(layout_in, voices.base_file(final), layout, facecam_box=box)
     data = {"channel": _video_meta(manifest, video_dir)[0], "layout": layout, "title": title,
             "words": [{"text": w.text, "start": round(w.start, 3), "end": round(w.end, 3), "voice": w.voice}
                       for w in words],
-            "voices": voices.summarize(words, speakers.voice_prints(video_dir, start, end)), "overrides": {},
-            "people": people}
+            "voices": voices.summarize(words, speakers.voice_prints(video_dir, start, end,
+                                                                     [p for p in voices.load_people() if p["id"] in people])), "overrides": {},
+            "people": people, "style": "colors" if env("CAPTION_SPEAKERS") == "colors" else "rows"}
     voices.data_file(final).write_text(_json.dumps(data, ensure_ascii=False), encoding="utf-8")
     voices.burn(final)
     for v in voices.resolve(data, voices.load_people()):

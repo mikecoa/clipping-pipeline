@@ -163,9 +163,15 @@ def learn(person: dict, embedding) -> None:
         person["samples"] = person["samples"][:keep] + person["samples"][keep:][-(MAX_SAMPLES - keep):]
 
 
+def profile(person: dict) -> np.ndarray:
+    """The person's voice: the average of their voice-prints."""
+    return _unit(np.mean([_unit(x) for x in person["samples"]], axis=0))
+
+
 def score(embedding, person: dict) -> float:
-    v = _unit(embedding)
-    return max((float(_unit(s) @ v) for s in person.get("samples", [])), default=-1.0)
+    if not person.get("samples"):
+        return -1.0
+    return float(_unit(embedding) @ profile(person))
 
 
 def auto_matches(voices: dict, people: list[dict], taken: set[str] = frozenset()) -> dict[str, str]:
@@ -232,14 +238,18 @@ def resolve(data: dict, people: list[dict]) -> list[dict]:
     order = list(dict.fromkeys(w["voice"] for w in data["words"] if w.get("voice")))
     overrides = data.get("overrides", {})
     # people you've assigned by hand aren't matched to another voice automatically
-    open_voices = {k: v for k, v in data["voices"].items() if k not in overrides}
-    taken = {p for p in overrides.values() if p != "hide"}
+    open_voices = {k: v for k, v in data["voices"].items() if k not in overrides and not k.startswith("p:")}
+    hand = {p for p in overrides.values() if p != "hide"}
+    taken = set(hand)
+    taken |= {k[2:] for k in data["voices"] if k.startswith("p:") and k not in overrides}
     here = set(data.get("people", []))
     auto = auto_matches(open_voices, [p for p in people if p["id"] in here], taken)
     auto.update(auto_matches({k: v for k, v in open_voices.items() if k not in auto},
                              [p for p in people if p["id"] not in here], taken | set(auto.values())))
     out, n = [], 0
     for key in order:
+        if key.startswith("p:") and key[2:] in by_id and key[2:] not in hand:
+            auto[key] = key[2:]  # recognized turn by turn when the clip was made
         info = data["voices"].get(key, {})
         chosen = overrides.get(key)
         person = by_id.get(chosen) if chosen not in (None, "hide") else None
@@ -276,7 +286,7 @@ def _ring_avatar(src: Path, color: str, size: int, out: Path) -> Path:
 def burn(final: Path, people: list[dict] | None = None) -> Path:
     """(Re)make the clip: its saved words, a row and a color per voice, the person's
     picture beside their row, burned onto the base."""
-    from .captions import Word, build_voice_rows, encoder_args, find_ffmpeg
+    from .captions import Word, build_ass, build_voice_rows, encoder_args, find_ffmpeg
     data = json.loads(data_file(final).read_text(encoding="utf-8"))
     people = load_people() if people is None else people
     by_id = {p["id"]: p for p in people}
@@ -284,8 +294,17 @@ def burn(final: Path, people: list[dict] | None = None) -> Path:
     words = [Word(w["text"], w["start"], w["end"], w.get("streamer", True), w.get("voice"))
              for w in data["words"] if not voices.get(w.get("voice") or "", {}).get("hidden")]
     ass = final.with_suffix(".ass")
-    rows = build_voice_rows(words, ass, {k: v["color"] for k, v in voices.items()},
-                            data.get("title", ""), data.get("layout", "split"))
+    colors = {k: v["color"] for k, v in voices.items()}
+    title, layout = data.get("title", ""), data.get("layout", "split")
+    shown = {w.voice for w in words if w.voice}
+    if len(shown) <= 1:  # only one person talks: the usual captions, no color or picture
+        build_ass(words, ass, "all", title, layout)
+        rows = []
+    elif data.get("style") == "colors":  # one line, colored by who's speaking, no pictures
+        build_ass(words, ass, "voices", title, layout, colors=colors)
+        rows = []
+    else:
+        rows = build_voice_rows(words, ass, colors, title, layout)
     inputs, graph, last = [], [], "0:v"
     for i, row in enumerate(rows):
         person = by_id.get(voices.get(row["voice"], {}).get("person") or "")
